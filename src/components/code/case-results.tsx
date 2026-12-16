@@ -34,7 +34,8 @@ export function CaseResults({ title, results, summary, style = "stdio", note }: 
       {note && <p className="mb-3 text-xs text-ink-3">{note}</p>}
       <ul className="space-y-1.5">
         {results.map((r, i) => (
-          <CaseRow key={i} result={r} style={style} />
+          // A new result for the row (another submission) starts from its own open state.
+          <CaseRow key={`${i}:${r.verdict}:${r.open ?? ""}`} result={r} style={style} />
         ))}
       </ul>
     </section>

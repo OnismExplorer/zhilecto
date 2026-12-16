@@ -57,7 +57,8 @@ test("函数模式: only the function is written; calls return values, logs stay
   await page.getByRole("button", { name: "运行样例" }).click();
   const samples = page.getByRole("region", { name: "样例运行结果" });
   await expect(samples).toContainText("答案错误", { timeout: 60_000 });
-  await expect(samples.getByLabel("期望返回值")).toContainText("[0, 1]");
+  // Spaces inside the marked difference are drawn as ·.
+  await expect(samples.getByLabel("期望返回值")).toContainText("[0,·1]");
   await expect(samples.getByLabel("实际返回值")).toContainText("[1,0]");
   await expect(samples).toContainText("n = 4");
 

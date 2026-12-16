@@ -22,6 +22,8 @@ describe("sign-in history", () => {
     const u = await createUser();
     const other = await createUser("other");
     await recordLogin(u, "password", false);
+    // Both could land in the same millisecond; the failed one is a second older.
+    await withAdmin((tx) => tx`UPDATE login_events SET created_at = ${new Date(Date.now() - 1000)} WHERE user_id = ${u}`);
     await recordLogin(u, "password", true);
     await recordLogin(other, "github", true);
     const list = await recentLogins(u);
