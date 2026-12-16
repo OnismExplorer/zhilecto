@@ -128,8 +128,10 @@ test("排序题 and 代码输出题: arrange with the keyboard, predict an outpu
   await expect(list.getByRole("listitem")).toHaveCount(3);
   // Alt + ↑ moves the focused item up (focus follows it): bring the last step to the top first.
   for (const name of [/客户端回复 ACK/, /服务端回复 SYN\+ACK/, /客户端发送 SYN/]) {
-    await list.getByRole("listitem", { name }).focus();
+    const item = list.getByRole("listitem", { name });
+    await item.focus();
     for (let i = 0; i < 2; i++) await page.keyboard.press("Alt+ArrowUp");
+    await expect(item).toHaveAttribute("aria-label", /^第 1 位/);
   }
   await expect(list.getByRole("listitem").first()).toContainText("客户端发送 SYN");
   await expect(list.getByRole("listitem").nth(1)).toContainText("服务端回复 SYN+ACK");

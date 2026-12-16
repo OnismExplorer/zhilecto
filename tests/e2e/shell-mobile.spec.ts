@@ -24,8 +24,12 @@ test("phones: 今日 sits in the middle of the tab bar, held it peeks at today, 
   const core = page.locator('button[aria-controls="zl-dock-tools"]');
   await expect(handle).toBeVisible();
   await expect(core).toBeHidden();
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await expect(core).toBeVisible();
+  // Scrolled once the page has its full height (it may still be streaming in).
+  await ready(page);
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(core).toBeVisible({ timeout: 1000 });
+  }).toPass();
   // Clear of the screen's edge.
   await expect.poll(async () => { const b = (await core.boundingBox())!; return width - (b.x + b.width); }).toBeGreaterThanOrEqual(18);
   const c = (await core.boundingBox())!;

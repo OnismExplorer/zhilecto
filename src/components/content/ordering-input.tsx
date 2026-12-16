@@ -67,8 +67,10 @@ export function OrderingInput({
     if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
     const to = i + (e.key === "ArrowUp" ? -1 : 1);
+    const id = ids[i];
     move(i, to);
-    requestAnimationFrame(() => list.current?.querySelectorAll<HTMLElement>("[data-flip]")[to]?.focus());
+    // Keep focus on the moved item (by id: the list may not have re-rendered by the next frame).
+    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-flip="${CSS.escape(id)}"]`)?.focus());
   };
 
   return (
