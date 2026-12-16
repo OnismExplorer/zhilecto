@@ -34,7 +34,7 @@ import { localDateKey } from "@/lib/time";
 import { TourTrigger } from "@/features/onboarding/components/tour";
 import { currentSprint } from "@/features/plans/sprint";
 import { SprintCard } from "@/features/plans/components/sprint-card";
-import { RetroCard } from "@/features/plans/components/retro-card";
+import { RetroCards } from "@/features/plans/components/retro-card";
 import { pendingRetros } from "@/features/plans/retro";
 import { comeback } from "@/features/engagement/absence";
 import { PracticeTheseButton } from "@/features/practice/components/practice-these";
@@ -171,11 +171,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/today">) {
             </Alert>
           )}
           {o.openSession && <ContinueCard session={o.openSession} />}
-          {retros.map((r) => (
-            <div key={r.planId} className="mb-6">
-              <RetroCard plan={r} />
-            </div>
-          ))}
+          <RetroCards plans={retros} />
           {sprint && (
             <div className="mb-6">
               <SprintCard sprint={sprint} />

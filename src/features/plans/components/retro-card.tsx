@@ -102,3 +102,20 @@ export function RetroCard({ plan }: { plan: { planId: string; name: string; targ
     </section>
   );
 }
+
+type RetroPlan = Parameters<typeof RetroCard>[0]["plan"];
+
+/**
+ * Today's 面试复盘 cards. Saving archives the plan, so the page's next render no longer lists it;
+ * a card seen here stays (showing what was saved and 现在就过一遍) until the page is left.
+ */
+export function RetroCards({ plans }: { plans: RetroPlan[] }) {
+  const [shown, setShown] = useState(plans);
+  const added = plans.filter((p) => !shown.some((s) => s.planId === p.planId));
+  if (added.length) setShown([...shown, ...added]);
+  return [...shown, ...added].map((p) => (
+    <div key={p.planId} className="mb-6">
+      <RetroCard plan={p} />
+    </div>
+  ));
+}
