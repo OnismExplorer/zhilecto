@@ -146,21 +146,27 @@ export async function importTypedCsv(page: Page) {
 /**
  * No sideways scroll at the configured width. Compared with the viewport Playwright set, not
  * window.innerWidth: on an emulated phone the layout viewport grows to fit content that is too
- * wide, so innerWidth would grow with it. On failure, names the elements reaching past the edge.
+ * wide, so innerWidth would grow with it. Overflow that lasts under 3 s (an entrance animation)
+ * is not counted. On failure, names the elements reaching furthest right.
  */
 export async function noHorizontalOverflow(page: Page) {
   const width = page.viewportSize()!.width;
-  const r = await page.evaluate((w) => {
-    const wide = [...document.querySelectorAll("body *")]
-      .filter((el) => {
-        const b = el.getBoundingClientRect();
-        return b.width > 0 && b.right > w + 1 && getComputedStyle(el).position !== "fixed";
-      })
-      .slice(0, 6)
-      .map((el) => `<${el.tagName.toLowerCase()} class="${String(el.getAttribute("class") ?? "").slice(0, 80)}"> right ${Math.round(el.getBoundingClientRect().right)}`);
-    return { scroll: document.documentElement.scrollWidth, wide };
-  }, width);
-  expect(r.scroll, `horizontal overflow on ${page.url()} at ${width}px: ${r.wide.join(" · ")}`).toBeLessThanOrEqual(width);
+  const measure = () =>
+    page.evaluate((w) => {
+      const wide = [...document.querySelectorAll("body *")]
+        .map((el) => ({ el, right: el.getBoundingClientRect().right, width: el.getBoundingClientRect().width }))
+        .filter((x) => x.width > 0 && x.right > w + 1)
+        .sort((a, b) => b.right - a.right)
+        .slice(0, 6)
+        .map(({ el, right }) => `<${el.tagName.toLowerCase()} class="${String(el.getAttribute("class") ?? "").slice(0, 80)}"> ${getComputedStyle(el).position}, right ${Math.round(right)}`);
+      return { scroll: document.documentElement.scrollWidth, wide };
+    }, width);
+  let last = await measure();
+  for (let i = 0; i < 10 && last.scroll > width; i++) {
+    await page.waitForTimeout(300);
+    last = await measure();
+  }
+  expect(last.scroll, `horizontal overflow on ${page.url()} at ${width}px: ${last.wide.join(" · ")}`).toBeLessThanOrEqual(width);
 }
 
 /** Deletes every login session of an account (simulates an expired session). */
