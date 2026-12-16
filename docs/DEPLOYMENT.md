@@ -1,0 +1,68 @@
+# 部署与运维
+
+从源码在本机运行见 [开发指南](DEVELOPMENT.md)；用 Docker 快速试用见 [README](../README.md#快速开始)。
+
+## 部署方式
+
+知拾是一个 Node.js 应用 + 一个数据库，其余都是可选项。
+
+1. **个人 / 小规模**：SQLite 即可，`DATABASE_DRIVER=sqlite`，把 `SQLITE_PATH` 放在持久化磁盘上。只运行 **一个** 应用进程（写入按进程串行化，实时推送在进程内）。
+2. **托管 / 多实例**：PostgreSQL ≥ 15（自建、Supabase、Neon、RDS 等）。创建 schema 所有者与应用角色（参考 `db/bootstrap-local.sql`，强密码，应用角色不授予 `BYPASSRLS`）。多实例之间通过 `LISTEN/NOTIFY` 实时推送。
+3. 设置环境变量，执行 `npm ci && npm run db:migrate && npm run build`，运行 `npm start`（`PORT` 可改端口），前置 HTTPS 反向代理并设置 `APP_URL`。反向代理需允许 `/api/events` 的长连接（SSE，已带 `X-Accel-Buffering: no`）。
+4. 用 `npm run user -- create ...` 创建账号，或开启 GitHub 登录。
+5. 运维：`GET /api/health` 在应用与数据库连接正常时返回 200（否则 503），Docker 镜像已据此配置 `HEALTHCHECK`，负载均衡也可用它探活。服务器处理请求时的错误与浏览器上报的内容安全策略拦截记录在「管理后台 → 错误日志」（保留 30 天），错误页显示的「错误编号」可以直接搜索；配置发信后，错误在短时间内明显增多会邮件提醒管理员（`ERROR_ALERT_THRESHOLD`）。经 HTTPS 访问时附带 HSTS。用 `npm run db:backup` 定时做数据库级备份。
+6. 费用依赖：一台 Node.js 主机（+ 可选的 PostgreSQL 实例）。可选的第三方服务：GitHub OAuth（免费）、Anthropic API（按量计费，仅在使用 AI 助手时产生费用）。没有分析或追踪 SDK。
+7. 持续集成：`.github/workflows/ci.yml` 在每个 PR 与 main 上的推送运行检查、单元 / 集成 / e2e 测试，并构建 Docker 镜像、启动容器（自动迁移）、确认健康检查通过；`.github/dependabot.yml` 每周一提出依赖更新（npm、GitHub Actions、Docker 基础镜像；次要与补丁版本合并为一个 PR，新版本发布满 7 天才提出）。
+
+## 微信云托管 MySQL
+
+选择 MySQL 5.7 或 8.0，在同一个应用数据库内创建两个专用账号。应用账号仅授予该库的读写权限。管理账号需要该库的读写、建表、建索引和创建触发器权限。若服务启用了二进制日志且拒绝创建触发器，需由数据库管理员开通云平台的触发器创建权限。
+
+用根目录 `Dockerfile` 构建。云托管表单的端口填 `3000`，设置 `DATABASE_DRIVER=mysql`、`DATABASE_URL`、`DATABASE_ADMIN_URL`、`DATABASE_MIGRATE_ON_START=1` 和 `APP_URL`。使用控制台提供的 MySQL 内网地址，连接串里的用户名和密码按 URL 规则编码。首次启动成功后，在服务的云端调试终端执行 `node --import tsx scripts/user.ts create --email <邮箱> --password <密码>` 创建账号。
+
+MySQL 8 默认用 `caching_sha2_password` 登录：不走 TLS 时，服务器没缓存密码（例如重启后）的那次登录需要先取服务器的 RSA 公钥。应用默认允许这样做（适合云托管内网）；不可信网络请改用 TLS，在连接串末尾加 `?ssl={"rejectUnauthorized":true}`，或用 `?allowPublicKeyRetrieval=false` 关闭。
+
+MySQL 的账号数据按归属字段读取，通过写保护触发器和外键约束拦截越权写入。跨设备实时通知在同一应用实例内分发，可将云托管实例数上限设为 1。若需要使用附件上传，将 MySQL 的 `max_allowed_packet` 配置为能覆盖所需的单次上传大小。
+
+## 环境变量
+
+`package-lock.json` 是依赖锁文件，应随依赖调整提交，不属于编译产物。日常安装使用 `npm ci`；确需增删或升级依赖时再用 `npm install`，并审查锁文件差异。`.next/`、`node_modules/`、测试产物、临时数据库和 IDE 配置由 `.gitignore` 排除。
+
+| 变量 | 说明 |
+| --- | --- |
+| `PORT` | 网站监听端口，默认 `3000`；`npm run dev` / `npm start` 均支持从 `.env.local` 等 Next.js 环境文件读取；系统环境变量优先 |
+| `DATABASE_DRIVER` | `sqlite`、`postgres` 或 `mysql`；未设置时按 `DATABASE_URL` 的协议推断，无连接串时使用 SQLite |
+| `SQLITE_PATH` | SQLite 数据文件，默认 `./data/zhilecto.db`（备份时连同 `-wal` / `-shm` 一起复制，或使用应用内备份） |
+| `DATABASE_URL` | PostgreSQL 或 MySQL 应用连接。PostgreSQL 应用角色必须没有 `BYPASSRLS`；MySQL 应用账号仅需目标库的 `SELECT`、`INSERT`、`UPDATE`、`DELETE` |
+| `DATABASE_ADMIN_URL` | PostgreSQL 或 MySQL 的专用数据库管理连接，供迁移、命令行、登录页及服务端管理流程使用 |
+| `DATABASE_MIGRATE_ON_START` | 容器部署可选。设为 `1` 时先应用数据库迁移，再开始监听端口 |
+| `DATABASE_POOL_MAX` / `DATABASE_PREPARE` | 可选：连接池大小；使用事务模式连接池（PgBouncer、Supabase 6543）时 `DATABASE_PREPARE=false` |
+| `APP_URL` | 对外访问地址（如 `https://zhilecto.example.com`），用于 GitHub 回调、分享链接与邮件中的链接 |
+| `SMTP_URL` / `MAIL_FROM` | 可选：发信（如 `smtps://user:pass@smtp.example.com:465` 与 `知拾 <noreply@example.com>`），还需 `APP_URL`。配置后：登录页「忘记密码」通过邮件重置；邮箱注册须先点验证邮件中的链接，账号在验证后才创建（他人抢先填写你的邮箱不会占用它）。在「账号与安全」中更换邮箱（GitHub 隐私地址的账号可绑定真实邮箱）须先确认新邮箱；服务器错误增多时邮件提醒管理员。未配置时注册即登录，忘记密码由管理员重置，邮箱不能自助更换 |
+| `ERROR_ALERT_THRESHOLD` | 可选：15 分钟内服务器错误达到这个数量时给所有管理员发邮件汇总（默认 10，`0` 关闭；需要发信配置）。每小时最多一封，多个应用进程只发一次；内容安全策略上报不计入 |
+| `CSP_MODE` | 可选：页面内容安全策略 `enforce`（默认）/ `report-only` / `off`。每个请求生成新的 nonce，脚本只能由带 nonce 的脚本加载；被拦截的内容记录到「管理后台 → 错误日志」 |
+| `BACKUP_DIR` / `BACKUP_KEEP` / `BACKUP_DATABASE_URL` | 可选：`npm run db:backup` 的目录（默认 `./backups`）、保留份数（默认 14），以及 PostgreSQL 的只读备份角色（见下文「数据库级备份」） |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 可选：开启 GitHub 登录。回调地址 `<APP_URL>/api/auth/github/callback` |
+| `GITHUB_SIGNUP` | `open`（默认，首次登录自动注册）/ `allowlist`（只允许 `GITHUB_ALLOWED_LOGINS` 列出的账号）/ `off` |
+| `AI_API_KEY` | 可选：Anthropic API 密钥，开启 AI 助手（也可用 `ANTHROPIC_API_KEY`）；`AI_MODEL` 默认 `claude-opus-5-5` |
+| `ATTACHMENT_QUOTA_MB` | 可选：每个账号的附件空间，默认 500 |
+| `COOKIE_SECURE` | 可选：生产环境默认 Secure Cookie；仅内网纯 HTTP 部署时设为 `false` |
+| `PUSH_VAPID_PUBLIC_KEY` / `PUSH_VAPID_PRIVATE_KEY` / `PUSH_SUBJECT` | 可选：学习提醒（Web Push）。用 `npx tsx scripts/push-keys.ts` 生成；未设置时单实例会在 `data/vapid-keys.json` 自动创建，**多实例部署必须设置** |
+| `REMINDERS_DISABLED` / `CRON_SECRET` | 可选：`REMINDERS_DISABLED=1` 关闭进程内的提醒调度（每 5 分钟）；改用外部定时任务时以 `Authorization: Bearer <CRON_SECRET>` 调用 `POST /api/cron/reminders`（同一次调用也检查是否需要发错误提醒，并清理超过保留时间的操作日志） |
+| `JUDGE_PROVIDER` / `JUDGE_URL` / `JUDGE_TOKEN` | 可选：远程编程题判题服务（`http`），可用仓库提供的私有 Judge0 网关；见 [判题部署指南](JUDGE.md) |
+| `JUDGE_LOCAL_URL` / `JUDGE_LOCAL_TOKEN` | 可选：本机独立 Docker 判题服务；远程超时或故障时自动回退，也可仅启用本地判题。两者均未配置时，练习中的 JavaScript / TypeScript / Python 在浏览器中判题，其他语言自评 |
+| `JUDGE_REMOTE_TIMEOUT_MS` / `JUDGE_LOCAL_TIMEOUT_MS` | 可选：远程 / 本地请求等待上限；启用本地回退时默认 8,000 / 180,000 毫秒 |
+
+`.env.test` 与 `.env.e2e` 只包含本地测试库的默认口令，已提交到仓库；真实凭据不要提交。
+
+## 备份与恢复
+
+- “管理 → 备份与导出 → 完整备份（ZIP）”从一致性快照导出 `backup.json`（`schema_version: 3`）与 `attachments/`：专题、标签、题目（含题型、选项与答案）、知识、关联、自评与重置记录、复习状态、知识卡片、学习计划、已结束的模拟面试与考试、错题本、偏好与复习算法设置，以及全部图片和录音。v1 / v2 备份仍可恢复。
+- 不包含：认证数据（密码、会话、GitHub 绑定）、未结束的练习与进行中的考试、设备上的草稿与离线题包、未确认的 AI 草稿、共享题库本身（已复制到私人题库的题目照常包含）。
+- ZIP 导出与恢复统一限制为 **600 MB**，覆盖默认 500 MB 附件空间及 50 MB JSON。导出前也检查恢复协议的 5,000 道题、1,000 条知识点、100,000 条题目自评与 100,000 条知识自评等上限；超限会明确拒绝下载并提示使用数据库级备份，避免交付无法恢复的文件。自定义更大附件配额不会自动提高备份上限。
+- 大备份上传逐块限制总字节并写入临时文件；ZIP 解压在独立 Worker 中进行。下载先逐附件生成临时一致性快照，再按背压输出 ZIP（附件与 JSON 均不重压缩）；每进程同时接纳一个备份任务，下载取消或失败时清理临时文件，未读取的快照最多保留 10 分钟。部署需提供可写的系统临时目录及足够磁盘空间。
+- **空账号**：校验后单事务写入，重新生成全部 ID，逐表核对数量，不一致整体回滚。**已有内容的账号**：题目按 external_id 或题干、知识点按标题匹配，重复项可跳过 / 覆盖 / 保留两份（保留现有学习记录），专题与标签按名称合并，相同附件只存一份。
+- **数据库级备份**：`npm run db:backup`（`--dir`、`--keep` 可覆盖 `BACKUP_DIR` / `BACKUP_KEEP`）。SQLite 用 `VACUUM INTO` 在运行中取一致快照并 gzip；PostgreSQL 用 `pg_dump --format=custom`；MySQL 用 `mysqldump --single-transaction` 并 gzip。每份备份先校验（`integrity_check` / `pg_restore --list` / 结束标记）、以临时文件名写入、完成后再改名，最后只保留最新的若干份。密码经环境变量传给 `pg_dump` / `mysqldump`，不出现在进程列表里。
+  - PostgreSQL 的所有业务表都强制行级安全（连表的所有者也受限），所以 `pg_dump` 需要一个可以绕过它的**只读**角色：`CREATE ROLE zhilecto_backup LOGIN PASSWORD '…' BYPASSRLS; GRANT pg_read_all_data TO zhilecto_backup;`（PostgreSQL 14+，`db/bootstrap-local.sql` 已包含），并设置 `BACKUP_DATABASE_URL`。
+  - 定时执行：例如 cron `15 3 * * * cd /srv/zhilecto && npm run db:backup >> backups/backup.log 2>&1`。把备份目录同步到另一台机器或对象存储，才算真正的异地备份。
+  - 恢复：PostgreSQL `createdb -O zhilecto_owner zhilecto && pg_restore -d zhilecto <文件>.dump`；SQLite 停止应用后 `gunzip -c <文件>.db.gz > data/zhilecto.db`（删掉旧的 `-wal` / `-shm`）；MySQL `gunzip -c <文件>.sql.gz | mysql <库名>`。

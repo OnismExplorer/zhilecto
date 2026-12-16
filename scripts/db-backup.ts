@@ -13,7 +13,7 @@
  * completion line), written under a temporary name and renamed when done, so a failed run never
  * leaves a file that looks complete. Then only the newest BACKUP_KEEP backups are kept. Passwords
  * reach pg_dump / mysqldump through the environment, never the command line. Schedule it with
- * cron or a systemd timer (see README → 备份与恢复).
+ * cron or a systemd timer (see docs/DEPLOYMENT.md → 备份与恢复).
  */
 import { spawn } from "node:child_process";
 import { createReadStream, createWriteStream, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
