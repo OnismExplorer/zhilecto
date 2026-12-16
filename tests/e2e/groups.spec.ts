@@ -14,7 +14,7 @@ test("学习小组: create, invite by link, join with a nickname, see each other
   await page.getByRole("button", { name: "创建小组" }).click();
   await expect(page).toHaveURL(/\/groups\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "秋招互助小队" })).toBeVisible();
-  const invite = await page.getByLabel("邀请链接").inputValue();
+  const invite = await page.getByLabel("邀请链接", { exact: true }).inputValue();
   expect(invite).toMatch(/\/groups\/join\/[\w-]{16,}$/);
   await snap(page, "group-alone");
 

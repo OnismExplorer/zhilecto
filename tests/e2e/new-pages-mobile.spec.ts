@@ -32,7 +32,7 @@ test("phones: 学习小组, 每周挑战 and 面试复盘 fit the screen", async
     await page.getByLabel("小组名称").fill("一个名字有点长的秋招互助学习小队");
     await page.getByRole("button", { name: "创建小组" }).click();
     await expect(page).toHaveURL(/\/groups\/[0-9a-f-]{36}$/);
-    await expect(page.getByLabel("邀请链接")).toBeVisible();
+    await expect(page.getByLabel("邀请链接", { exact: true })).toBeVisible();
     await bothWidths(page, "m-group");
 
     await go(page, challengeUrl);
