@@ -82,7 +82,7 @@ export default async function ChallengePage({ searchParams }: PageProps<"/challe
   const { track: wanted } = await searchParams;
   const page = await challengePage(user.id, typeof wanted === "string" ? wanted.slice(0, 20) : "");
   const origin = appOrigin(new Request("http://local", { headers: await headers() }));
-  const description = `每周一（北京时间）更新：所有人做同一套 ${CHALLENGE_SIZE} 道题，限时 ${CHALLENGE_MINUTES} 分钟，每个方向每周只能作答一次。结果只和本周其他参与者比较，显示超过了百分之多少的人，没有名次。完成就有积分，和对错无关；做错的题会进入错题本。`;
+  const description = `每周一（北京时间）更新：所有人做同一套 ${CHALLENGE_SIZE} 道题，限时 ${CHALLENGE_MINUTES} 分钟，每个方向每周只能作答一次。先看和上次的自己比进步了多少，再看超过了百分之多少的参与者（本周人少时和往期成绩比），没有名次。完成就有积分，和对错无关；做错的题会进入错题本。`;
 
   if (!page.track) {
     return (

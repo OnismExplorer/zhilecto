@@ -5,6 +5,7 @@ import { ActionFailure } from "@/lib/action-failure";
 import { questionInput } from "@/lib/validation/schemas";
 import { createQuestion } from "@/features/questions/service";
 import { daysUntil, getPlan, listPlans, type Plan } from "./service";
+import { retroLines } from "./retro-lines";
 
 /**
  * 面试复盘: once a plan's interview date has passed, Today asks how it went and what was asked.
@@ -53,7 +54,7 @@ export async function saveRetro(tx: Tx, ownerId: string, planId: string, input: 
   if (!plan) throw new ActionFailure("NOT_FOUND", "学习计划不存在。");
   const [row] = await tx<{ reviewOutcome: string | null }[]>`SELECT review_outcome FROM study_plans WHERE ${tx.owner()} AND id = ${planId}`;
   if (row?.reviewOutcome) throw new ActionFailure("CONFLICT", "这个计划已经复盘过了。");
-  const lines = [...new Set(input.questions.split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*•·]|\d+[.、)）])\s*/, "").trim()).filter(Boolean))];
+  const lines = retroLines(input.questions);
   if (lines.length > MAX_RETRO_QUESTIONS) throw new ActionFailure("VALIDATION", `一次最多记 ${MAX_RETRO_QUESTIONS} 道题。`, { fieldErrors: { questions: "题目太多" } });
   if (lines.some((l) => l.length > 500)) throw new ActionFailure("VALIDATION", "每道题最多 500 字，详细内容之后再补。", { fieldErrors: { questions: "有一行太长" } });
   if (input.outcome === "skipped" && lines.length) throw new ActionFailure("VALIDATION", "跳过复盘时不保存题目。");

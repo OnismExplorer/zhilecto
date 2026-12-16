@@ -91,6 +91,15 @@ jobs:
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
+      # Full-page screenshots of new pages at desktop and phone widths (tests/e2e/fixtures.ts snap).
+      - name: Keep page screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: page-screenshots
+          path: test-results/screens/
+          retention-days: 7
+          if-no-files-found: ignore
 
   docker:
     name: Docker image

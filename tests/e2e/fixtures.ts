@@ -158,3 +158,23 @@ export async function selectValue(trigger: Locator, value: string) {
   await trigger.click();
   await trigger.page().locator(`[role="option"][data-value="${value}"]`).first().click();
 }
+
+/**
+ * A full-page screenshot kept as a CI artifact (test-results/screens, uploaded on every run), so
+ * new pages can be looked over at desktop and phone widths without running the suite locally.
+ */
+export async function snap(page: Page, name: string) {
+  const width = page.viewportSize()?.width ?? 0;
+  await page.screenshot({ path: `test-results/screens/${name}-${width}.png`, fullPage: true, animations: "disabled" });
+}
+
+/** The id of an e2e account. */
+export async function userId(email: string) {
+  const [u] = await withAdmin((tx) => tx<{ id: string }[]>`SELECT id FROM users WHERE email = ${email}`);
+  return u.id;
+}
+
+/** Sets the account's 昵称 (shown to study-group teammates). */
+export async function setDisplayName(email: string, name: string) {
+  await withAdmin((tx) => tx`UPDATE users SET display_name = ${name} WHERE email = ${email}`);
+}

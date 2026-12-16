@@ -9,6 +9,7 @@ import { Field, Textarea } from "@/components/ui/field";
 import { PracticeTheseButton } from "@/features/practice/components/practice-these";
 import { callAction } from "@/lib/result";
 import { saveRetroAction } from "../actions";
+import { retroLines } from "../retro-lines";
 
 const OUTCOMES = [
   ["passed", "通过了"],
@@ -29,7 +30,7 @@ export function RetroCard({ plan }: { plan: { planId: string; name: string; targ
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ ids: string[]; created: number; existing: number } | "skipped" | null>(null);
   const [pending, start] = useTransition();
-  const count = questions.split("\n").filter((l) => l.trim()).length;
+  const count = retroLines(questions).length;
 
   const save = (skip: boolean) =>
     start(async () => {
