@@ -143,9 +143,24 @@ export async function importTypedCsv(page: Page) {
   await expect(page.getByText("新增 8 道")).toBeVisible();
 }
 
+/**
+ * No sideways scroll at the configured width. Compared with the viewport Playwright set, not
+ * window.innerWidth: on an emulated phone the layout viewport grows to fit content that is too
+ * wide, so innerWidth would grow with it. On failure, names the elements reaching past the edge.
+ */
 export async function noHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow, `horizontal overflow on ${page.url()}`).toBeLessThanOrEqual(0);
+  const width = page.viewportSize()!.width;
+  const r = await page.evaluate((w) => {
+    const wide = [...document.querySelectorAll("body *")]
+      .filter((el) => {
+        const b = el.getBoundingClientRect();
+        return b.width > 0 && b.right > w + 1 && getComputedStyle(el).position !== "fixed";
+      })
+      .slice(0, 6)
+      .map((el) => `<${el.tagName.toLowerCase()} class="${String(el.getAttribute("class") ?? "").slice(0, 80)}"> right ${Math.round(el.getBoundingClientRect().right)}`);
+    return { scroll: document.documentElement.scrollWidth, wide };
+  }, width);
+  expect(r.scroll, `horizontal overflow on ${page.url()} at ${width}px: ${r.wide.join(" · ")}`).toBeLessThanOrEqual(width);
 }
 
 /** Deletes every login session of an account (simulates an expired session). */

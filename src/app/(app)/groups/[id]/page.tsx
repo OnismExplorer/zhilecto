@@ -31,7 +31,7 @@ export default async function GroupPage({ params }: PageProps<"/groups/[id]">) {
           你还没有昵称，队友看到的是「{board.members.find((m) => m.isMe)?.name}」。
         </Alert>
       )}
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         <GroupBoardView board={board} />
         <GroupPanel board={board} origin={origin} />
       </div>
