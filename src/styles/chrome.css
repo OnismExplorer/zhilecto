@@ -1,0 +1,241 @@
+/* ---------------------------------------------------------------------------
+   Browser chrome — the parts every page has and nobody designs: scrollbars, text selection,
+   autofill, the caret, native controls, find-in-page, spelling marks and where focus scrolls to.
+   Each one takes the house tokens, so it follows the theme instead of the browser's defaults.
+   --------------------------------------------------------------------------- */
+
+:root {
+  /* Scrollbar thumb: a quiet ink pebble at rest, warming to pine under the pointer and fully pine
+     while dragged. */
+  --scroll-thumb: color-mix(in oklab, var(--ink-3) 34%, transparent);
+  --scroll-thumb-hover: color-mix(in oklab, var(--pine) 58%, var(--ink-3));
+  --scroll-thumb-active: var(--pine);
+  /* Selected reading text is marked like a highlighter pen in the morning sun; text in fields
+     keeps its own jade selection (fields.css). */
+  --highlight: color-mix(in oklab, var(--sun) 36%, transparent);
+  --highlight-strong: color-mix(in oklab, var(--sun) 58%, transparent);
+
+  accent-color: var(--pine);
+  caret-color: var(--pine);
+  -webkit-tap-highlight-color: transparent;
+  /* The page never shifts sideways when a page or an overlay adds or removes its scrollbar. */
+  scrollbar-gutter: stable;
+  /* Focus and in-page links stop clear of the phone's sticky top bar and bottom navigation. */
+  scroll-padding-block: 4.5rem calc(5rem + env(safe-area-inset-bottom));
+  @media (width >= 64rem) {
+    scroll-padding-block: 0;
+  }
+
+  @variant dark {
+    --scroll-thumb: color-mix(in oklab, var(--ink-3) 30%, transparent);
+    --highlight: color-mix(in oklab, var(--sun) 28%, transparent);
+    --highlight-strong: color-mix(in oklab, var(--sun) 45%, transparent);
+  }
+}
+
+/* ---- Scrollbars ----------------------------------------------------------------------------
+   Chromium and Safari: a rounded thumb floating in a transparent rail (the transparent border is
+   its margin). It thickens a little under the pointer, like a handle offering itself. Firefox
+   only has the standard properties, which Chromium would also obey and then ignore the shaped
+   thumb, so they are given to Firefox alone. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+  background: transparent;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+::-webkit-scrollbar-thumb {
+  min-width: 40px;
+  min-height: 40px;
+  border: 3.5px solid transparent;
+  border-radius: 999px;
+  background-color: var(--scroll-thumb);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  border-width: 2.5px;
+  background-color: var(--scroll-thumb-hover);
+  /* A lit edge, the same light that falls on buttons and cards. */
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scroll-thumb-active);
+}
+
+/* Scroll areas inside the page (lists, panels, dialogs): the thumb rests out of sight and fades
+   in while the area is pointed at or holds the keyboard focus; the edge fades below say there is
+   more instead. Touch screens show it always (no hover there). */
+@property --zl-thumb {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+.zl-scroll {
+  --zl-thumb: transparent;
+  transition: --zl-thumb 360ms var(--ease-out-soft);
+}
+.zl-scroll:is(:hover, :focus-within) {
+  --zl-thumb: var(--scroll-thumb);
+}
+@media (hover: none) {
+  .zl-scroll {
+    --zl-thumb: var(--scroll-thumb);
+  }
+}
+.zl-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--zl-thumb);
+}
+.zl-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+.zl-scroll::-webkit-scrollbar-thumb:active {
+  background-color: var(--scroll-thumb-active);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .zl-scroll {
+    scrollbar-color: var(--zl-thumb) transparent;
+  }
+}
+
+/* Edge fades: content dissolves into the edge it continues past, and only that edge — at the top
+   of a list only the bottom fades, in the middle both do, at the end only the top. Driven by the
+   scroll position itself (a scroll timeline, no script); an area with nothing to scroll has no
+   fade. Browsers without scroll timelines simply show hard edges. */
+@property --zl-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --zl-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes zl-fade-start {
+  from {
+    --zl-fade-start: 0px;
+  }
+  to {
+    --zl-fade-start: var(--zl-fade, 20px);
+  }
+}
+@keyframes zl-fade-end {
+  from {
+    --zl-fade-end: var(--zl-fade, 20px);
+  }
+  to {
+    --zl-fade-end: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .zl-fade-y,
+  .zl-fade-x {
+    --zl-fade-mask: linear-gradient(var(--zl-fade-dir), transparent, #000 var(--zl-fade-start), #000 calc(100% - var(--zl-fade-end)), transparent);
+    -webkit-mask-image: var(--zl-fade-mask);
+    mask-image: var(--zl-fade-mask);
+    animation:
+      zl-fade-start linear both,
+      zl-fade-end linear both;
+    animation-range:
+      0 var(--zl-fade, 20px),
+      calc(100% - var(--zl-fade, 20px)) 100%;
+  }
+  .zl-fade-y {
+    --zl-fade-dir: to bottom;
+    animation-timeline: scroll(self block), scroll(self block);
+  }
+  .zl-fade-x {
+    --zl-fade-dir: to right;
+    animation-timeline: scroll(self inline), scroll(self inline);
+  }
+}
+
+/* ---- Text --------------------------------------------------------------------------------- */
+::selection {
+  background: var(--highlight);
+}
+/* Code sits on a dark surface in both themes: a cooler, brighter mark reads there. */
+:is(pre, .hljs, .cm-editor) ::selection {
+  background: color-mix(in oklab, var(--jade) 42%, transparent);
+}
+/* Text found with the browser's find-in-page / a link to a text fragment. */
+::target-text {
+  background: var(--highlight-strong);
+  color: inherit;
+}
+::spelling-error {
+  text-decoration: underline wavy color-mix(in oklab, var(--again) 75%, transparent);
+  text-underline-offset: 3px;
+}
+::grammar-error {
+  text-decoration: underline wavy color-mix(in oklab, var(--sun) 85%, transparent);
+  text-underline-offset: 3px;
+}
+/* Long-press on a phone presses the button instead of selecting its label (with a mouse, text in
+   buttons such as answer options can still be selected and copied). */
+@media (hover: none) {
+  :is(button, [role="button"], [role="tab"], [role="radio"], [role="option"], [role="switch"], [role="checkbox"]) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+/* ---- Autofill ------------------------------------------------------------------------------
+   The browser paints autofilled fields its own blue or yellow and drops their background images
+   (which draw the field's border here). Keep the field's own surface and give it a real border,
+   with a faint jade wash so it still says "filled in for you". */
+.zl-field:is(:autofill, :-webkit-autofill) {
+  border-color: var(--field-line);
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--field-accent);
+  box-shadow:
+    inset 0 0 0 100vmax color-mix(in oklab, var(--jade) 6%, var(--field-bg)),
+    0 1px 0 var(--edge-light);
+}
+.zl-field:is(:autofill, :-webkit-autofill):focus {
+  border-color: var(--field-accent);
+  box-shadow:
+    inset 0 0 0 100vmax color-mix(in oklab, var(--jade) 6%, var(--field-bg)),
+    0 0 0 3px color-mix(in oklab, var(--field-accent) 13%, transparent);
+}
+
+/* ---- Native disclosure ---------------------------------------------------------------------- */
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::before {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  margin: 0 0.6em 0.12em 0.1em;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 260ms var(--spring-bouncy);
+}
+details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+/* Code surfaces are dark in both themes: a light thumb on them. */
+:is(.prose-zl pre, .bg-code-bg) {
+  --scroll-thumb: rgb(255 255 255 / 0.22);
+  --scroll-thumb-hover: color-mix(in oklab, var(--jade) 70%, white);
+}

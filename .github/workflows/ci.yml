@@ -1,0 +1,131 @@
+# Every push to main and every pull request: static checks, unit tests, the integration suite on
+# PostgreSQL and SQLite, the end-to-end journeys against a production build (SQLite), and the
+# Docker image (built, started, and answering its health check).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  checks:
+    name: Lint, types and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  integration:
+    name: Integration (PostgreSQL + SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The backup test runs pg_dump / pg_restore, which must be at least the server's version.
+      - name: PostgreSQL client tools
+        run: pg_dump --version && pg_restore --version
+      # The same roles and isolated databases as a local setup (.env.test points at zhilecto_test).
+      - name: Create roles and test databases
+        run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -f db/bootstrap-local.sql
+        env:
+          PGPASSWORD: postgres
+      - run: npm run test:integration
+
+  e2e:
+    name: End-to-end (SQLite, production build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:sqlite
+        env:
+          CI: "1"
+      - name: Keep traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          push: false
+          tags: zhilecto:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # The image as deployed: migrations on start, then the server. SQLite keeps the job
+      # self-contained; the PostgreSQL path is covered by the integration job.
+      - name: Start the container
+        run: |
+          docker run -d --name zhilecto -p 3000:3000 \
+            -e DATABASE_DRIVER=sqlite -e SQLITE_PATH=/app/data/zhilecto.db \
+            -e DATABASE_MIGRATE_ON_START=1 -e COOKIE_SECURE=false \
+            zhilecto:ci
+      - name: Health check and first page
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/health; then break; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' zhilecto)" != "true" ]; then echo "container exited"; exit 1; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'
+          curl -fsS -o /dev/null -w 'GET /login %{http_code}\n' http://127.0.0.1:3000/login
+          curl -fsSI http://127.0.0.1:3000/login | grep -qi '^content-security-policy:'
+      - name: Container logs
+        if: always()
+        run: docker logs zhilecto 2>&1 | tail -200

@@ -1,0 +1,58 @@
+import type { Metadata } from "next";
+import { NavTabs } from "@/components/ui/nav-tabs";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { PageHeader } from "@/components/ui/page-header";
+import { requireUser } from "@/lib/auth/session";
+import { withUser } from "@/lib/db";
+import { CsvImporter } from "@/features/import-export/components/csv-importer";
+import { MarkdownImporter } from "@/features/import-export/components/markdown-importer";
+import { MarkdownBatchImporter } from "@/features/import-export/components/markdown-batch-importer";
+import { listTags, listTopics } from "@/features/taxonomy/service";
+import { NativeButton } from "@/features/miniprogram/components/native-button";
+import { isMiniProgramRequest } from "@/features/miniprogram/server";
+
+export const metadata: Metadata = { title: "导入" };
+
+export default async function ImportPage({ searchParams }: PageProps<"/manage/import">) {
+  const user = await requireUser();
+  const raw = (await searchParams).type;
+  const type = raw === "markdown" || raw === "batch" ? raw : "csv";
+  const miniProgram = await isMiniProgramRequest();
+  const taxonomy =
+    type !== "csv" ? await withUser(user.id, async (tx) => ({ topics: await listTopics(tx), tags: await listTags(tx) })) : null;
+  return (
+    <div>
+      <Link href="/manage" className="mb-6 inline-flex h-10 items-center gap-1.5 text-sm text-ink-3 hover:text-ink">
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        管理
+      </Link>
+      <PageHeader title="导入" description="预览不会写入任何数据；确认后所有内容在一个事务中提交，失败不会留下半套数据。" />
+      {miniProgram && (
+        // The web-view can rarely pick files; files people keep in WeChat are picked natively.
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pine/20 bg-pine-soft/50 px-4 py-3 text-sm">
+          <span className="text-ink-2">文件在微信聊天里？可以直接从聊天中选择并导入。</span>
+          <NativeButton page="/pages/data/index" params={{ mode: type === "csv" ? "questions" : "knowledge" }} signIn size="sm" variant="primary">
+            从微信聊天选择文件
+          </NativeButton>
+        </div>
+      )}
+      <NavTabs
+        aria-label="导入类型"
+        className="mb-8"
+        tabs={[
+          { href: "/manage/import", label: "题库 CSV / Excel / Anki", short: "表格 / Anki", active: type === "csv" },
+          { href: "/manage/import?type=markdown", label: "单篇 Markdown", short: "单篇 MD", active: type === "markdown" },
+          { href: "/manage/import?type=batch", label: "批量 Markdown / ZIP", short: "批量 / ZIP", active: type === "batch" },
+        ]}
+      />
+      {type === "csv" ? (
+        <CsvImporter />
+      ) : type === "markdown" ? (
+        <MarkdownImporter topics={taxonomy!.topics.map((t) => t.name)} tags={taxonomy!.tags.map((t) => t.name)} />
+      ) : (
+        <MarkdownBatchImporter topics={taxonomy!.topics.map((t) => t.name)} tags={taxonomy!.tags.map((t) => t.name)} />
+      )}
+    </div>
+  );
+}

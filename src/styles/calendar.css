@@ -1,0 +1,374 @@
+/* ---------------------------------------------------------------------------
+   Calendar (src/components/ui/calendar.tsx) and the date fields around it.
+   One pill marks the chosen day and glides to the next one; one soft light follows the pointer
+   from cell to cell; a range is a band with rounded ends at the week's edges.
+   --------------------------------------------------------------------------- */
+.zl-cal {
+  width: 18.5rem;
+  max-width: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.zl-cal-body {
+  min-height: 16.75rem;
+}
+
+.zl-cal-title {
+  display: flex;
+  gap: 0.125rem;
+  animation: zl-cal-roll var(--spring-snappy-ms) var(--spring-snappy) both;
+}
+@keyframes zl-cal-roll {
+  from {
+    translate: 0 calc(var(--dir, 1) * 80%);
+    opacity: 0;
+  }
+}
+.zl-cal-title-btn {
+  border-radius: 0.6rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  transition: background-color 160ms ease-out, color 160ms ease-out;
+}
+button.zl-cal-title-btn:hover {
+  background: var(--pine-soft);
+  color: var(--pine);
+}
+button.zl-cal-title-btn:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 1px;
+}
+
+.zl-cal-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  isolation: isolate;
+}
+.zl-cal-day {
+  position: relative;
+  display: flex;
+  height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  cursor: pointer;
+  outline: none;
+}
+.zl-cal-day > span {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  transition: color 200ms ease-out, box-shadow 200ms ease-out;
+}
+.zl-cal-day[data-weekend] {
+  color: var(--ink-2);
+}
+.zl-cal-day[data-out] {
+  color: color-mix(in oklab, var(--ink-3) 55%, transparent);
+}
+.zl-cal-day[data-hidden] {
+  visibility: hidden;
+}
+.zl-cal-day:disabled:not([data-hidden]) {
+  cursor: not-allowed;
+  color: color-mix(in oklab, var(--ink-3) 40%, transparent);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklab, var(--ink-3) 30%, transparent);
+}
+/* Today: the number in pine with a small sun under it. */
+.zl-cal-day[data-today] > span {
+  font-weight: 600;
+  color: var(--pine);
+}
+.zl-cal-day[data-today] > span::after {
+  content: "";
+  position: absolute;
+  bottom: 0.3rem;
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--sun);
+}
+.zl-cal-day:focus-visible > span {
+  box-shadow: 0 0 0 2px var(--pine);
+}
+/* A day being typed: a dashed ring until it is confirmed. */
+.zl-cal-day[data-ghost] > span {
+  box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3px color-mix(in oklab, var(--pine) 55%, transparent);
+  animation: zl-cal-ghost 1.4s ease-in-out infinite;
+}
+@keyframes zl-cal-ghost {
+  50% {
+    box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3px color-mix(in oklab, var(--pine) 20%, transparent);
+  }
+}
+
+/* The chosen day's pill and the pointer's light: one element each, placed on the grid by column
+   and row, so they travel between cells instead of blinking from one to the next. */
+.zl-cal-pill,
+.zl-cal-glide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  width: calc(100% / 7);
+  height: 2.5rem;
+  place-items: center;
+  pointer-events: none;
+  translate: calc(var(--c, 0) * 100%) calc(var(--r, 0) * 100%);
+}
+.zl-cal-pill {
+  z-index: 1;
+  transition: translate var(--spring-smooth-ms) var(--spring-smooth);
+}
+.zl-cal-pill::before {
+  content: "";
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--pine) 82%, var(--jade)), var(--pine));
+  box-shadow: var(--glow-pine);
+  animation: zl-cal-pop var(--spring-bouncy-ms) var(--spring-bouncy) both;
+}
+@keyframes zl-cal-pop {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+.zl-cal-day[data-selected] > span {
+  color: var(--on-pine);
+  font-weight: 600;
+}
+.zl-cal-day[data-selected][data-today] > span::after {
+  background: var(--on-pine);
+}
+.zl-cal-glide {
+  z-index: 0;
+  opacity: 0;
+  transition:
+    translate 240ms var(--ease-out-soft),
+    opacity 160ms ease-out;
+}
+.zl-cal-glide::before {
+  content: "";
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  background: var(--pine-soft);
+}
+.zl-cal-glide[data-on] {
+  opacity: 1;
+}
+.zl-cal-glide[data-place] {
+  transition: opacity 160ms ease-out;
+}
+@media (pointer: coarse) {
+  .zl-cal-glide {
+    display: none;
+  }
+}
+
+/* Range: a band from end to end, rounded where a week starts or ends. */
+.zl-cal-day[data-band]::before {
+  content: "";
+  position: absolute;
+  inset: 0.125rem 0;
+  z-index: 0;
+  background: color-mix(in oklab, var(--pine-soft) 85%, var(--jade) 15%);
+}
+.zl-cal-day[data-band][data-edge="l"]::before {
+  border-radius: 999px 0 0 999px;
+}
+.zl-cal-day[data-band][data-edge="r"]::before {
+  border-radius: 0 999px 999px 0;
+}
+.zl-cal-day[data-band][data-lo]::before {
+  left: 50%;
+}
+.zl-cal-day[data-band][data-hi]::before {
+  right: 50%;
+}
+.zl-cal-day[data-band][data-lo][data-hi]::before {
+  display: none;
+}
+/* While the second end is chosen, the band is lighter and edged with a dashed line. */
+.zl-cal-day[data-preview]::before {
+  background: color-mix(in oklab, var(--pine-soft) 60%, transparent);
+  border-block: 1px dashed color-mix(in oklab, var(--pine) 40%, transparent);
+}
+.zl-cal-day[data-end] > span {
+  color: var(--on-pine);
+  font-weight: 600;
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--pine) 82%, var(--jade)), var(--pine));
+  box-shadow: var(--glow-pine);
+}
+.zl-cal-day[data-band]:not([data-end]) > span {
+  color: var(--pine);
+}
+@media (hover: hover) {
+  .zl-cal-day:not([data-end]):not([data-selected]):hover > span {
+    color: var(--pine);
+  }
+}
+
+.zl-cal-tile {
+  height: 3.75rem;
+  border-radius: 0.85rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  transition: background-color 160ms ease-out, color 160ms ease-out;
+}
+.zl-cal-tile:hover {
+  background: var(--pine-soft);
+  color: var(--pine);
+}
+.zl-cal-tile:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: -2px;
+}
+.zl-cal-tile[data-muted] {
+  color: var(--ink-3);
+}
+.zl-cal-tile[data-current] {
+  font-weight: 600;
+  color: var(--pine);
+}
+.zl-cal-tile[data-selected] {
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--pine) 82%, var(--jade)), var(--pine));
+  color: var(--on-pine);
+  box-shadow: var(--glow-pine);
+}
+.zl-cal-tile:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ---- Time wheels: values scroll under a fixed lens; the one in the lens is the value. ---- */
+.zl-wheel {
+  position: relative;
+  z-index: 1;
+  height: 15rem;
+  width: 3.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent, #000 28%, #000 72%, transparent);
+  outline: none;
+}
+.zl-wheel::-webkit-scrollbar {
+  display: none;
+}
+.zl-wheel-pad {
+  height: calc(50% - 1.125rem);
+}
+.zl-wheel-item {
+  display: flex;
+  height: 2.25rem;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  scroll-snap-align: center;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  transition: color 160ms ease-out, scale 200ms var(--ease-out-soft);
+}
+.zl-wheel-item[data-on] {
+  color: var(--ink);
+  font-weight: 600;
+  scale: 1.12;
+}
+.zl-wheel-item:disabled {
+  opacity: 0.3;
+}
+.zl-wheel-lens {
+  pointer-events: none;
+  position: absolute;
+  z-index: 0;
+  inset-inline: 0.25rem;
+  top: 50%;
+  height: 2.25rem;
+  translate: 0 -50%;
+  border-radius: 0.75rem;
+  background: var(--pine-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--pine) 18%, transparent);
+}
+.zl-wheel:focus-visible + .zl-wheel-lens,
+.zl-wheels:focus-within .zl-wheel-lens {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--pine) 45%, transparent);
+}
+
+/* ---- Range field: the bar under the active end slides between the two inputs. ---- */
+.zl-range-bar {
+  position: absolute;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--pine);
+  opacity: 0;
+  transition:
+    translate var(--spring-smooth-ms) var(--spring-smooth),
+    width var(--spring-smooth-ms) var(--spring-smooth),
+    opacity 160ms ease-out;
+}
+.zl-range-bar[data-on] {
+  opacity: 1;
+}
+
+/* Presets and the typed-date hint. */
+.zl-chip {
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  padding: 0.25rem 0.625rem;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+  background: var(--surface);
+  transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
+}
+.zl-chip:hover,
+.zl-chip[data-on] {
+  border-color: color-mix(in oklab, var(--pine) 35%, transparent);
+  background: var(--pine-soft);
+  color: var(--pine);
+}
+.zl-chip:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 1px;
+}
+@keyframes zl-hint-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+.zl-hint-in {
+  animation: zl-hint-in 200ms var(--ease-out-soft) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zl-cal-title,
+  .zl-cal-pill::before,
+  .zl-cal-day[data-ghost] > span,
+  .zl-hint-in {
+    animation: none;
+  }
+  .zl-cal-pill,
+  .zl-cal-glide,
+  .zl-range-bar {
+    transition: none;
+  }
+}

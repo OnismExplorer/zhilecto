@@ -1,0 +1,10 @@
+@import "../../app.wxss";
+button.option { display: flex; align-items: flex-start; gap: 14rpx; width: 100%; max-width: none; min-height: 82rpx; margin: 0; padding: 16rpx 20rpx; text-align: left; font-size: 29rpx; line-height: 1.5; border-radius: 17rpx; color: var(--ink); background: var(--option); border: 1rpx solid var(--line); }
+.option::after { border: 0; }
+.option.chosen { border-color: var(--chosen-ring); background: var(--soft); }
+.option.correct .letter { background: var(--pine); color: var(--on-pine); }
+.letter { background: var(--soft); min-width: 46rpx; border-radius: 8rpx; text-align: center; }
+.option.order { align-items: center; }
+.option.order.right { border-color: var(--pine); }
+.option.order.wrong { border-color: #c0573f; }
+button.mini { min-width: 64rpx; padding: 0 12rpx; margin: 0; font-size: 28rpx; line-height: 56rpx; background: var(--soft); }

@@ -1,0 +1,14 @@
+<view class="screen">
+  <view class="share-card">
+    <view class="share-brand">知拾 · Zhilecto</view>
+    <view class="share-title">{{title}}</view>
+    <view class="share-hint">点开就能看到这张学习卡片</view>
+  </view>
+  <view wx:if="{{token && link}}" class="stack">
+    <button class="button primary block" open-type="share">发给微信好友</button>
+    <button class="button outline block" bindtap="copy">复制链接</button>
+    <view class="muted center">也可以点右上角「···」转发</view>
+  </view>
+  <view wx:else class="card error">这张卡片的链接无效，请返回重新分享。</view>
+  <button class="button block back" bindtap="back">返回</button>
+</view>

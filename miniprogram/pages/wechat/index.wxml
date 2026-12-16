@@ -1,0 +1,17 @@
+<view class="screen">
+  <view class="hero"><view class="title">微信登录</view><view wx:if="{{account}}" class="muted">知拾账号 · {{account}}</view></view>
+  <view wx:if="{{expired}}" class="card stack">
+    <view class="error">登录凭证已失效，请返回网页再试一次。</view>
+    <button class="button primary block" bindtap="back">返回</button>
+  </view>
+  <view wx:elif="{{!ready && busy}}" class="empty">正在加载…</view>
+  <view wx:elif="{{ready && !enabled}}" class="card">此站点未启用微信登录。</view>
+  <view wx:elif="{{ready}}" class="card stack">
+    <view class="row spread"><text class="subheading">当前微信</text><text class="{{linked ? 'pine' : 'muted'}}">{{linked ? '已绑定' : '未绑定'}}</text></view>
+    <view class="muted">{{linked ? '在小程序里可以一键登录这个账号。' : '绑定后，在小程序里可以一键登录，不用输入密码。'}}</view>
+    <button wx:if="{{!linked}}" class="button primary block" bindtap="bind" loading="{{busy}}" disabled="{{busy}}">绑定当前微信</button>
+    <button wx:else class="button outline danger block" bindtap="unbind" disabled="{{busy}}">解绑微信</button>
+  </view>
+  <view wx:if="{{error}}" class="error" aria-live="polite">{{error}} <text wx:if="{{!ready}}" bindtap="load">重试</text></view>
+  <button wx:if="{{!expired}}" class="button block indent" bindtap="back">返回</button>
+</view>

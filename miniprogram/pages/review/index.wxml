@@ -1,0 +1,38 @@
+<view class="screen">
+  <view class="hero"><view class="title">{{mode === 'wrong' ? '错题本' : mode === 'cards' ? '知识卡片' : '知识速览'}}</view></view>
+  <view wx:if="{{error}}" class="card error" bindtap="reload">{{error}} 点击重试</view>
+  <view wx:if="{{!ready && busy}}" class="empty">正在加载…</view>
+  <block wx:if="{{mode === 'wrong' && ready}}">
+    <view class="row wrap section">
+      <button class="button outline" bindtap="toggle" disabled="{{busy}}">{{resolved ? '返回待巩固' : '查看已掌握'}}</button>
+      <button wx:if="{{!resolved && items.length}}" class="button primary" bindtap="practice" disabled="{{busy}}">练错题</button>
+      <navigator wx:if="{{!resolved && items.length}}" class="button" url="/pages/runner/index?mode=exam&amp;source=wrong">错题组卷</navigator>
+    </view>
+    <view wx:if="{{!items.length}}" class="empty">{{resolved ? '没有已掌握的错题' : '没有待巩固的错题'}}</view>
+    <view wx:for="{{items}}" wx:key="questionId" class="card stack">
+      <navigator url="/pages/detail/index?kind=question&amp;id={{item.questionId}}" class="subheading clamp">{{item.prompt}}</navigator>
+      <view class="row spread"><text class="muted">错 {{item.wrongCount}} 次 · 连对 {{item.correctStreak}} 次</text><button class="chip outline" data-id="{{item.questionId}}" bindtap="remove" disabled="{{busy}}">移出</button></view>
+    </view>
+  </block>
+  <block wx:if="{{mode === 'cards' && ready}}">
+    <view wx:if="{{nextDue}}" class="muted section">上一张卡片下次复习 {{nextDue}}</view>
+    <view wx:if="{{current}}" class="card stack">
+      <view class="muted">{{position + 1}} / {{items.length}} {{current.topicName}}</view>
+      <view class="heading">{{current.title}}</view>
+      <button wx:if="{{!revealed}}" class="button primary" bindtap="reveal">查看知识要点</button>
+      <block wx:else>
+        <view wx:if="{{current.summary}}" class="subheading">{{current.summary}}</view><md-view source="{{current.bodyMd}}" />
+        <view class="row"><button wx:for="{{ratingOptions}}" wx:key="id" class="button grow" bindtap="rate" data-id="{{item.id}}" disabled="{{busy}}">{{item.name}}</button></view>
+      </block>
+      <button class="button outline" bindtap="skip" disabled="{{busy}}">跳过</button>
+    </view>
+    <view wx:else class="empty">{{items.length ? '这组知识卡片已看完' : '暂无到期或待学习的知识卡片'}}</view>
+  </block>
+  <block wx:if="{{mode === 'quick' && ready}}">
+    <view wx:if="{{!items.length}}" class="empty">暂无可速览的知识点</view>
+    <navigator wx:for="{{items}}" wx:key="id" class="card stack" url="/pages/detail/index?kind=knowledge&amp;id={{item.id}}">
+      <view class="subheading">{{item.title}}</view><view class="muted">{{item.topicName}}</view>
+      <md-view source="{{item.summary || item.excerpt}}" />
+    </navigator>
+  </block>
+</view>

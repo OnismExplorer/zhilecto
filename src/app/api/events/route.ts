@@ -1,0 +1,50 @@
+import { jsonError, routeUser } from "@/lib/http";
+import { subscribeChanges } from "@/lib/realtime";
+
+/**
+ * Server-Sent Events: "change" whenever this account's data changes on any device. The page
+ * then refreshes its server data. A comment line every 25 s keeps proxies from closing it.
+ */
+export async function GET(request: Request) {
+  const user = await routeUser();
+  if (!user) return jsonError(401, "UNAUTHENTICATED", "未登录。");
+  const encoder = new TextEncoder();
+  let cleanup = () => {};
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (s: string) => {
+        try {
+          controller.enqueue(encoder.encode(s));
+        } catch {
+          cleanup();
+        }
+      };
+      const unsubscribe = await subscribeChanges(user.id, () => send(`event: change\ndata: ${Date.now()}\n\n`));
+      const heartbeat = setInterval(() => send(": keep-alive\n\n"), 25_000);
+      cleanup = () => {
+        clearInterval(heartbeat);
+        unsubscribe();
+      };
+      send("retry: 5000\n\n");
+      request.signal.addEventListener("abort", () => {
+        cleanup();
+        try {
+          controller.close();
+        } catch {
+          /* already closed */
+        }
+      });
+    },
+    cancel() {
+      cleanup();
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "private, no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

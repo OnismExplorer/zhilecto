@@ -1,0 +1,284 @@
+/* ---------------------------------------------------------------------------
+   Rewards: the toast that drops in when points or an achievement are earned, the coins that
+   fly from it, and the catch on whatever takes them (the glass of 今日, 积分与商城).
+   --------------------------------------------------------------------------- */
+.zl-coin {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.75), transparent 38%),
+    radial-gradient(circle, color-mix(in oklab, var(--sun) 88%, white) 0 46%, var(--sun) 47% 62%, color-mix(in oklab, var(--sun) 70%, var(--hard)) 63%);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--sun) 60%, var(--hard)),
+    0 1px 2px rgb(var(--shade) / 0.3);
+}
+.zl-coin-lg {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  animation: zl-coin-flip 900ms var(--spring-bouncy) both;
+}
+.zl-coin-flying {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 96;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+@keyframes zl-coin-flip {
+  from {
+    rotate: y -540deg;
+    scale: 0.4;
+  }
+}
+
+.zl-reward {
+  color: var(--ink);
+  background: color-mix(in oklab, var(--surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 var(--edge-light),
+    0 0 0 1px color-mix(in oklab, var(--sun) 35%, var(--line)),
+    0 18px 40px -16px rgb(var(--shade) / 0.45);
+  animation: zl-reward-in 520ms var(--spring-bouncy) both;
+  position: relative;
+  overflow: hidden;
+}
+/* A glint of light runs across it once. */
+.zl-reward::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in oklab, var(--sun) 28%, transparent) 50%, transparent 65%);
+  translate: -100% 0;
+  animation: zl-reward-glint 1100ms 260ms ease-out forwards;
+  pointer-events: none;
+}
+.zl-reward[data-kind="achievement"] {
+  box-shadow:
+    inset 0 1px 0 var(--edge-light),
+    0 0 0 1px color-mix(in oklab, var(--sun) 55%, var(--line)),
+    0 0 28px -6px color-mix(in oklab, var(--sun) 45%, transparent),
+    0 18px 40px -16px rgb(var(--shade) / 0.45);
+}
+.zl-reward[data-leaving] {
+  animation: zl-reward-out 260ms ease-in forwards;
+}
+.zl-reward-delta {
+  color: color-mix(in oklab, var(--sun) 55%, var(--ink));
+}
+.zl-reward-medal {
+  animation: zl-medal-in 700ms 120ms var(--spring-bouncy) both;
+}
+@keyframes zl-reward-in {
+  from {
+    translate: 0 -140%;
+    scale: 0.85;
+    opacity: 0;
+  }
+}
+@keyframes zl-reward-out {
+  to {
+    translate: 0 -60%;
+    scale: 0.94;
+    opacity: 0;
+  }
+}
+@keyframes zl-reward-glint {
+  to {
+    translate: 100% 0;
+  }
+}
+@keyframes zl-medal-in {
+  from {
+    rotate: -30deg;
+    scale: 0.3;
+  }
+}
+
+/* Whatever takes the coins catches each one. */
+[data-reward-hit] {
+  animation: zl-reward-catch 420ms var(--spring-bouncy);
+}
+@keyframes zl-reward-catch {
+  30% {
+    scale: 1.12;
+    filter: drop-shadow(0 0 8px color-mix(in oklab, var(--sun) 70%, transparent));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zl-reward,
+  .zl-reward::after,
+  .zl-coin-lg,
+  .zl-reward-medal,
+  [data-reward-hit] {
+    animation-duration: 1ms;
+  }
+  .zl-reward[data-leaving] {
+    animation: zl-reward-out 1ms forwards;
+  }
+}
+
+/* ---- 收藏柜: the shop's cabinet of what has been bought. ---------------------------------- */
+.zl-showcase {
+  background:
+    radial-gradient(80% 60% at 50% 0%, color-mix(in oklab, var(--sun) 9%, transparent), transparent 70%),
+    var(--surface);
+  box-shadow:
+    inset 0 1px 0 var(--edge-light),
+    var(--shadow-sm);
+}
+/* Each piece stands on a shelf: a lit board with a soft shadow under it. */
+.zl-pedestal::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 0;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--paper-2) 60%, var(--line-strong)), color-mix(in oklab, var(--line-strong) 80%, transparent));
+  box-shadow: 0 6px 10px -6px rgb(var(--shade) / 0.35);
+}
+.zl-pedestal > * {
+  position: relative;
+  z-index: 1;
+  transition: translate 420ms var(--spring-bouncy);
+}
+.zl-shelf-item:hover .zl-pedestal > * {
+  translate: 0 -3px;
+}
+/* What is worn has a light over it. */
+.zl-pedestal-lit::before {
+  content: "";
+  position: absolute;
+  inset: -4px 14% 0;
+  background: radial-gradient(60% 80% at 50% 100%, color-mix(in oklab, var(--sun) 26%, transparent), transparent 70%);
+  pointer-events: none;
+}
+
+/* The goal ring closing (desktop): a ring of light opens from it once it has filled. */
+.zl-ring-burst {
+  border: 3px solid color-mix(in oklab, var(--sun) 70%, transparent);
+  opacity: 0;
+  animation: zl-ring-burst 900ms 950ms ease-out both;
+}
+@keyframes zl-ring-burst {
+  0% {
+    opacity: 0.9;
+    scale: 0.92;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zl-ring-burst {
+    display: none;
+  }
+}
+
+/* ---- First-run guides: the lit hole over the target, the card beside it. ------------------- */
+.zl-tour-spot {
+  box-shadow:
+    0 0 0 9999px rgb(var(--shade) / 0.52),
+    0 0 0 2px color-mix(in oklab, var(--sun) 75%, transparent),
+    0 0 26px 6px color-mix(in oklab, var(--sun) 30%, transparent);
+  transition:
+    left 420ms var(--spring-smooth),
+    top 420ms var(--spring-smooth),
+    width 420ms var(--spring-smooth),
+    height 420ms var(--spring-smooth),
+    border-radius 420ms var(--spring-smooth);
+  animation: zl-fade-in 260ms ease-out both;
+}
+/* A soft ring breathes round the hole. */
+.zl-tour-spot::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: inherit;
+  border: 2px solid color-mix(in oklab, var(--sun) 50%, transparent);
+  animation: zl-tour-breathe 2.2s ease-in-out infinite;
+}
+@keyframes zl-tour-breathe {
+  0%,
+  100% {
+    opacity: 0;
+    scale: 0.98;
+  }
+  50% {
+    opacity: 1;
+    scale: 1.03;
+  }
+}
+.zl-tour-card {
+  background-image:
+    radial-gradient(90% 60% at 10% 0%, color-mix(in oklab, var(--jade) 10%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 100% 0%, color-mix(in oklab, var(--sun) 10%, transparent), transparent 70%);
+  animation: zl-tour-card-in 360ms var(--spring-bouncy) both;
+}
+/* From one step to the next the card glides (its first place is taken at once). */
+.zl-tour-card[data-moved] {
+  transition:
+    top 420ms var(--spring-smooth),
+    left 420ms var(--spring-smooth);
+}
+.zl-tour-step {
+  animation: zl-tour-step-in 280ms var(--spring-smooth) both;
+}
+@keyframes zl-tour-card-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+@keyframes zl-tour-step-in {
+  from {
+    opacity: 0;
+    translate: 8px 0;
+  }
+}
+/* A seed in front of 新手指引. */
+.zl-tour-seed {
+  width: 7px;
+  height: 9px;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: linear-gradient(180deg, var(--jade), var(--pine));
+}
+.zl-tour-arrow {
+  position: absolute;
+  left: calc(var(--arrow-x) - 6px);
+  width: 12px;
+  height: 12px;
+  rotate: 45deg;
+  background: var(--surface);
+  border: 0 solid var(--line);
+}
+.zl-tour-card[data-side="below"] .zl-tour-arrow {
+  top: -7px;
+  border-top-width: 1px;
+  border-left-width: 1px;
+}
+.zl-tour-card[data-side="above"] .zl-tour-arrow {
+  bottom: -7px;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zl-tour-spot,
+  .zl-tour-card {
+    transition: none;
+  }
+  .zl-tour-spot::after,
+  .zl-tour-step {
+    animation: none;
+  }
+}

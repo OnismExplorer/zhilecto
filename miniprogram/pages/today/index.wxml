@@ -1,0 +1,40 @@
+<view class="screen">
+  <view class="hero today-hero">
+    <view class="title">今日学习</view>
+    <view wx:if="{{ready}}" class="muted">已连续学习 {{activity.streak}} 天</view>
+  </view>
+  <view wx:if="{{error}}" class="card error" bindtap="reload">{{error}} 点击重试</view>
+  <view wx:if="{{!ready && busy}}" class="empty">正在加载今日进度…</view>
+  <block wx:if="{{ready}}">
+    <view class="card stack">
+      <view class="row spread"><text class="subheading">每日目标</text><text>{{activity.today}} / {{activity.goal}} 次</text></view>
+      <view class="progress"><view class="progress-fill" style="width: {{goalWidth}}%;"></view></view>
+    </view>
+    <navigator wx:if="{{overview.openSession}}" class="card row spread" url="/pages/practice/index?id={{overview.openSession.id}}">
+      <view><view class="subheading">继续上次练习</view><view class="muted">还剩 {{overview.openSession.pending}} 道</view></view><text>›</text>
+    </navigator>
+    <view wx:if="{{overview.activeTotal}}" class="study-card card stack">
+      <view class="heading">按计划复习</view>
+      <view>{{overview.dueCount}} 道到期 · {{overview.newAvailableToday}} 道可学新题</view>
+      <view wx:if="{{dueAt}}" class="muted">下次到期 {{dueAt}}</view>
+      <view class="row">
+        <button wx:for="{{minutes}}" wx:key="*this" class="button primary grow" data-minutes="{{item}}" bindtap="daily" disabled="{{busy || (!overview.dueCount && !overview.newAvailableToday)}}">{{item}} 分钟</button>
+      </view>
+      <navigator class="button outline block" url="/pages/runner/index?mode=practice">自由练习</navigator>
+    </view>
+    <view wx:else class="card stack">
+      <view class="heading">题库还是空的</view>
+      <navigator class="button primary" url="/pages/editor/index?kind=question">新增题目</navigator>
+      <navigator class="button" url="/pages/data/index">导入题库</navigator>
+      <view wx:for="{{official}}" wx:key="id" class="list-line">
+        <view class="grow">{{item.name}}</view><button class="chip" data-id="{{item.id}}" bindtap="join" disabled="{{busy}}">加入</button>
+      </view>
+    </view>
+    <view class="card">
+      <navigator wx:if="{{exam}}" class="list-line spread" url="/pages/exams/run?id={{exam.id}}"><text>继续考试</text><text class="muted">{{exam.title}} ›</text></navigator>
+      <navigator class="list-line spread" url="/pages/review/index?mode=wrong"><text>错题本</text><text class="muted">{{wrongCount}} 道 ›</text></navigator>
+      <navigator class="list-line spread" url="/pages/review/index?mode=cards"><text>知识卡片</text><text class="muted">{{cards.due}} 张到期 ›</text></navigator>
+      <navigator class="list-line spread" url="/pages/review/index?mode=quick"><text>3 分钟知识速览</text><text>›</text></navigator>
+    </view>
+  </block>
+</view>

@@ -1,0 +1,152 @@
+/**
+ * 函数模式（核心代码模式）: the learner writes only the function(s). Each test case's input is a
+ * call such as `twoSum([2, 7, 11, 15], 9)` (JavaScript / TypeScript: any expression or statements,
+ * an async IIFE for timers and promises; Python: an expression, or statements that set `result`),
+ * and its expected output is the returned value as JSON.
+ *
+ * The answer runs as an ordinary program — the learner's code followed by a small harness that
+ * reads the call from standard input, evaluates it next to the learner's code, and prints the
+ * value as canonical JSON after a marker — so the same task runs in the browser's workers and on
+ * the judge service. What the code logs goes to standard error (shown as 控制台), never into the
+ * result.
+ */
+import type { CodingLanguage } from "./question-types";
+
+export const FUNCTION_LANGUAGES: readonly CodingLanguage[] = ["javascript", "typescript", "python"];
+export const supportsFunctionStyle = (language: string) => (FUNCTION_LANGUAGES as readonly string[]).includes(language);
+
+/** Separates what the program logged from the value (ASCII record separators: never in real output). */
+export const RESULT_MARK = "\u001eZL-RESULT\u001e";
+
+/**
+ * JavaScript harness (`ts`: with the type annotations tsc needs on the judge service). In the
+ * browser the program body already runs inside an async function (so it awaits the call); on the
+ * judge service it is a CommonJS script, so it starts the call and lets Node wait for it.
+ */
+function jsHarness(target: "browser" | "server", ts = false) {
+  const any = ts ? ": any" : "";
+  return `
+;function __zlNorm(v${any})${any} {
+  if (v === undefined || typeof v === "function" || typeof v === "symbol") return null;
+  if (typeof v === "bigint") return Number(v);
+  if (typeof v === "number" && !Number.isFinite(v)) return String(v);
+  if (v instanceof Map) return __zlNorm(Object.fromEntries(v));
+  if (v instanceof Set) return Array.from(v).map(__zlNorm);
+  if (Array.isArray(v)) return v.map(__zlNorm);
+  if (v && typeof v === "object") {
+    const o${any} = {};
+    for (const k of Object.keys(v).sort()) o[k] = __zlNorm(v[k]);
+    return o;
+  }
+  return v;
+}
+async function __zlMain() {
+  const __zlCall = require("fs").readFileSync(0, "utf8");
+  const __zlLog = console.log;
+  console.log = console.info = console.debug = (...a${ts ? ": any[]" : ""}) => console.error(...a);
+  let __zlValue${any};
+  try {
+    __zlValue = await eval(__zlCall);
+  } finally {
+    console.log = __zlLog;
+  }
+  process.stdout.write("\\n" + ${JSON.stringify(RESULT_MARK)} + JSON.stringify(__zlNorm(__zlValue)) + "\\n");
+}
+${target === "browser" ? "await __zlMain();" : `__zlMain().catch((e${any}) => { console.error(e && e.stack ? e.stack : String(e)); process.exit(1); });`}
+`;
+}
+
+const PY_HARNESS = `
+
+import sys as __zl_sys, json as __zl_json
+
+def __zl_norm(v):
+    if v is None or isinstance(v, (bool, str)):
+        return v
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float):
+        return int(v) if v.is_integer() else v
+    if isinstance(v, dict):
+        return {str(k): __zl_norm(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [__zl_norm(x) for x in v]
+    if isinstance(v, (set, frozenset)):
+        return sorted((__zl_norm(x) for x in v), key=repr)
+    return repr(v)
+
+def __zl_main():
+    src = __zl_sys.stdin.read()
+    out = __zl_sys.stdout
+    __zl_sys.stdout = __zl_sys.stderr
+    try:
+        try:
+            value = eval(compile(src, "<case>", "eval"), globals())
+        except SyntaxError:
+            scope = dict(globals())
+            exec(compile(src, "<case>", "exec"), scope)
+            value = scope.get("result")
+    finally:
+        __zl_sys.stdout = out
+    out.write("\\n" + ${JSON.stringify(RESULT_MARK)} + __zl_json.dumps(__zl_norm(value), ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\\n")
+
+__zl_main()
+`;
+
+/**
+ * The program that runs one case of a function-style answer. For the browser, JavaScript and
+ * TypeScript arrive already compiled, so the plain JavaScript harness is appended.
+ */
+export function withFunctionHarness(language: string, code: string, target: "browser" | "server"): string {
+  if (language === "python") return code + PY_HARNESS;
+  if (language === "typescript" && target === "server") return code + "\n" + jsHarness("server", true);
+  return code + "\n" + jsHarness(target);
+}
+
+/** The returned value (JSON) and what was logged before it. Without the marker the call never returned. */
+export function splitFunctionOutput(stdout: string): { value: string | null; logs: string } {
+  const at = stdout.lastIndexOf(RESULT_MARK);
+  if (at < 0) return { value: null, logs: stdout };
+  return { value: stdout.slice(at + RESULT_MARK.length).trim(), logs: stdout.slice(0, at).replace(/\n$/, "") };
+}
+
+function sortKeys(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v && typeof v === "object") return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys((v as Record<string, unknown>)[k])]));
+  return v;
+}
+
+/** JSON written by an author, in the form the harness prints (keys sorted, no spaces); null when it is not JSON. */
+export function canonicalJson(text: string): string | null {
+  try {
+    return JSON.stringify(sortKeys(JSON.parse(text)));
+  } catch {
+    return null;
+  }
+}
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (typeof a === "number" && typeof b === "number") return a === b || Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => deepEqual(x, b[i]));
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+  }
+  return a === b;
+}
+
+/** Whether a returned value (JSON) equals the expected one: the same JSON value, numbers within 1e-9. */
+export function sameValue(actual: string, expected: string): boolean {
+  try {
+    return deepEqual(JSON.parse(actual), JSON.parse(expected));
+  } catch {
+    return actual.trim() === expected.trim();
+  }
+}
+
+/** Starting point for a function-style answer when the question has no starter code. */
+export const FUNCTION_TEMPLATE: Partial<Record<CodingLanguage, string>> = {
+  javascript: "/**\n * 按题目要求实现函数（不需要读取输入或打印结果）\n */\nfunction solution() {\n\n}\n",
+  typescript: "/**\n * 按题目要求实现函数（不需要读取输入或打印结果）\n */\nfunction solution(): unknown {\n\n}\n",
+  python: "# 按题目要求实现函数（不需要读取输入或打印结果）\ndef solution():\n    pass\n",
+};

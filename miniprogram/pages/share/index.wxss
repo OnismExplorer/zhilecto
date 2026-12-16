@@ -1,0 +1,12 @@
+.share-card {
+  margin: 12rpx 0 40rpx; padding: 56rpx 44rpx; border-radius: 32rpx; color: #fffef8;
+  background: linear-gradient(160deg, #1d5a45 0%, #14503d 55%, #0f3d2e 100%);
+  box-shadow: 0 24rpx 48rpx -28rpx rgba(15, 61, 46, .55);
+  animation: rise .32s cubic-bezier(.2, .8, .2, 1) both;
+}
+.share-brand { font-size: 24rpx; letter-spacing: 4rpx; opacity: .75; }
+.share-title { margin: 28rpx 0 20rpx; font-family: "Songti SC", SimSun, serif; font-size: 48rpx; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.share-hint { font-size: 26rpx; opacity: .8; }
+.center { text-align: center; }
+.back { margin-top: 24rpx; }
+@keyframes rise { from { opacity: 0; transform: translateY(16rpx); } to { opacity: 1; transform: none; } }

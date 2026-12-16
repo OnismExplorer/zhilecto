@@ -1,0 +1,448 @@
+/* ---------------------------------------------------------------------------
+   Text fields ("zl-field"): inputs, textareas, select / date triggers, number fields and every
+   composite field share one look.
+   - Rest: a white well with a crisp hairline border that is clearly visible, a whisper of shade
+     along the top edge and a highlight along the bottom, so it reads as pressed into the page.
+   - Hover: the border darkens a little.
+   - Focus: the border turns pine as a glint of jade and sun swings round to rest at the top
+     left, a soft halo opens and a band of light crosses the field once. Nothing keeps moving
+     while the field is being typed in (a looping border would repaint the page every frame).
+   - Invalid: a terracotta border and one short shake when it becomes invalid (moving focus in
+     and out does not shake it again). Disabled: flat paper.
+   The border is drawn with two background layers (padding-box / border-box), so the gradient
+   follows the rounded corners; replaced elements have no pseudo-elements, hence no ::after.
+   --------------------------------------------------------------------------- */
+@property --zl-field-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --zl-field-sweep {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: -60%;
+}
+
+.zl-field {
+  --field-bg: var(--surface);
+  --field-border: var(--field-line);
+  --field-accent: var(--pine);
+  border: 1px solid transparent;
+  background:
+    linear-gradient(105deg, transparent calc(var(--zl-field-sweep) - 18%), color-mix(in oklab, var(--jade) 9%, transparent) var(--zl-field-sweep), transparent calc(var(--zl-field-sweep) + 18%)) padding-box,
+    linear-gradient(var(--field-bg), var(--field-bg)) padding-box,
+    linear-gradient(var(--field-border), var(--field-border)) border-box;
+  box-shadow:
+    inset 0 1px 2px rgb(var(--shade) / 0.05),
+    0 1px 0 var(--edge-light);
+  caret-color: var(--field-accent);
+  transition:
+    box-shadow 240ms var(--ease-out-soft),
+    transform 200ms var(--ease-out-soft);
+}
+.zl-field::selection,
+.zl-field *::selection {
+  background: color-mix(in oklab, var(--jade) 28%, transparent);
+}
+.zl-field:hover:not(:disabled):not(:focus):not(:focus-within):not([data-open="true"]) {
+  --field-border: color-mix(in oklab, var(--ink) 30%, var(--field-line));
+}
+.zl-field:is(:focus, :focus-within, [data-open="true"]):not(:disabled) {
+  outline: none;
+  background:
+    linear-gradient(105deg, transparent calc(var(--zl-field-sweep) - 18%), color-mix(in oklab, var(--sun) 9%, transparent) var(--zl-field-sweep), transparent calc(var(--zl-field-sweep) + 18%)) padding-box,
+    linear-gradient(var(--field-bg), var(--field-bg)) padding-box,
+    conic-gradient(from var(--zl-field-angle), var(--field-accent) 0deg, var(--field-accent) 190deg, color-mix(in oklab, var(--field-accent) 45%, var(--jade)) 255deg, color-mix(in oklab, var(--field-accent) 30%, var(--sun)) 285deg, color-mix(in oklab, var(--field-accent) 45%, var(--jade)) 315deg, var(--field-accent) 360deg) border-box;
+  box-shadow:
+    inset 0 1px 2px rgb(var(--shade) / 0.03),
+    0 0 0 3px color-mix(in oklab, var(--field-accent) 13%, transparent),
+    0 8px 24px -14px color-mix(in oklab, var(--field-accent) 55%, transparent);
+  animation:
+    zl-field-turn 1400ms var(--ease-out-soft) 1 both,
+    zl-field-sweep 1100ms var(--ease-out-soft) 1 both;
+}
+@keyframes zl-field-turn {
+  from { --zl-field-angle: -140deg; }
+  to { --zl-field-angle: 0deg; }
+}
+@keyframes zl-field-sweep {
+  from { --zl-field-sweep: -60%; }
+  to { --zl-field-sweep: 160%; }
+}
+
+.zl-field[aria-invalid="true"],
+.zl-field:has([aria-invalid="true"]) {
+  --field-accent: var(--again);
+  --field-border: color-mix(in oklab, var(--again) 75%, var(--field-line));
+  --field-bg: color-mix(in oklab, var(--again) 2.5%, var(--surface));
+  animation: zl-field-shake 420ms var(--ease-out-soft) 1;
+}
+/* Same animation as at rest, so focusing or leaving an invalid field never replays the shake. */
+.zl-field[aria-invalid="true"]:is(:focus, :focus-within),
+.zl-field:has([aria-invalid="true"]):focus-within {
+  background:
+    linear-gradient(var(--field-bg), var(--field-bg)) padding-box,
+    linear-gradient(var(--again), var(--again)) border-box;
+  animation: zl-field-shake 420ms var(--ease-out-soft) 1;
+}
+@keyframes zl-field-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(3px); }
+  75% { transform: translateX(-2px); }
+}
+
+/* Result states (e.g. revealed blanks). */
+.zl-field[data-state="right"] {
+  --field-bg: var(--good-soft);
+  --field-border: var(--good);
+}
+.zl-field[data-state="wrong"] {
+  --field-bg: var(--again-soft);
+  --field-border: var(--again);
+}
+
+.zl-field:disabled,
+.zl-field[aria-disabled="true"],
+.zl-field:has(> input:disabled) {
+  --field-bg: var(--surface-2);
+  --field-border: var(--line);
+  box-shadow: none;
+  cursor: not-allowed;
+  color: var(--ink-2);
+}
+.zl-field[data-state="right"]:disabled { --field-bg: var(--good-soft); --field-border: var(--good); color: var(--ink); }
+.zl-field[data-state="wrong"]:disabled { --field-bg: var(--again-soft); --field-border: var(--again); color: var(--ink); }
+
+.zl-field::placeholder,
+.zl-field ::placeholder {
+  /* Full secondary ink: a hint has to stay readable (≈5:1), even while typing starts. */
+  color: var(--ink-3);
+}
+
+.zl-field {
+  @variant dark {
+    --field-bg: color-mix(in oklab, var(--paper) 55%, var(--surface));
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
+  }
+}
+
+/* A field's label follows it: forest green while its field has focus, terracotta when invalid. */
+.zl-field-group > :first-child label {
+  transition: color 200ms ease;
+}
+.zl-field-group:has(.zl-field:focus-within, .zl-field:focus) > :first-child label {
+  color: var(--pine);
+}
+.zl-field-group:has([aria-invalid="true"]) > :first-child label {
+  color: var(--again);
+}
+
+/* The icon in a search / icon field follows the field: it tints and tilts a little when focused. */
+.zl-field-icon {
+  transition: color 200ms ease, rotate 300ms var(--spring-bouncy), scale 300ms var(--spring-bouncy);
+}
+.zl-field-wrap:focus-within .zl-field-icon {
+  color: var(--pine);
+  rotate: -8deg;
+  scale: 1.05;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zl-field,
+  .zl-field:is(:focus, :focus-within, [data-open="true"]) {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Range sliders (colour picker brightness): a gradient track (--track) and a thumb filled with
+   the current colour (--thumb) that grows while held.
+   --------------------------------------------------------------------------- */
+.zl-range {
+  appearance: none;
+  background: var(--track);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  cursor: pointer;
+}
+.zl-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--thumb);
+  border: 3px solid white;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.2), 0 3px 10px rgb(0 0 0 / 0.25);
+  transition: transform 200ms var(--spring-bouncy);
+}
+.zl-range:active::-webkit-slider-thumb { transform: scale(1.2); }
+.zl-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--thumb);
+  border: 3px solid white;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.2), 0 3px 10px rgb(0 0 0 / 0.25);
+}
+.zl-range:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 3px;
+}
+
+/* Colour picker: the halo around the wheel drifts slowly; picking sends a ring outwards. */
+@keyframes zl-halo-spin {
+  to { transform: rotate(360deg); }
+}
+.zl-halo {
+  animation: zl-halo-spin 14s linear 2;
+}
+@keyframes zl-color-burst {
+  from { box-shadow: 0 0 0 0 var(--burst); opacity: 0.9; }
+  to { box-shadow: 0 0 0 26px transparent; opacity: 0; }
+}
+.zl-color-burst {
+  animation: zl-color-burst 700ms var(--ease-out-soft) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zl-halo,
+  .zl-color-burst {
+    animation: none;
+  }
+}
+
+/* The field draws the focus state; inputs inside composite fields (number, tags, colour) don't
+   add a second outline. */
+.zl-field:focus-visible,
+.zl-field input:focus-visible,
+.zl-field textarea:focus-visible {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Tracks (segmented controls, tabs): a shallow well washed with the ink; the moving pill is a
+   white tile lifted by a hairline ring and a short, soft shadow, catching light on its top edge.
+   --------------------------------------------------------------------------- */
+.zl-track {
+  background: var(--wash-2);
+  box-shadow: inset 0 0 0 1px var(--wash-1);
+}
+.zl-track-pill {
+  background: var(--surface);
+  box-shadow:
+    0 0 0 0.5px rgb(var(--shade) / 0.1),
+    0 1px 2px rgb(var(--shade) / 0.08),
+    0 3px 8px -2px rgb(var(--shade) / 0.06),
+    inset 0 1px 0 var(--edge-light);
+}
+.zl-track-pill {
+  @variant dark {
+    background: color-mix(in oklab, var(--line-strong) 80%, var(--surface));
+    box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 1px 3px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+}
+
+@layer components {
+  /* Floating panels (menus, listboxes, date pickers, toasts): frosted glass with a hairline edge
+     and a lit top rim. */
+  .zl-popover {
+    border-radius: 14px;
+    border: 1px solid color-mix(in oklab, var(--line-strong) 70%, transparent);
+    background: color-mix(in oklab, var(--surface) 92%, transparent);
+    box-shadow:
+      inset 0 1px 0 var(--edge-light),
+      var(--shadow-lg);
+    backdrop-filter: blur(20px) saturate(1.4);
+    @variant dark {
+      box-shadow: var(--shadow-lg);
+    }
+  }
+}
+
+@layer components {
+  /* Moving highlights (src/lib/motion/glide.ts): they fade in and out; travel is animated by
+     script so it can stretch and settle. */
+  .zl-glide {
+    transition: opacity 200ms ease-out;
+    will-change: transform;
+  }
+
+  /* Toggle chips (ToggleChip): colour floods in from the press point and drains back to it; the
+     check's room opens smoothly and the check is drawn once the colour has arrived. */
+  .zl-chip {
+    --chip: var(--pine);
+    --chip-soft: var(--pine-soft);
+    --chip-ink: var(--pine);
+    border-color: var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    box-shadow: 0 1px 1px rgb(var(--shade) / 0.03);
+    transition: border-color 200ms ease, color 200ms ease, box-shadow 300ms var(--ease-out-soft);
+  }
+  .zl-chip[data-tone="solid"] {
+    --chip-soft: linear-gradient(to bottom, color-mix(in oklab, var(--pine) 88%, white), var(--pine));
+    --chip-ink: var(--on-pine);
+  }
+  .zl-chip[data-tone="hard"] {
+    --chip: var(--hard);
+    --chip-soft: var(--hard-soft);
+    --chip-ink: var(--hard);
+  }
+  .zl-chip[data-tone="again"] {
+    --chip: var(--again);
+    --chip-soft: var(--again-soft);
+    --chip-ink: var(--again);
+  }
+  @media (hover: hover) {
+    .zl-chip:hover {
+      border-color: color-mix(in oklab, var(--ink) 22%, var(--line-strong));
+      color: var(--ink);
+    }
+  }
+  .zl-chip[aria-pressed="true"] {
+    border-color: color-mix(in oklab, var(--chip) 28%, transparent);
+    color: var(--chip-ink);
+    box-shadow: inset 0 1px 0 var(--edge-light);
+  }
+  .zl-chip[data-tone="solid"][aria-pressed="true"] {
+    border-color: color-mix(in oklab, var(--pine) 70%, black);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 4px 12px -6px color-mix(in oklab, var(--pine) 60%, transparent);
+  }
+  .zl-chip-fill {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--chip-soft);
+    clip-path: circle(0% at var(--px, 50%) var(--py, 50%));
+    transition: clip-path 320ms cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  .zl-chip[aria-pressed="true"] > .zl-chip-fill {
+    clip-path: circle(160% at var(--px, 50%) var(--py, 50%));
+    transition: clip-path 560ms var(--ease-out-soft);
+  }
+  .zl-chip-check {
+    display: inline-grid;
+    grid-template-columns: minmax(0, 0fr);
+    overflow: hidden;
+    opacity: 0;
+    margin-inline-end: 0;
+    transition:
+      grid-template-columns var(--spring-smooth-ms) var(--spring-smooth),
+      margin var(--spring-smooth-ms) var(--spring-smooth),
+      opacity 160ms ease-out;
+  }
+  .zl-chip-check > svg {
+    min-width: 0;
+  }
+  .zl-chip-check path {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 120ms ease-in;
+  }
+  .zl-chip[aria-pressed="true"] .zl-chip-check {
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline-end: 5px;
+    opacity: 1;
+  }
+  .zl-chip[aria-pressed="true"] .zl-chip-check path {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 340ms var(--ease-out-soft) 140ms;
+  }
+  .zl-chip-icon {
+    transition: transform var(--spring-bouncy-ms) var(--spring-bouncy);
+  }
+  .zl-chip:active .zl-chip-icon {
+    transform: scale(0.8);
+    transition-duration: 90ms;
+  }
+  .zl-chip[aria-pressed="true"] .zl-chip-icon {
+    transform: rotate(-8deg) scale(1.08);
+  }
+}
+
+/* Row highlight of [data-glide-list] lists (PointerEffects): one band painted as the list's own
+   background, sliding between rows on a spring and fading in and out. */
+@property --zl-glide-c {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@layer components {
+  [data-glide-list] {
+    background-image: linear-gradient(var(--zl-glide-c), var(--zl-glide-c));
+    background-repeat: no-repeat;
+    background-size: 100% var(--gh, 0px);
+    background-position: 0 var(--gy, 0px);
+    transition: --zl-glide-c 240ms ease-out;
+  }
+  [data-glide-list][data-glide-show] {
+    --zl-glide-c: var(--wash-1);
+  }
+  [data-glide-list][data-glide-on] {
+    transition:
+      --zl-glide-c 240ms ease-out,
+      background-position var(--spring-snappy-ms) var(--spring-snappy),
+      background-size var(--spring-snappy-ms) var(--spring-snappy);
+  }
+}
+
+/* Tracks that hold a moving highlight keep it inside (a stale position right after a resize can
+   never widen the page); the margin leaves room for its ring and shadow. */
+.zl-glide-track {
+  overflow: clip;
+  overflow-clip-margin: 16px;
+}
+
+/* An icon resting on a pebble of morning light: pale meadow green warming towards the sun at one
+   corner, a hairline rim and a lit top edge. It tips a little when its card is hovered. */
+@layer components {
+  .zl-pebble {
+    background:
+      radial-gradient(120% 120% at 100% 0%, color-mix(in oklab, var(--sun) 14%, transparent), transparent 55%),
+      linear-gradient(160deg, var(--jade-soft), color-mix(in oklab, var(--jade-soft) 60%, var(--surface)));
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--pine) 9%, transparent),
+      inset 0 1px 0 var(--edge-light);
+    color: var(--pine);
+    transition: rotate var(--spring-bouncy-ms) var(--spring-bouncy), scale var(--spring-bouncy-ms) var(--spring-bouncy);
+  }
+  @media (hover: hover) {
+    .group:hover .zl-pebble {
+      rotate: -6deg;
+      scale: 1.04;
+    }
+  }
+}
+
+/* Section titles inside form cards: a single leaf, fresh green ripening to pine, before the text. */
+@layer components {
+  .zl-section-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .zl-section-title::before {
+    content: "";
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+    background: linear-gradient(135deg, var(--jade), var(--pine) 80%);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1.5 14.5C1.5 6.5 6.5 1.5 14.5 1.5c0 8-5 13-13 13z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1.5 14.5C1.5 6.5 6.5 1.5 14.5 1.5c0 8-5 13-13 13z'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+}
+
+/* Small controls (checkboxes, switches, icon buttons) keep their size but get a 44px hit area on
+   touch screens: an invisible ring around them catches the finger. */
+@layer components {
+  .zl-hit {
+    position: relative;
+  }
+  @media (pointer: coarse) {
+    .zl-hit::before {
+      content: "";
+      position: absolute;
+      inset: min(0px, calc((100% - 44px) / 2));
+    }
+  }
+}

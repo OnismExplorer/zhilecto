@@ -1,0 +1,5 @@
+.sign-in { padding-top: 12vh; }
+.sign-in .hero { margin-bottom: 48rpx; }
+.sign-in .title { font-size: 82rpx; margin-bottom: 10rpx; }
+.spinner { width: 30rpx; height: 30rpx; border-radius: 50%; border: 4rpx solid var(--soft); border-top-color: var(--pine); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

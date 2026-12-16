@@ -1,0 +1,39 @@
+/* Coding results: where an output differs from the expected one. */
+.zl-diff-line[data-side="expected"] {
+  background: color-mix(in oklab, var(--good) 9%, transparent);
+}
+.zl-diff-line[data-side="actual"] {
+  background: color-mix(in oklab, var(--again) 10%, transparent);
+}
+.zl-diff-line[data-diff="missing"],
+.zl-diff-line[data-diff="extra"] {
+  box-shadow: inset 2px 0 0 currentColor;
+}
+.zl-diff-mark {
+  border-radius: 3px;
+  padding: 0 1px;
+  color: inherit;
+}
+.zl-diff-mark[data-side="expected"] {
+  background: color-mix(in oklab, var(--good) 26%, transparent);
+}
+.zl-diff-mark[data-side="actual"] {
+  background: color-mix(in oklab, var(--again) 28%, transparent);
+  text-decoration: underline wavy color-mix(in oklab, var(--again) 70%, transparent);
+  text-underline-offset: 3px;
+}
+
+/* 排序题: an item being dragged lifts above the others. */
+.zl-order-item {
+  touch-action: none;
+  transition:
+    box-shadow 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+.zl-order-item[data-dragging] {
+  z-index: 2;
+  box-shadow: var(--shadow-float, 0 12px 30px -12px rgb(0 0 0 / 0.25));
+  border-color: var(--pine);
+  cursor: grabbing;
+}

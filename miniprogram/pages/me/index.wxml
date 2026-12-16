@@ -1,0 +1,74 @@
+<view class="screen">
+  <view class="hero"><view class="title">我的</view><view wx:if="{{user}}" class="muted">{{user.displayName || user.email}}</view></view>
+  <view wx:if="{{error}}" class="card error">{{error}} <text bindtap="reload">重试</text></view>
+  <view wx:if="{{!settings && busy}}" class="empty">正在加载…</view>
+  <block wx:if="{{settings}}">
+    <view class="card stack">
+      <view class="row spread"><text class="subheading">学习活动</text><text class="muted">最长连续 {{activity.best}} 天</text></view>
+      <view class="heatmap"><view wx:for="{{days}}" wx:key="day" class="heat level-{{item.level}}" aria-label="{{item.day}}，学习 {{item.count}} 次"></view></view>
+      <view class="muted">近 {{days.length}} 天 · 今日 {{activity.today}} 次</view>
+    </view>
+    <view class="card">
+      <navigator class="list-line spread" url="/pages/review/index?mode=wrong"><text>错题本</text><text>›</text></navigator>
+      <navigator class="list-line spread" url="/pages/manage/index?mode=plans"><text>学习计划</text><text>›</text></navigator>
+      <navigator class="list-line spread" url="/pages/manage/index?mode=insights"><text>学习概览</text><text>›</text></navigator>
+      <navigator class="list-line spread" url="/pages/manage/index?mode=taxonomy"><text>专题与标签</text><text>›</text></navigator>
+      <navigator class="list-line spread" url="/pages/data/index"><text>导入、导出与备份</text><text>›</text></navigator>
+    </view>
+    <view wx:if="{{official.length}}" class="card stack">
+      <view class="subheading">官方题库</view>
+      <view wx:for="{{official}}" wx:key="id" class="list-line"><view class="grow"><view>{{item.name}}</view><view class="muted">{{item.description}}</view></view><button class="chip" data-id="{{item.id}}" bindtap="join" disabled="{{busy || item.joined}}">{{item.joined ? '已加入' : '加入'}}</button></view>
+    </view>
+    <form class="card stack" bindsubmit="save">
+      <view class="subheading">复习设置</view>
+      <view><view class="label">时区</view><input class="input" name="timezone" value="{{settings.timezone}}" maxlength="64" /></view>
+      <view class="row">
+        <view class="grow"><view class="label">每日目标</view><input class="input" type="number" name="dailyGoal" value="{{settings.dailyGoal}}" maxlength="3" /></view>
+        <view class="grow"><view class="label">每日新题上限</view><input class="input" type="number" name="dailyNewLimit" value="{{settings.dailyNewLimit}}" maxlength="2" /></view>
+      </view>
+      <button class="button block" form-type="submit" disabled="{{busy}}">保存复习设置</button>
+    </form>
+    <form class="card stack" bindsubmit="saveAlgorithm">
+      <view class="subheading">复习算法</view>
+      <picker range="{{algorithms}}" value="{{algorithmIndex}}" bindchange="algorithm"><view class="picker">{{algorithms[algorithmIndex]}}</view></picker>
+      <block wx:if="{{algorithmIndex === 0}}">
+        <view class="row">
+          <view class="grow"><view class="label">不会（分钟）</view><input class="input" type="number" name="againMinutes" value="{{scheduler.fixed.againMinutes}}" /></view>
+          <view class="grow"><view class="label">模糊（小时）</view><input class="input" type="number" name="hardHours" value="{{scheduler.fixed.hardHours}}" /></view>
+        </view>
+        <view><view class="label">熟悉（天）</view><input class="input" name="goodDays" value="{{goodDays}}" placeholder="用逗号分隔间隔" /></view>
+      </block>
+      <block wx:else>
+        <view><view class="label">目标记忆率</view><input class="input" type="digit" name="retention" value="{{scheduler.fsrs.retention}}" /></view>
+        <view class="row">
+          <view class="grow"><view class="label">最长间隔（天）</view><input class="input" type="number" name="maximumDays" value="{{scheduler.fsrs.maximumDays}}" /></view>
+          <view class="grow"><view class="label">不会（分钟）</view><input class="input" type="number" name="againMinutes" value="{{scheduler.fsrs.againMinutes}}" /></view>
+        </view>
+      </block>
+      <button class="button block" form-type="submit" disabled="{{busy}}">保存复习算法</button>
+    </form>
+    <form class="card stack" bindsubmit="rename">
+      <view class="subheading">个人资料</view><view><view class="label">显示名称</view><input class="input" value="{{name}}" name="name" maxlength="50" /></view>
+      <button class="button block" form-type="submit" disabled="{{busy}}">保存名称</button>
+    </form>
+    <view class="card stack">
+      <view class="subheading">账号</view>
+      <button wx:if="{{wechatEnabled && !wechatLinked}}" class="button outline" bindtap="bindWechat" disabled="{{busy}}">绑定微信</button>
+      <button wx:if="{{wechatEnabled && wechatLinked}}" class="button outline" bindtap="unbindWechat" disabled="{{busy}}">解绑微信</button>
+      <button class="button outline" data-key="passwordOpen" bindtap="toggle">{{passwordOpen ? '收起' : '设置或修改密码'}}</button>
+      <form wx:if="{{passwordOpen}}" class="stack" bindsubmit="password">
+        <input class="input" name="current" password placeholder="当前密码（如已设置）" maxlength="200" />
+        <input class="input" name="next" password placeholder="新密码，至少 8 位" maxlength="200" />
+        <input class="input" name="confirm" password placeholder="再次输入新密码" maxlength="200" />
+        <button class="button" form-type="submit" disabled="{{busy}}">保存密码</button>
+      </form>
+      <button class="button outline" bindtap="logout" disabled="{{busy}}">退出登录</button>
+      <button class="button outline danger" data-key="deleteOpen" bindtap="toggle">{{deleteOpen ? '取消删除' : '删除账号'}}</button>
+      <form wx:if="{{deleteOpen}}" class="stack" bindsubmit="deleteAccount">
+        <input class="input" name="password" password placeholder="输入账号密码" maxlength="200" />
+        <input class="input" name="email" placeholder="无密码账号请输入邮箱" maxlength="200" />
+        <button class="button danger" form-type="submit" disabled="{{busy}}">确认删除账号</button>
+      </form>
+    </view>
+  </block>
+</view>

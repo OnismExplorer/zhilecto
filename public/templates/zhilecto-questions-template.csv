@@ -1,0 +1,20 @@
+﻿"external_id","prompt","key_points_md","answer_md","topic","tags","difficulty","source_url","source_note","type","option_a","option_b","option_c","option_d","option_e","option_f","option_g","option_h","option_i","option_j","answer","blank_ordered","language","starter_code"
+"http-cache-001","强缓存与协商缓存有什么区别？","是否向服务器验证","这里填写完整答案","计算机网络","HTTP|浏览器","medium","","个人整理","essay","","","","","","","","","","","","","",""
+"","在这里填写题干","- 要点一
+- 要点二","支持 Markdown 的完整答案，
+可以换行","专题名称","标签一|标签二","easy","https://example.com","来源备注","","","","","","","","","","","","","","",""
+"","协商缓存命中时，服务器返回的状态码是？","","资源未变化时返回 304 Not Modified。","计算机网络","HTTP","","","","single","`200`","`304`","`404`","`500`","","","","","","","B","","",""
+"","以下哪些是强缓存相关的响应头？","","","计算机网络","","","","","multiple","Cache-Control","ETag","Expires","Last-Modified","","","","","","","AC","","",""
+"","TCP 是面向连接的协议。","","","计算机网络","","","","","judge","","","","","","","","","","","对","","",""
+"","强缓存由 ___ 和 ___ 两个响应头控制。","","","计算机网络","","","","","blank","","","","","","","","","","","Cache-Control||Expires","否","",""
+"","实现一个防抖函数 `debounce(fn, wait)`。","","```js
+function debounce(fn, wait) {
+  let t;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), wait);
+  };
+}
+```","JavaScript","","","","","coding","","","","","","","","","","","","","javascript","function debounce(fn, wait) {
+  
+}"

@@ -1,0 +1,96 @@
+import type { Metadata } from "next";
+import { ArrowRight, DatabaseBackup, FileUp, FolderTree, Images, Inbox, Palette, ServerCog, Settings2, Sparkles, Tags, UserRound } from "lucide-react";
+import Link from "next/link";
+import { PageHeader } from "@/components/ui/page-header";
+import { requireUser } from "@/lib/auth/session";
+import { withAdmin, withUser } from "@/lib/db";
+import { hasPermission } from "@/features/admin/actor";
+import { pendingCount } from "@/features/contributions/service";
+import { listTags, listTopics } from "@/features/taxonomy/service";
+
+export const metadata: Metadata = { title: "管理" };
+
+const taxonomyGroup = (topics: number, tags: number) => ({
+  title: "分类",
+  entries: [
+    { href: "/manage/topics", icon: FolderTree, title: `专题 · ${topics}`, desc: "按领域组织题目和知识点；设置颜色和说明，查看每个专题的题目、知识点与掌握情况。" },
+    { href: "/manage/tags", icon: Tags, title: `标签 · ${tags}`, desc: "编辑内容时自动创建的标签：设置颜色和说明，合并重复的标签，跳转到对应的题目与知识点。" },
+  ],
+});
+
+const GROUPS = [
+  {
+    title: "资料",
+    entries: [
+      { href: "/manage/import", icon: FileUp, title: "导入", desc: "CSV / Excel 题库，单篇或批量 Markdown（含图片 ZIP），先预览再确认。" },
+      { href: "/manage/backup", icon: DatabaseBackup, title: "备份与导出", desc: "含附件的完整备份，恢复到空账号或合并；Excel、CSV、Markdown 导出。" },
+      { href: "/manage/attachments", icon: Images, title: "附件", desc: "图片与录音、空间用量，外链图片转存。" },
+    ],
+  },
+  {
+    title: "偏好",
+    entries: [
+      { href: "/manage/settings", icon: Settings2, title: "学习设置", desc: "每日目标与新题、时区、提醒和复习算法。" },
+      { href: "/manage/settings/appearance", icon: Palette, title: "外观与阅读", desc: "主题、字号与行距，只对这台设备生效。" },
+      { href: "/manage/settings/account", icon: UserRound, title: "账号与安全", desc: "名称、密码、GitHub 绑定，退出与删除账号。" },
+      { href: "/manage/ai/models", icon: Sparkles, title: "AI 模型", desc: "使用自己的模型密钥，或申请管理员共享的模型。" },
+    ],
+  },
+];
+
+export default async function ManagePage() {
+  const user = await requireUser();
+  const { topics, tags } = await withUser(user.id, async (tx) => ({ topics: await listTopics(tx), tags: await listTags(tx) }));
+  // Administrators also review contributions to the official banks.
+  const review = await withAdmin(async (tx) => ((await hasPermission(tx, user.id, "contributions.review")) ? pendingCount(tx) : null));
+  const groups = [
+    taxonomyGroup(topics.length, tags.length),
+    ...GROUPS,
+    ...(review !== null
+      ? [
+          {
+            title: "管理员",
+            entries: [
+              { href: "/admin", icon: ServerCog, title: "后台管理", desc: "用户、邀请、公告、站点设置与操作日志。" },
+              { href: "/admin/contributions", icon: Inbox, title: review ? `投稿审核 · ${review} 条待审` : "投稿审核", desc: "审核用户投稿到官方题库的题目，收录后为投稿人发放积分。" },
+            ],
+          },
+        ]
+      : []),
+  ];
+  return (
+    <div>
+      <PageHeader title="管理" description="整理分类、迁移资料与调整偏好。" />
+      {/* Groups stack on narrow screens; on wide ones they pack into two columns (a short group
+          beside a long one), each group's cards one or two abreast as the column allows. */}
+      <div className="zl-masonry zl-cascade">
+        {groups.map((g) => (
+          <section key={g.title} className="mb-8!">
+            <h2 className="mb-3 text-sm font-medium text-ink-3">{g.title}</h2>
+            <div className="grid gap-3 sm:grid-cols-2 @5xl/page:grid-cols-1 @7xl/page:grid-cols-2">
+              {g.entries.map(({ href, icon: Icon, title, desc }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="zl-breathe group flex items-start gap-4 rounded-2xl border border-line bg-surface p-5 shadow-[inset_0_1px_0_var(--edge-light),var(--shadow-sm)] hover:border-line-strong"
+                >
+                  <span className="zl-pebble flex size-10 shrink-0 items-center justify-center rounded-xl">
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 font-semibold">
+                      {title}
+                      <ArrowRight className="size-4 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                    </span>
+                    <span className="mt-1 block text-sm leading-relaxed text-ink-3">{desc}</span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+
+    </div>
+  );
+}

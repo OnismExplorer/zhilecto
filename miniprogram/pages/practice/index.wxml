@@ -1,0 +1,55 @@
+<view class="screen">
+  <view wx:if="{{error}}" class="card error" aria-live="polite">{{error}} <text bindtap="reload">重新加载练习</text></view>
+  <view wx:if="{{!session && busy}}" class="empty">正在加载练习…</view>
+  <block wx:if="{{session}}">
+    <view wx:if="{{summary}}" class="stack">
+      <view class="hero"><view class="title">练习总结</view><view class="muted">用时 {{elapsedLabel}}</view></view>
+      <view class="card stack">
+        <view class="heading">完成 {{stats.rated}} 道 · 跳过 {{stats.skipped}} 道</view>
+        <view>答对 {{stats.right}} 道 · 部分正确 {{stats.partial}} 道 · 答错 {{stats.wrong}} 道</view>
+      </view>
+      <button wx:if="{{stats.missed.length}}" class="button primary block" bindtap="retryWrong" disabled="{{busy}}">重练 {{stats.missed.length}} 道错题</button>
+      <navigator class="button outline block" open-type="switchTab" url="/pages/today/index">返回今日</navigator>
+    </view>
+    <block wx:elif="{{current}}">
+      <view class="row spread section"><text>{{position + 1}} / {{session.count}}</text><text class="muted">{{elapsedLabel}}</text></view>
+      <view class="card stack">
+        <view class="row spread"><text class="muted">{{labels[current.type]}} {{current.topicName}}</text><text wx:if="{{current.status === 'skipped'}}" class="muted">已跳过</text></view>
+        <view wx:if="{{current.title}}" class="heading">{{current.title}}</view>
+        <md-view source="{{current.prompt}}" />
+        <answer-input question="{{current}}" response="{{response}}" judge-languages="{{canJudge ? session.judgeLanguages : []}}" locked="{{(current.revealed && !canJudge) || current.status !== 'pending' || busy}}" revealed="{{current.revealed || current.status !== 'pending'}}" instant="{{true}}" bindresponse="changeResponse" />
+        <view wx:if="{{canJudge && current.status === 'pending'}}" class="row wrap">
+          <button wx:if="{{current.coding.samples.length}}" class="button outline" bindtap="runSamples" disabled="{{busy}}">运行样例</button>
+          <button class="button primary" bindtap="submitCode" disabled="{{busy}}">提交判题</button>
+          <button wx:if="{{!current.revealed}}" class="button outline" bindtap="answer" disabled="{{busy}}">查看参考答案</button>
+        </view>
+        <view wx:for="{{sampleRuns}}" class="muted">样例 {{index + 1}} · {{item.verdict}} {{item.message}}</view>
+        <view wx:for="{{current.submissions}}" wx:key="id" class="muted">第 {{item.attempt}} 次提交 · {{item.verdict}} · 通过 {{item.passed}} / {{item.total}}</view>
+        <button wx:if="{{!canJudge && current.status === 'pending' && !current.revealed && (response || (current.type !== 'single' && current.type !== 'judge'))}}" class="button primary block" bindtap="answer" loading="{{busy}}" disabled="{{busy}}">{{objective ? '提交答案' : '查看参考答案'}}</button>
+      </view>
+      <view wx:if="{{current.revealed}}" class="card stack">
+        <view wx:if="{{current.score !== null}}" class="heading">{{current.score === 1 ? '答对了' : current.score > 0 ? '部分正确' : '答错了'}}</view>
+        <view class="subheading">参考答案</view>
+        <md-view source="{{current.answerMd}}" /><md-view wx:if="{{current.keyPointsMd}}" source="{{current.keyPointsMd}}" /><md-view wx:if="{{current.pitfallsMd}}" source="{{current.pitfallsMd}}" />
+        <view wx:if="{{nextDue}}" class="muted">下次复习 {{nextDue}}</view>
+        <view wx:if="{{current.status === 'pending'}}" class="row">
+          <button wx:for="{{ratingOptions}}" wx:key="id" class="button grow" data-rating="{{item.id}}" bindtap="rate" disabled="{{busy}}">{{item.name}} · {{item.interval}}</button>
+        </view>
+        <button wx:if="{{current.status === 'rated' && !objective}}" class="button outline" bindtap="undo" disabled="{{busy}}">撤销自评</button>
+      </view>
+      <view wx:if="{{current.knowledge.length}}" class="card">
+        <view class="subheading">关联知识点</view>
+        <navigator wx:for="{{current.knowledge}}" wx:key="id" class="list-line spread" url="/pages/detail/index?kind=knowledge&amp;id={{item.id}}"><text>{{item.title}}</text><text>›</text></navigator>
+      </view>
+      <view class="row wrap">
+        <button class="button outline" bindtap="previous" disabled="{{busy || position === 0}}">上一题</button>
+        <button wx:if="{{current.status === 'pending'}}" class="button outline" bindtap="skip" disabled="{{busy}}">跳过</button>
+        <button wx:else class="button primary" bindtap="next" disabled="{{busy}}">{{position + 1 === session.count ? '查看总结' : '下一题'}}</button>
+      </view>
+      <view wx:if="{{session.status === 'active' || session.status === 'paused'}}" class="row section">
+        <button class="chip outline" bindtap="pause" disabled="{{busy}}">暂停</button>
+        <button class="chip outline" bindtap="finish" disabled="{{busy}}">提前结束</button>
+      </view>
+    </block>
+  </block>
+</view>

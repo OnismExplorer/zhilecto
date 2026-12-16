@@ -1,0 +1,43 @@
+<view class="screen">
+  <view class="hero"><view class="title">数据管理</view></view>
+  <view class="card stack">
+    <view class="subheading">{{mode === 'restore' ? '恢复备份' : '导入内容'}}</view>
+    <view class="row wrap">
+      <button class="chip {{mode === 'questions' ? 'selected' : ''}}" data-mode="questions" bindtap="mode">题库</button>
+      <button class="chip {{mode === 'knowledge' ? 'selected' : ''}}" data-mode="knowledge" bindtap="mode">知识点</button>
+      <button class="chip {{mode === 'restore' ? 'selected' : ''}}" data-mode="restore" bindtap="mode">恢复备份</button>
+    </view>
+    <view class="muted">{{mode === 'questions' ? 'CSV、Excel 或 Anki 文件' : mode === 'knowledge' ? '单篇 Markdown 或 Markdown ZIP' : '知拾导出的 JSON 或 ZIP 备份'}}</view>
+    <button class="button primary block" bindtap="chooseFile" disabled="{{busy || expired}}">从微信聊天选择文件</button>
+    <block wx:if="{{mode === 'questions' && !preview}}">
+      <textarea class="textarea" value="{{pasted}}" maxlength="-1" bindinput="paste" placeholder="也可以在这里粘贴 CSV 内容" />
+      <button class="button outline block" bindtap="pastePreview" disabled="{{busy || !pasted}}">预览 CSV</button>
+    </block>
+    <view wx:if="{{filename}}" class="muted clamp">{{filename}}</view>
+    <view wx:if="{{error}}" class="error" aria-live="polite">{{error}}</view>
+    <view wx:if="{{result}}">{{result}}</view>
+  </view>
+  <view wx:if="{{preview}}" class="card stack">
+    <view class="heading">预览与校验</view>
+    <view wx:if="{{preview.fatal}}" class="error">{{preview.fatal}}</view>
+    <view wx:if="{{mode === 'questions'}}" class="muted">{{preview.total}} 行 · {{preview.duplicateCount}} 行重复</view>
+    <view wx:if="{{preview.errorCount > 100}}" class="error">共 {{preview.errorCount}} 处错误，下方显示前 100 处。</view>
+    <view wx:for="{{preview.errors}}" wx:key="index" class="error">{{item.line ? '第 ' + item.line + ' 行 · ' + item.message : item}}</view>
+    <view wx:for="{{preview.warnings}}" wx:key="*this" class="muted">{{item}}</view>
+    <view wx:for="{{preview.counts}}" wx:key="*this" class="muted">{{item}}</view>
+    <view wx:if="{{mode === 'restore' && preview.ok}}" class="muted">{{preview.accountEmpty ? '恢复到当前空账号' : '合并到当前账号'}}</view>
+    <picker wx:if="{{mode === 'questions' || (mode === 'restore' && !preview.accountEmpty)}}" range="{{duplicates}}" range-key="name" value="{{duplicateIndex}}" bindchange="chooseDefault"><view class="picker">重复内容 · {{duplicates[duplicateIndex].name}}</view></picker>
+    <button wx:if="{{!preview.fatal && (mode === 'restore' ? preview.ok : previewTotal > 0) && !preview.errors.length}}" class="button primary block" bindtap="commit" disabled="{{busy}}">{{mode === 'restore' ? '恢复备份' : '确认导入'}}</button>
+    <view wx:for="{{previewRows}}" wx:key="key" class="rule stack">
+      <view class="clamp">{{item.title}}</view><view class="muted">{{item.meta}}{{item.duplicate ? ' · 重复' : ''}}</view>
+      <view wx:if="{{item.error}}" class="error">{{item.error}}</view>
+      <picker wx:if="{{mode === 'questions' && item.duplicate}}" range="{{duplicates}}" range-key="name" data-key="{{item.key}}" bindchange="chooseRow"><view class="picker">{{decisions[item.key] === 'skip' ? '跳过重复' : decisions[item.key] === 'overwrite' ? '覆盖已有内容' : decisions[item.key] === 'keep_both' ? '保留两份' : '使用默认处理方式'}}</view></picker>
+      <button wx:if="{{mode === 'knowledge' && !item.error}}" class="chip outline" data-key="{{item.key}}" bindtap="toggleSkip">{{skipped[item.key] ? '恢复选择' : '跳过这篇'}}</button>
+    </view>
+    <view wx:if="{{pages > 1}}" class="row spread"><button class="chip outline" bindtap="turn" data-step="-1" disabled="{{page <= 1}}">上一页</button><text>{{page}} / {{pages}}</text><button class="chip outline" bindtap="turn" data-step="1" disabled="{{page >= pages}}">下一页</button></view>
+  </view>
+  <view id="exports" class="card stack">
+    <view class="subheading">导出与备份</view>
+    <view wx:for="{{exportsList}}" wx:key="id" class="list-line row"><text class="grow">{{item.name}}</text><button class="chip outline" data-id="{{item.id}}" bindtap="exportFile" disabled="{{busy || expired}}">发送文件</button></view>
+  </view>
+</view>

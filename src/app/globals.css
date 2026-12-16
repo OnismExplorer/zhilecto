@@ -1,0 +1,694 @@
+@import "tailwindcss";
+@import "../styles/motion.css";
+@import "../styles/fields.css";
+@import "../styles/chrome.css";
+@import "../styles/layout.css";
+@import "../styles/auth.css";
+@import "../styles/calendar.css";
+@import "../styles/dock.css";
+@import "../styles/rewards.css";
+@import "../styles/practice.css";
+
+/* ---------------------------------------------------------------------------
+   知拾 design tokens — "晴岚": sunlit haze over a pine valley.
+   The restraint of 松烟晨雾 (neutral surfaces, hairline borders, one deep accent) with the light
+   and life of a clear morning: warm sun from above, cool sky at the edges, a meadow underfoot.
+   Shadows are soft glows of the ink rather than hard drops; gold is the sun and is used rarely.
+   --------------------------------------------------------------------------- */
+:root {
+  --paper: #f6f5ef;
+  --paper-2: #edebe3;
+  --surface: #ffffff;
+  --surface-2: #faf9f4;
+  --ink: #15201b;
+  --ink-2: #46514b;
+  /* Secondary text: 5.3:1 on paper, 4.8:1 on the sidebar (AA for small text). */
+  --ink-3: #5f6862;
+  --line: #e8e6dd;
+  --line-strong: #d7d5ca;
+  /* Borders of fields and checkboxes: a hairline that still marks the control (3.1:1 on white,
+     WCAG 1.4.11). */
+  --field-line: #8f9488;
+  --pine: #0d5240;
+  --pine-hover: #0a4535;
+  --pine-soft: #e6f1e9;
+  --jade: #6fb592;
+  --jade-soft: #e9f4ec;
+  --sun: #d4a03c;
+  --sun-soft: #fbf2dc;
+  --dawn: #e6a47a;
+  --sky: #7cb4c4;
+  --sky-soft: #e6f2f4;
+  --clay: #c98b62;
+  --rose: #c08f95;
+  --again: #a63d2a;
+  --again-soft: #f8ebe6;
+  --hard: #8a5a0b;
+  --hard-soft: #f6efdd;
+  --good: #0d5240;
+  --good-soft: #e5f0e9;
+  --focus: #2f7d5c;
+  /* Washes of the ink for hovers, wells and tracks (they work on any surface). */
+  --wash-1: rgb(20 40 30 / 0.035);
+  --wash-2: rgb(20 40 30 / 0.06);
+  --wash-3: rgb(20 40 30 / 0.09);
+  --edge-light: rgb(255 255 255 / 0.85);
+  /* The colour of every shadow (RGB channels, for rgb(var(--shade) / a)): green-black by day,
+     black at night. */
+  --shade: 16 32 24;
+  /* Soft ambient shadows (light through leaves): wide and faint, never a hard drop. */
+  --shadow-sm: 0 1px 2px rgb(34 52 32 / 0.045), 0 3px 12px -6px rgb(34 60 38 / 0.08);
+  --shadow-md: 0 1px 2px rgb(34 52 32 / 0.04), 0 4px 12px -6px rgb(34 60 38 / 0.06), 0 18px 40px -22px rgb(30 64 42 / 0.2);
+  --shadow-lg: 0 0 0 0.5px rgb(34 52 32 / 0.05), 0 6px 16px -6px rgb(34 60 38 / 0.08), 0 32px 70px -26px rgb(30 64 42 / 0.3);
+  --glow-pine: 0 8px 22px -10px color-mix(in oklab, var(--jade) 70%, var(--pine));
+  --glow-sun: 0 8px 24px -12px color-mix(in oklab, var(--sun) 70%, transparent);
+  /* Primary buttons: a jade glow under deep pine (at night the pine is light; see the dark theme). */
+  --glow-primary: 0 1px 1px rgb(var(--shade) / 0.14), 0 8px 20px -10px color-mix(in oklab, var(--jade) 80%, var(--pine));
+  --glow-primary-hover: 0 1px 1px rgb(var(--shade) / 0.12), 0 14px 30px -12px color-mix(in oklab, var(--jade) 90%, var(--pine));
+  /* The sky behind every page: warm sun above, cool sky at the edges, a meadow underfoot, and
+     the faintest rays falling from the upper right. */
+  --ambient-sun: color-mix(in oklab, var(--sun) 15%, transparent);
+  --ambient-dawn: color-mix(in oklab, var(--dawn) 7%, transparent);
+  --ambient-sky: color-mix(in oklab, var(--sky) 13%, transparent);
+  --ambient-field: color-mix(in oklab, var(--jade) 10%, transparent);
+  --ray: rgb(255 244 210 / 0.55);
+  --grain-opacity: 0.03;
+  --on-pine: #ffffff;
+  /* Text on a solid red button (the commit of a destructive action). */
+  --on-again: #ffffff;
+  --glow-danger: 0 1px 1px rgb(var(--shade) / 0.14), 0 8px 20px -10px color-mix(in oklab, var(--again) 60%, transparent);
+  --glow-danger-hover: 0 1px 1px rgb(var(--shade) / 0.12), 0 14px 30px -12px color-mix(in oklab, var(--again) 70%, transparent);
+  --code-bg: #17201b;
+  /* Ordinal self-rating ramp for charts (不会 → 模糊 → 熟悉), validated for contrast and steps. */
+  --rate-1: #86bfa2;
+  --rate-2: #3f8a67;
+  --rate-3: #0a4d3a;
+  /* Activity heatmap: an empty day (visible on any card, in both themes). */
+  --heat-0: #e2e6dd;
+  /* Knowledge graph node kinds (validated categorical set; shapes differ too). */
+  --graph-topic: #1f8a5f;
+  --graph-knowledge: #2f6fb0;
+  --graph-tag: #b8741a;
+  --graph-question: #5d7069;
+  color-scheme: light;
+}
+
+/* Dark theme ("夜雾"): chosen explicitly, or following the system when set to "system". Written
+   once with the `dark` variant, which expands to both cases. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-theme="system"], [data-theme="system"] *) {
+      @slot;
+    }
+  }
+}
+:root {
+  @variant dark {
+    --paper: #0e1311;
+    --paper-2: #171e1a;
+    --surface: #141a17;
+    --surface-2: #19211d;
+    --ink: #e6ebe7;
+    --ink-2: #bac4be;
+    --ink-3: #8e9a93;
+    --line: #2c3631;
+    --line-strong: #323d37;
+    --field-line: #5a6860;
+    --pine: #7fcca3;
+    --pine-hover: #96d7b4;
+    --pine-soft: #16302a;
+    --jade: #7fbe9b;
+    --jade-soft: #172a21;
+    --sun: #d9b866;
+    --sun-soft: #2e2817;
+    --dawn: #e4a985;
+    --sky: #86b9c8;
+    --sky-soft: #15262b;
+    --clay: #e0a27a;
+    --rose: #d3a0a7;
+    --again: #f0927d;
+    --again-soft: #351e19;
+    --hard: #e3b866;
+    --hard-soft: #302718;
+    --good: #7fcca3;
+    --good-soft: #16302a;
+    --focus: #7fcca3;
+    --wash-1: rgb(230 240 234 / 0.035);
+    --wash-2: rgb(230 240 234 / 0.06);
+    --wash-3: rgb(230 240 234 / 0.09);
+    --edge-light: rgb(255 255 255 / 0.05);
+    --shade: 0 0 0;
+    --on-pine: #08170f;
+    --on-again: #240d08;
+    --glow-danger: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px -10px color-mix(in oklab, var(--again) 30%, transparent);
+    --glow-danger-hover: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 24px -12px color-mix(in oklab, var(--again) 38%, transparent);
+    --code-bg: #0a0f0c;
+    --rate-1: #3f7a60;
+    --rate-2: #5fae88;
+    --rate-3: #9fdcbb;
+    --heat-0: #27312c;
+    --graph-topic: #38a072;
+    --graph-knowledge: #4a88d0;
+    --graph-tag: #bd8430;
+    --graph-question: #9fb1a9;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3), 0 0 0 0.5px rgb(0 0 0 / 0.2);
+    --shadow-md: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 30px -12px rgb(0 0 0 / 0.5);
+    --shadow-lg: 0 0 0 0.5px rgb(0 0 0 / 0.4), 0 4px 10px -2px rgb(0 0 0 / 0.3), 0 28px 60px -18px rgb(0 0 0 / 0.7);
+    --glow-pine: 0 6px 20px -8px color-mix(in oklab, var(--pine) 35%, transparent);
+    --glow-sun: 0 8px 24px -12px color-mix(in oklab, var(--sun) 35%, transparent);
+    --glow-primary: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 18px -10px color-mix(in oklab, var(--pine) 30%, transparent);
+    --glow-primary-hover: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 24px -12px color-mix(in oklab, var(--pine) 38%, transparent);
+    /* Night haze: cool moonlight above, the warm glow of a far lamp low on the meadow. */
+    --ambient-sun: color-mix(in oklab, #a9d6c2 7%, transparent);
+    --ambient-dawn: color-mix(in oklab, var(--sun) 4%, transparent);
+    --ambient-sky: color-mix(in oklab, var(--sky) 6%, transparent);
+    --ambient-field: color-mix(in oklab, var(--sun) 3%, transparent);
+    --ray: transparent;
+    --grain-opacity: 0.05;
+    color-scheme: dark;
+  }
+}
+
+/* Topic and tag colours (src/lib/taxonomy.ts): text and background per theme. */
+/* A custom colour (#rrggbb from the picker): text and background keep its hue and some of its
+   chroma at fixed lightness, so any pick stays legible (about 6:1 light, 9:1 dark). */
+[data-label="custom"] {
+  --label-fg: color-mix(in oklab, var(--label-base) 72%, black);
+  --label-bg: color-mix(in oklab, var(--label-base) 12%, white);
+}
+@supports (color: oklch(from red l c h)) {
+  [data-label="custom"] {
+    --label-fg: oklch(from var(--label-base) 0.46 min(c, 0.17) h);
+    --label-bg: oklch(from var(--label-base) 0.95 min(c, 0.045) h);
+    @variant dark {
+      --label-fg: oklch(from var(--label-base) 0.84 min(c, 0.13) h);
+      --label-bg: oklch(from var(--label-base) 0.29 min(c, 0.06) h);
+    }
+  }
+}
+[data-label="slate"] { --label-fg: #4a5560; --label-bg: #eceef0; @variant dark { --label-fg: #c2cad1; --label-bg: #262d33; } }
+[data-label="red"] { --label-fg: #a63d2a; --label-bg: #f8e9e4; @variant dark { --label-fg: #f0927d; --label-bg: #3a201b; } }
+[data-label="orange"] { --label-fg: #a2480f; --label-bg: #fbeadc; @variant dark { --label-fg: #f2a774; --label-bg: #3a2618; } }
+[data-label="amber"] { --label-fg: #85570a; --label-bg: #f6eedb; @variant dark { --label-fg: #e3b866; --label-bg: #33291a; } }
+[data-label="green"] { --label-fg: #2f6b1f; --label-bg: #e8f2e2; @variant dark { --label-fg: #9fd486; --label-bg: #1f2e19; } }
+[data-label="teal"] { --label-fg: #0a5e5a; --label-bg: #def1ef; @variant dark { --label-fg: #7fd0c8; --label-bg: #15302e; } }
+[data-label="blue"] { --label-fg: #1f5aa6; --label-bg: #e3edf9; @variant dark { --label-fg: #8ab8f0; --label-bg: #1a2a3d; } }
+[data-label="indigo"] { --label-fg: #3d3fa8; --label-bg: #e8e8f8; @variant dark { --label-fg: #a9abf0; --label-bg: #24253f; } }
+[data-label="purple"] { --label-fg: #7a3ea0; --label-bg: #f1e6f7; @variant dark { --label-fg: #cfa2ec; --label-bg: #2f2139; } }
+[data-label="pink"] { --label-fg: #a3346b; --label-bg: #f8e4ee; @variant dark { --label-fg: #f09cc5; --label-bg: #3a1d2b; } }
+@theme inline {
+  --color-paper: var(--paper);
+  --color-wash-1: var(--wash-1);
+  --color-wash-2: var(--wash-2);
+  --color-wash-3: var(--wash-3);
+  --color-field-line: var(--field-line);
+  --color-sun: var(--sun);
+  --color-sun-soft: var(--sun-soft);
+  --color-sky: var(--sky);
+  --color-sky-soft: var(--sky-soft);
+  --color-clay: var(--clay);
+  --color-rose: var(--rose);
+  --color-dawn: var(--dawn);
+  --color-paper-2: var(--paper-2);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-pine: var(--pine);
+  --color-pine-hover: var(--pine-hover);
+  --color-pine-soft: var(--pine-soft);
+  --color-on-pine: var(--on-pine);
+  --color-jade: var(--jade);
+  --color-jade-soft: var(--jade-soft);
+  --color-again: var(--again);
+  --color-again-soft: var(--again-soft);
+  --color-on-again: var(--on-again);
+  --color-hard: var(--hard);
+  --color-hard-soft: var(--hard-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-code-bg: var(--code-bg);
+  --color-rate-1: var(--rate-1);
+  --color-rate-2: var(--rate-2);
+  --color-rate-3: var(--rate-3);
+  --font-sans: var(--font-geist-sans), "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Source Han Sans SC", system-ui, sans-serif;
+  --font-display: var(--font-fraunces), Georgia, "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* Type scale between Tailwind's steps (13 and 15px carry most of the interface). */
+  --text-3xs: 10px;
+  --text-2xs: 11px;
+  --text-meta: 13px;
+  --text-body: 15px;
+  --text-lead: 17px;
+  --text-heading: 22px;
+  --text-title: 26px;
+  --text-display: 28px;
+  --text-hero: 32px;
+  --text-numeral: 42px;
+  --text-jumbo: 64px;
+  /* Radii: controls use xl (12px), cards 2xl (16px) or card (20px). */
+  --radius-tile: 10px;
+  --radius-card: 20px;
+  --radius-sheet: 22px;
+  --shadow-soft: var(--shadow-sm);
+  --shadow-card: var(--shadow-md);
+  --shadow-float: var(--shadow-lg);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.6;
+  font-feature-settings: "kern", "palt" 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Ambient light and paper grain behind every page (fixed, so it never scrolls or repaints). */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+body::before {
+  background:
+    radial-gradient(60rem 34rem at 84% -12%, var(--ambient-sun), transparent 62%),
+    radial-gradient(34rem 22rem at 104% 14%, var(--ambient-dawn), transparent 62%),
+    radial-gradient(36rem 44rem at -8% 34%, var(--ambient-sky), transparent 62%),
+    radial-gradient(76rem 30rem at 36% 116%, var(--ambient-field), transparent 66%);
+}
+/* Light falling through the haze: a fan of faint rays from beyond the top right corner. */
+.zl-sunrays {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-conic-gradient(from 196deg at 96% -14%, var(--ray) 0deg 1.6deg, transparent 2.4deg 7deg, var(--ray) 8deg 8.6deg, transparent 9.6deg 15deg);
+  -webkit-mask-image: radial-gradient(70rem 46rem at 96% -14%, rgb(0 0 0 / 0.5), transparent 70%);
+  mask-image: radial-gradient(70rem 46rem at 96% -14%, rgb(0 0 0 / 0.5), transparent 70%);
+  opacity: 0.55;
+}
+body::after {
+  opacity: var(--grain-opacity);
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .12 0 0 0 0 .18 0 0 0 0 .15 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+body {
+  @variant dark {
+    &::after {
+      mix-blend-mode: soft-light;
+    }
+  }
+}
+
+/* Display numerals (stat figures, scores): a fine, high-contrast serif. */
+.font-display {
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 30, "WONK" 0;
+  letter-spacing: -0.02em;
+}
+
+/* Focus ring: follows each element's own corners, and an element that has none (a plain link, a
+   bare input) gets soft ones instead of a hard rectangle. It lives in the base layer so a
+   component's own utilities (rounded-*, outline-offset-*, focus-visible:outline-none) win. Its
+   colour is set on every element up front, so a colour transition (transition-colors) never
+   animates it in from the text colour. */
+@layer base {
+  * {
+    outline-color: var(--focus);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+}
+
+/* Text fields at 16px on touch screens, so iOS does not zoom the page when one is focused. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Safe-area aware spacing for the mobile bottom bar and sticky action areas. */
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+
+/* ---------------------------------------------------------------------------
+   Markdown reading surface
+   --------------------------------------------------------------------------- */
+/* Reading settings (per device): size, line height, measure, typeface, code wrapping. */
+:root {
+  --reading-size: 16px;
+  --reading-leading: 1.75;
+  --reading-measure: 72ch;
+  --reading-font: var(--font-sans);
+}
+:root[data-reading-size="s"] { --reading-size: 15px; }
+:root[data-reading-size="l"] { --reading-size: 18px; }
+:root[data-reading-size="xl"] { --reading-size: 20px; }
+:root[data-reading-leading="compact"] { --reading-leading: 1.55; }
+:root[data-reading-leading="relaxed"] { --reading-leading: 1.95; }
+:root[data-reading-width="narrow"] { --reading-measure: 60ch; }
+:root[data-reading-width="wide"] { --reading-measure: 90ch; }
+:root[data-reading-font="serif"] {
+  --reading-font: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", ui-serif, Georgia, serif;
+}
+:root[data-reading-code="wrap"] .prose-zl pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reading-measure {
+  max-width: var(--reading-measure);
+}
+
+.prose-zl {
+  color: var(--ink);
+  font-family: var(--reading-font);
+  font-size: var(--reading-size);
+  line-height: var(--reading-leading);
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.prose-zl > * + * {
+  margin-top: 0.9em;
+}
+.prose-zl h1,
+.prose-zl h2,
+.prose-zl h3,
+.prose-zl h4 {
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  margin-top: 1.6em;
+  scroll-margin-top: 88px;
+}
+.prose-zl h1 {
+  font-size: 1.5em;
+}
+.prose-zl h2 {
+  font-size: 1.25em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--line);
+}
+.prose-zl h3 {
+  font-size: 1.1em;
+}
+.prose-zl > :first-child {
+  margin-top: 0;
+}
+.prose-zl a {
+  color: var(--pine);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--pine) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.prose-zl a:hover {
+  text-decoration-color: var(--pine);
+}
+.prose-zl ul,
+.prose-zl ol {
+  padding-left: 1.4em;
+}
+.prose-zl ul {
+  list-style: disc;
+}
+.prose-zl ol {
+  list-style: decimal;
+}
+.prose-zl li + li {
+  margin-top: 0.3em;
+}
+.prose-zl li::marker {
+  color: var(--ink-3);
+}
+.prose-zl blockquote {
+  border-left: 3px solid var(--jade);
+  background: var(--jade-soft);
+  padding: 0.6em 1em;
+  border-radius: 0 10px 10px 0;
+  color: var(--ink-2);
+}
+.prose-zl code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+.prose-zl :not(pre) > code {
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  padding: 0.1em 0.35em;
+  border-radius: 6px;
+}
+.prose-zl pre {
+  background: var(--code-bg);
+  color: #e6ebe7;
+  border-radius: 12px;
+  padding: 1em 1.1em;
+  overflow-x: auto;
+  max-width: 100%;
+  line-height: 1.6;
+  font-size: 14px;
+}
+.prose-zl pre code {
+  background: transparent;
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.prose-zl table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.94em;
+  max-width: 100%;
+}
+.prose-zl th,
+.prose-zl td {
+  border: 1px solid var(--line);
+  padding: 0.45em 0.8em;
+  text-align: left;
+}
+.prose-zl th {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.prose-zl hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 2em 0;
+}
+.prose-zl img {
+  max-width: 100%;
+  border-radius: 10px;
+}
+.prose-zl input[type="checkbox"] {
+  margin-right: 0.4em;
+  accent-color: var(--pine);
+}
+
+/* Syntax highlighting (highlight.js classes), tuned for the dark code surface. */
+.hljs-comment,
+.hljs-quote {
+  color: #8a9a90;
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-doctag {
+  color: #9fd3a5;
+}
+.hljs-string,
+.hljs-attr,
+.hljs-template-tag,
+.hljs-addition {
+  color: #e8c48a;
+}
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: #f0a58f;
+}
+.hljs-title,
+.hljs-section,
+.hljs-function .hljs-title,
+.hljs-title.function_ {
+  color: #8cc8e8;
+}
+.hljs-type,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: #c5b3f0;
+}
+.hljs-variable,
+.hljs-params,
+.hljs-property {
+  color: #e6ebe7;
+}
+.hljs-meta,
+.hljs-deletion {
+  color: #e39a9a;
+}
+
+/* Question prompts inherit the larger display size of their container. */
+.prose-zl.prose-question {
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: inherit;
+  letter-spacing: -0.01em;
+}
+
+/* The logo is dark green on transparent; give it a light backing on dark surfaces. */
+.brand-mark {
+  @variant dark {
+    background: #eef3ef;
+    border-radius: 8px;
+    padding: 3px 4px;
+  }
+}
+
+/* Choice options: compact Markdown (code blocks keep their own scroll). */
+.prose-zl.prose-option {
+  font-size: inherit;
+  line-height: 1.6;
+}
+.prose-zl.prose-option > * + * {
+  margin-top: 0.5em;
+}
+.prose-zl.prose-option pre {
+  font-size: 13px;
+  padding: 0.7em 0.9em;
+}
+
+/* Exam countdown: the last minute pulses (respecting reduced motion via the global rule). It
+   only scales, so it stays on the compositor for that whole minute. */
+@keyframes countdown-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+.animate-countdown {
+  animation: countdown-pulse 1s ease-in-out infinite;
+}
+@keyframes shake-x {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+.animate-shake {
+  animation: shake-x 0.45s ease-in-out;
+}
+
+/* Result breakdown bars grow from the left. */
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.animate-grow {
+  animation: grow-x 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* 拾光日历: a day's plant grows up from its soil; a streak's ridge is laid along the row. */
+@keyframes plant-grow {
+  from {
+    transform: scale(0.55, 0.2);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.animate-plant {
+  transform-origin: 50% 100%;
+  animation: plant-grow 520ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+.animate-ridge {
+  transform-origin: 0 50%;
+  animation: grow-x 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Printing a question, answer or note: the page alone, without navigation, chrome or actions. */
+@media print {
+  body::before,
+  body::after,
+  .zl-sunrays,
+  .zl-bloom,
+  .zl-glide {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  .prose-zl pre {
+    background: #f4f4f0;
+    color: #15201b;
+    border: 1px solid #d7d5ca;
+    white-space: pre-wrap;
+  }
+  .prose-zl pre .hljs-comment,
+  .prose-zl pre [class^="hljs-"] {
+    color: inherit;
+  }
+}

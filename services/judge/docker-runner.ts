@@ -1,0 +1,101 @@
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { decodeOutput, judgeOutcomes, JudgeFailure, type Catalog, type ExecOutcome, type RunResult, type Submission } from "./contracts";
+
+const LANGUAGES = new Set(["java", "cpp", "c", "python", "javascript", "typescript", "go", "rust", "shell"]);
+const outputSchema = z.object({ verdict: z.enum(["OK", "CE", "RE", "TLE", "OLE"]), stdout: z.string().max(90000) }).strict();
+export type CommandResult = { code: number | null; stdout: Buffer; stderr: Buffer };
+export type Command = (args: string[], input?: string, signal?: AbortSignal, outputLimit?: number) => Promise<CommandResult>;
+
+/** Fixed docker binary + argv, no host shell and no host execution of submitted code. */
+export const dockerCommand: Command = (args, input, signal, outputLimit = 160000) => new Promise((resolve, reject) => {
+  const child = spawn("docker", args, { shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  const stdout: Buffer[] = [], stderr: Buffer[] = [];
+  let size = 0;
+  let error: Error | undefined;
+  const stop = () => { error ??= new Error("Docker command aborted"); child.kill(); };
+  const collect = (target: Buffer[]) => (chunk: Buffer) => {
+    size += chunk.length;
+    if (size > outputLimit) { error ??= new Error("Docker response too large"); child.kill(); }
+    else target.push(chunk);
+  };
+  child.stdout.on("data", collect(stdout)); child.stderr.on("data", collect(stderr));
+  child.on("error", (e) => { error = e; });
+  child.stdin.on("error", () => { /* early container exit; close reports its status */ });
+  signal?.addEventListener("abort", stop, { once: true });
+  if (signal?.aborted) stop();
+  child.on("close", (code) => {
+    signal?.removeEventListener("abort", stop);
+    if (error) reject(error); else resolve({ code, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr) });
+  });
+  child.stdin.end(input);
+});
+
+type Options = { image?: string; timeoutMs?: number; command?: Command };
+
+/** Judges submissions in local containers; `execute` returns what the program printed for each input. */
+export function createDockerRunner(options: Options = {}) {
+  const execute = createDockerExecutor(options);
+  const run = async (req: Submission, problem: Catalog[string], signal?: AbortSignal): Promise<RunResult> => judgeOutcomes(await execute(req, problem, signal), problem, "本地 ");
+  return Object.assign(run, { execute });
+}
+
+export function createDockerExecutor(options: Options = {}) {
+  const image = options.image ?? "zhilecto-judge-local:1";
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,240}$/.test(image)) throw new Error("Invalid local judge image");
+  const command = options.command ?? dockerCommand;
+  return async (req: Submission, problem: Catalog[string], signal?: AbortSignal): Promise<ExecOutcome[]> => {
+    if (!LANGUAGES.has(req.language) || !Object.hasOwn(problem.languages, req.language)) throw new JudgeFailure(422, "本地判题不支持此题的编程语言");
+    const deadline = AbortSignal.timeout(options.timeoutMs ?? 150_000);
+    const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    const outcomes: ExecOutcome[] = [];
+    try {
+      for (const test of problem.cases) {
+        combined.throwIfAborted();
+        const name = `zhilecto-judge-${randomUUID()}`;
+        // Each case starts a fresh container. No workspace mounts, Docker socket, host env or answers.
+        const memory = String(problem.memoryKb * 1024);
+        try {
+          const args = ["run", "--rm", "--pull=never", "--name", name, "--label", "zhilecto.judge=local",
+            "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
+            "--user=10001:10001", "--pids-limit=64", "--cpus=1", `--memory=${memory}`, `--memory-swap=${memory}`,
+            "--ulimit=nofile=128:128", "--log-driver=none", "--ipc=none",
+            // Docker client proxy defaults can contain credentials; clear them for submitted code.
+            ...["HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "ftp_proxy", "all_proxy", "no_proxy"].map((key) => `--env=${key}=`),
+            "--tmpfs=/work:rw,exec,nosuid,nodev,size=192m,uid=10001,gid=10001,mode=700",
+            "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=16m,uid=10001,gid=10001,mode=700",
+            "-i", image];
+          const perCase = AbortSignal.any([combined, AbortSignal.timeout((15 + problem.wallSeconds + 15) * 1000)]);
+          const result = await command(args, JSON.stringify({ code: req.code, language: req.language, stdin: test.stdin,
+            cpuSeconds: problem.cpuSeconds, wallSeconds: problem.wallSeconds }), perCase);
+          // A cgroup OOM or submitted program killing its own container is a failed execution.
+          if (result.code === 137) { outcomes.push({ verdict: "RE" }); continue; }
+          if (result.code !== 0) throw new JudgeFailure(503, "本地执行器异常，请检查 Docker 和判题镜像");
+          const out = outputSchema.parse(JSON.parse(result.stdout.toString("utf8")));
+          outcomes.push(out.verdict === "OK" ? decodeOutput(out.stdout) : { verdict: out.verdict });
+        } finally {
+          // Killing a Docker CLI doesn't kill its container. Always explicitly remove this exact name.
+          const cleanup = await command(["rm", "--force", name], undefined, AbortSignal.timeout(10_000));
+          if (cleanup.code !== 0 && !cleanup.stderr.toString().includes("No such container")) throw new Error("Container cleanup failed");
+        }
+      }
+      return outcomes;
+    } catch (error) {
+      if (combined.aborted) throw new JudgeFailure(504, "本地判题等待超时或已取消");
+      if (error instanceof JudgeFailure) throw error;
+      throw new JudgeFailure(503, "本地判题失败，请检查 Docker、镜像和资源配额");
+    }
+  };
+}
+
+/** Fail startup rather than pull an image or silently run on a backend without resource controls. */
+export async function checkDocker(image: string) {
+  const deadline = AbortSignal.timeout(15_000);
+  // Request only server fields; dumping the entire CLI info also probes unrelated client plugins.
+  const info = await dockerCommand(["info", "--format", "{{.OSType}} {{.MemoryLimit}} {{.PidsLimit}} {{.CPUCfsQuota}}"], undefined, deadline);
+  if (info.code !== 0) throw new JudgeFailure(503, "Docker 引擎不可用，请启动 Docker Desktop / Docker Engine");
+  if (info.stdout.toString().trim() !== "linux true true true") throw new JudgeFailure(503, "本地判题需要支持内存、PID 和 CPU 限制的 Linux Docker 引擎");
+  const inspect = await dockerCommand(["image", "inspect", image, "--format", "{{.Id}}"], undefined, deadline);
+  if (inspect.code !== 0) throw new JudgeFailure(503, "本地判题镜像不存在，请先联网运行 npm run judge:build，或导入离线镜像");
+}

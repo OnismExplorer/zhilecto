@@ -1,0 +1,160 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { hashPassword } from "../../src/lib/auth/password";
+import { withAdmin } from "../../src/lib/db/core";
+import { applyE2eEnv } from "../support/e2e-env";
+
+applyE2eEnv();
+export const PASSWORD = "e2e-password-123";
+
+/** Creates a fresh private account directly in the e2e database. */
+export async function createAccount(label: string, options: { admin?: boolean; sharedModel?: boolean; /** Show the first-run guides (off for every other test). */ tours?: boolean } = {}) {
+  const email = `${label}-${randomUUID().slice(0, 8)}@e2e.local`;
+  const hash = await hashPassword(PASSWORD);
+  const [u] = await withAdmin((tx) => tx<{ id: string }[]>`INSERT INTO users (email, password_hash) VALUES (${email}, ${hash}) RETURNING id`);
+  await withAdmin((tx) => tx`INSERT INTO profiles (owner_id, tours_seen) VALUES (${u.id}, ${options.tours ? "" : "*"})`, u.id);
+  if (options.admin) await withAdmin((tx) => tx`INSERT INTO system_administrators(user_id) VALUES(${u.id})`);
+  if (options.sharedModel) await withAdmin((tx) => tx`INSERT INTO ai_access_requests(user_id,status,reason,updated_at) VALUES(${u.id},'approved','E2E fixture',${tx.now})`);
+  return email;
+}
+
+/**
+ * Records when React last committed (a minimal DevTools hook; production React reports commits
+ * to it). Installed once per page, before its first navigation.
+ */
+const hooked = new WeakSet<Page>();
+async function watchCommits(page: Page) {
+  if (hooked.has(page)) return;
+  hooked.add(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+      supportsFiber: true,
+      isDisabled: false,
+      renderers: new Map(),
+      inject: () => 1,
+      checkDCE: () => {},
+      onScheduleFiberRoot: () => {},
+      onCommitFiberRoot: () => (w.__zlLastCommit = performance.now()),
+      onCommitFiberUnmount: () => {},
+      onPostCommitFiberRoot: () => {},
+    };
+  });
+}
+
+/**
+ * Waits until the page has loaded and React has hydrated the main content: every control is in
+ * React's committed tree and no commit happened for 300 ms. Input typed earlier is lost — in
+ * WebKit the hydration render of a large page can run long after network idle, and controls
+ * already carry fibers while that render is still in progress.
+ */
+export async function ready(page: Page) {
+  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+  await page.waitForFunction(() => {
+    type Fiber = { return: Fiber | null; alternate: Fiber | null; tag: number; stateNode: { current?: Fiber } | null };
+    const committed = (f: Fiber | null) => {
+      if (!f) return false;
+      let top = f;
+      while (top.return) top = top.return;
+      return top.tag === 3 && top.stateNode?.current === top; // 3: HostRoot
+    };
+    const main = document.querySelector("main");
+    if (!main) return false;
+    const controls = [...main.querySelectorAll("input:not([type=hidden]), textarea, button")];
+    const hydrated = controls.every((el) => {
+      const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+      const fiber = key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null;
+      return committed(fiber) || committed(fiber?.alternate ?? null);
+    });
+    const last = (window as unknown as { __zlLastCommit?: number }).__zlLastCommit;
+    return hydrated && last !== undefined && performance.now() - last > 300;
+  });
+}
+
+/**
+ * Fills a controlled input and checks that React registered the value (its current props), typing
+ * again if not: in WebKit the first input on a freshly hydrated large page is occasionally dropped
+ * even after ready(); the next change is received normally.
+ */
+export async function fillControlled(target: Locator, value: string) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    // Refilling identical text is not a change; clear first so the next fill is one.
+    if (attempt > 0) await target.fill("");
+    await target.fill(value);
+    const registered = await expect
+      .poll(() => target.evaluate((el) => (Object.entries(el).find(([k]) => k.startsWith("__reactProps$"))?.[1] as { value?: unknown } | undefined)?.value ?? null), { timeout: 1500 })
+      .toBe(value)
+      .then(() => true, () => false);
+    if (registered) return;
+  }
+  throw new Error(`React did not register the input "${value}"`);
+}
+
+/**
+ * page.goto that tolerates a late live-update refresh (pages re-render shortly after a save on
+ * any device; WebKit and Firefox report that as interrupting the next navigation).
+ */
+export async function go(page: Page, url: string) {
+  await watchCommits(page);
+  return retryNavigation(() => page.goto(url));
+}
+
+/** page.reload with the same tolerance as {@link go}. */
+export async function reload(page: Page) {
+  return retryNavigation(() => page.reload());
+}
+
+async function retryNavigation<T>(navigate: () => Promise<T>) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await navigate();
+    } catch (err) {
+      if (attempt >= 4 || !/interrupted by another navigation|NS_BINDING_ABORTED/.test(String(err))) throw err;
+      // Several saves in a row each refresh the page once; let them pass.
+      await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+    }
+  }
+}
+
+export async function login(page: Page, email: string) {
+  await go(page, "/login");
+  await page.getByLabel("邮箱").fill(email);
+  await page.getByLabel("密码").fill(PASSWORD);
+  await page.getByRole("button", { name: "登录" }).click();
+  await expect(page).toHaveURL(/\/today$/);
+}
+
+export async function importSampleCsv(page: Page) {
+  await go(page, "/manage/import");
+  await ready(page); // the file input works only after hydration
+  await page.locator('input[type="file"]').setInputFiles("fixtures/questions-sample.csv");
+  await expect(page.getByText("20 行有效")).toBeVisible();
+  await page.getByRole("button", { name: "确认导入" }).click();
+  await expect(page.getByText("新增 20 道")).toBeVisible();
+}
+
+/** Imports the 8 questions of the other types (single / multiple / judge / blank / coding). */
+export async function importTypedCsv(page: Page) {
+  await go(page, "/manage/import");
+  await ready(page);
+  await page.locator('input[type="file"]').setInputFiles("fixtures/questions-types-sample.csv");
+  await expect(page.getByText("8 行有效")).toBeVisible();
+  await page.getByRole("button", { name: "确认导入" }).click();
+  await expect(page.getByText("新增 8 道")).toBeVisible();
+}
+
+export async function noHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow, `horizontal overflow on ${page.url()}`).toBeLessThanOrEqual(0);
+}
+
+/** Deletes every login session of an account (simulates an expired session). */
+export async function expireSessions(email: string) {
+  await withAdmin((tx) => tx`DELETE FROM auth_sessions WHERE user_id IN (SELECT id FROM users WHERE email = ${email})`);
+}
+
+/** Chooses an option of the app's Select (a listbox, not a native <select>) by its value. */
+export async function selectValue(trigger: Locator, value: string) {
+  await trigger.click();
+  await trigger.page().locator(`[role="option"][data-value="${value}"]`).first().click();
+}

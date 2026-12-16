@@ -1,0 +1,115 @@
+import { once } from "node:events";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { checkDocker, createDockerRunner, dockerCommand } from "../../services/judge/docker-runner";
+import { catalogSchema } from "../../services/judge/contracts";
+import { createJudgeServer } from "../../services/judge/server";
+import { taskHash } from "../../services/judge/task-hash";
+import { getJudge, judgeCode, setJudgeForTesting } from "@/lib/judge";
+
+const image = process.env.JUDGE_LOCAL_IMAGE ?? "zhilecto-judge-local:1";
+const run = createDockerRunner({ image });
+const problem = catalogSchema.parse({ sum: { languages: { java: 62, cpp: 54, c: 50, python: 71, javascript: 63, typescript: 74, go: 60, rust: 73, shell: 46 },
+  comparison: "tokens", cpuSeconds: 1, wallSeconds: 3, cases: [{ stdin: "1 2\n", expected: "3\n" }],
+} }).sum;
+const programs: [string, string][] = [
+  ["java", "import java.util.*; public class Main { public static void main(String[] args) { Scanner s=new Scanner(System.in); System.out.println(s.nextLong()+s.nextLong()); } }"],
+  ["cpp", "#include <iostream>\nint main(){long long a,b;std::cin>>a>>b;std::cout<<a+b<<'\\n';}"],
+  ["c", "#include <stdio.h>\nint main(){long long a,b;scanf(\"%lld%lld\",&a,&b);printf(\"%lld\\n\",a+b);}"],
+  ["python", "print(sum(map(int,input().split())))"],
+  ["javascript", "const a=require('fs').readFileSync(0,'utf8').trim().split(/\\s+/).map(Number); console.log(a[0]+a[1]);"],
+  ["typescript", "import * as fs from 'fs'; const a: number[]=fs.readFileSync(0,'utf8').trim().split(/\\s+/).map(Number); console.log(a[0]+a[1]);"],
+  ["go", "package main\nimport(\"fmt\")\nfunc main(){var a,b int;fmt.Scan(&a,&b);fmt.Println(a+b)}"],
+  ["rust", "use std::io::{self,Read};fn main(){let mut s=String::new();io::stdin().read_to_string(&mut s).unwrap();let a:i64=s.split_whitespace().map(|v|v.parse::<i64>().unwrap()).sum();println!(\"{}\",a);}"],
+  ["shell", "read a b; echo $((a+b))"],
+];
+
+beforeAll(async () => { await checkDocker(image); }, 30_000);
+afterAll(() => { vi.unstubAllEnvs(); setJudgeForTesting(null); });
+describe("real local judge containers (requires prebuilt image)", () => {
+  it("runs an authenticated website-authored task without a catalog entry", async () => {
+    const token = "inline-real-docker-test-token".repeat(2);
+    const task = { ...problem, languages: { python: 71 }, cpuSeconds: 0.5, wallSeconds: 1, memoryKb: 65536,
+      cases: [{ stdin: "1 2", expected: "3" }, { stdin: "-1 1", expected: "0" }] };
+    const server = createJudgeServer({ token, catalog: {}, run, allowInlineTasks: true });
+    server.listen(0, "127.0.0.1"); await once(server, "listening");
+    try {
+      const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/run`, { method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ questionId: "website-question", language: "python", code: "print(sum(map(int,input().split())))", task, taskHash: taskHash(task) }) });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ passed: 2, total: 2, verdict: "AC", taskHash: taskHash(task) });
+    } finally { await new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }); }
+  });
+  it.each(programs)("compiles and judges %s without any remote executor", async (language, code) => {
+    expect(await run({ questionId: "sum", language, code }, problem)).toMatchObject({ passed: 1, total: 1, verdict: "AC" });
+  });
+  it("counts partially passed cases in separate containers", async () => {
+    const result = await run({ questionId: "sum", language: "cpp", code: "#include <iostream>\nint main(){std::cout<<3;}" },
+      { ...problem, cases: [...problem.cases, { stdin: "-1 1", expected: "0" }] });
+    expect(result).toMatchObject({ passed: 1, total: 2, verdict: "WA" });
+  });
+  it.each([
+    ["CE", "this does not compile"],
+    ["RE", "int main(){return 1;}"],
+    ["TLE", "int main(){while(true){}}"],
+    ["OLE", "#include <cstdio>\nint main(){for(int i=0;i<100000;i++)putchar('x');}"],
+  ])("returns %s from a real compiler or program", async (verdict, code) => {
+    expect(await run({ questionId: "sum", language: "cpp", code }, problem)).toMatchObject({ passed: 0, total: 1, verdict });
+  });
+  it("enforces non-root, read-only root, no Docker socket, no host secrets, and no network", async () => {
+    const code = `import os, socket
+assert os.getuid() == 10001
+assert not os.path.exists('/var/run/docker.sock')
+assert 'JUDGE_SERVICE_TOKEN' not in os.environ
+assert not os.environ.get('HTTP_PROXY') and not os.environ.get('HTTPS_PROXY')
+try:
+    open('/host-escape', 'w').close()
+    raise AssertionError('root filesystem writable')
+except OSError:
+    pass
+s=socket.socket(); s.settimeout(0.2)
+try:
+    s.connect(('1.1.1.1',80))
+    raise AssertionError('external network available')
+except OSError:
+    pass
+finally:
+    s.close()
+print('isolated')`;
+    expect(await run({ questionId: "sum", language: "python", code }, { ...problem, cases: [{ stdin: "", expected: "isolated" }] })).toMatchObject({ verdict: "AC" });
+  });
+  it("terminates excess memory allocation without losing the judge service", async () => {
+    expect(await run({ questionId: "sum", language: "python", code: "a=bytearray(512*1024*1024); print(3)" }, problem)).toMatchObject({ passed: 0, verdict: "RE" });
+    expect(await run({ questionId: "sum", language: "python", code: programs[3][1] }, problem)).toMatchObject({ verdict: "AC" });
+  });
+  it("times out the remote HTTP service and automatically uses real local Java execution", async () => {
+    const token = "local-integration-token-".repeat(2);
+    const servers: Server[] = [];
+    async function listen(server: Server) {
+      servers.push(server); server.listen(0, "127.0.0.1"); await once(server, "listening");
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}/run`;
+    }
+    try {
+      const remote = await listen(createServer((req) => { req.resume(); }));
+      const local = await listen(createJudgeServer({ token, catalog: { sum: problem }, run }));
+      vi.stubEnv("JUDGE_PROVIDER", "http"); vi.stubEnv("JUDGE_URL", remote); vi.stubEnv("JUDGE_REMOTE_TIMEOUT_MS", "100");
+      vi.stubEnv("JUDGE_LOCAL_URL", local); vi.stubEnv("JUDGE_LOCAL_TOKEN", token); setJudgeForTesting(null);
+      expect(await getJudge().run({ questionId: "sum", language: "java", code: programs[0][1], taskHash: taskHash(problem) })).toMatchObject({ status: "judged", source: "local", passed: 1, taskHash: taskHash(problem) });
+      expect(await judgeCode({ questionId: "sum", language: "cpp", code: programs[1][1] })).toEqual({ correct: true, score: 1 });
+    } finally {
+      await Promise.all(servers.map((s) => new Promise<void>((resolve) => { s.close(() => resolve()); s.closeAllConnections(); })));
+      vi.unstubAllEnvs(); setJudgeForTesting(null);
+    }
+  });
+  it("cancels an active container and leaves no labeled containers", async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1200);
+    try {
+      await expect(run({ questionId: "sum", language: "cpp", code: "int main(){while(true){}}" }, { ...problem, wallSeconds: 20 }, controller.signal)).rejects.toMatchObject({ status: 504 });
+    } finally { clearTimeout(timer); }
+    const left = await dockerCommand(["ps", "-aq", "--filter", "label=zhilecto.judge=local"], undefined, AbortSignal.timeout(10_000));
+    expect(left.code).toBe(0); expect(left.stdout.toString().trim()).toBe("");
+  });
+});

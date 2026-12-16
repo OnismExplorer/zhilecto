@@ -1,0 +1,18 @@
+<view class="screen sign-in">
+  <view class="hero"><view class="title">知拾</view><view class="muted">{{mode === 'wechat' ? '使用已绑定的微信登录' : '登录后继续你的学习记录'}}</view></view>
+  <view wx:if="{{mode === 'wechat'}}" class="card stack">
+    <view wx:if="{{busy}}" class="row"><text class="spinner" aria-hidden="true"></text><text>正在验证微信身份…</text></view>
+    <view wx:if="{{error}}" class="error" aria-live="polite">{{error}}</view>
+    <button wx:if="{{!busy}}" class="button primary block" bindtap="wechat">{{error ? '重新尝试' : '微信快捷登录'}}</button>
+    <button class="button outline block" bindtap="webLogin" disabled="{{busy}}">使用邮箱或其他方式登录</button>
+  </view>
+  <block wx:else>
+    <form class="card stack" bindsubmit="login">
+      <view><view class="label">邮箱</view><input class="input" name="email" type="text" value="{{email}}" data-field="email" bindinput="update" /></view>
+      <view><view class="label">密码</view><input class="input" name="password" password value="{{password}}" data-field="password" bindinput="update" /></view>
+      <view wx:if="{{error}}" class="error" aria-live="polite">{{error}}</view>
+      <button class="button primary block" form-type="submit" loading="{{busy}}" disabled="{{busy}}">登录</button>
+    </form>
+    <button wx:if="{{wechatLogin}}" class="button block" bindtap="wechat" disabled="{{busy}}">微信快捷登录</button>
+  </block>
+</view>

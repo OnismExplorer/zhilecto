@@ -1,0 +1,35 @@
+<view class="screen">
+  <view wx:if="{{error}}" class="card error">{{error}} <text bindtap="reload">重新加载</text></view>
+  <view wx:if="{{!exam && busy}}" class="empty">正在加载考试…</view>
+  <block wx:if="{{exam}}">
+    <view class="hero row spread"><view class="heading grow">{{exam.title}}</view><text>{{exam.status === 'submitted' ? scoreLabel : (remaining || '不限时')}}</text></view>
+    <view class="card stack">
+      <view class="row spread"><text class="subheading">答题卡</text><text wx:if="{{exam.autoSubmitted}}" class="muted">已自动交卷</text></view>
+      <view class="row wrap"><button wx:for="{{tiles}}" wx:key="id" class="chip {{index === position ? 'selected' : item.answered ? '' : 'outline'}}" data-index="{{index}}" bindtap="go" disabled="{{busy}}">{{index + 1}}{{item.flagged ? ' ⚑' : ''}}</button></view>
+    </view>
+    <view wx:if="{{current}}" class="card stack">
+      <view class="row spread"><text class="muted">{{labels[current.type]}} · {{position + 1}} / {{count}}</text>
+        <button wx:if="{{exam.status === 'active'}}" class="chip outline" bindtap="flag" disabled="{{busy}}">{{current.flagged ? '取消标记' : '标记待查'}}</button>
+      </view>
+      <view wx:if="{{current.title}}" class="heading">{{current.title}}</view>
+      <md-view source="{{current.prompt}}" />
+      <answer-input question="{{current}}" response="{{response}}" locked="{{exam.status === 'submitted' || busy}}" revealed="{{exam.status === 'submitted'}}" bindresponse="changeResponse" />
+      <view wx:if="{{exam.status === 'active' && scheduled}}" class="muted" bindtap="retrySave">待保存 · 点击重试</view>
+    </view>
+    <view wx:if="{{exam.status === 'submitted' && current}}" class="card stack">
+      <view class="heading">{{current.score === null ? '待自评' : current.score === 1 ? '答对了' : current.score > 0 ? '部分正确' : '未得分'}}</view>
+      <md-view source="{{current.answerMd}}" /><md-view wx:if="{{current.keyPointsMd}}" source="{{current.keyPointsMd}}" /><md-view wx:if="{{current.pitfallsMd}}" source="{{current.pitfallsMd}}" />
+      <view wx:if="{{current.type === 'essay' || current.type === 'coding'}}" class="row">
+        <button wx:for="{{ratingOptions}}" wx:key="id" class="button grow {{current.selfRating === item.id ? 'selected' : ''}}" data-rating="{{item.id}}" bindtap="rate" disabled="{{busy}}">{{item.name}}</button>
+      </view>
+      <navigator wx:for="{{current.knowledge}}" wx:key="id" class="list-line spread" url="/pages/detail/index?kind=knowledge&amp;id={{item.id}}"><text>{{item.title}}</text><text>›</text></navigator>
+    </view>
+    <view class="row wrap">
+      <button class="button outline" data-index="{{position - 1}}" bindtap="go" disabled="{{busy || position === 0}}">上一题</button>
+      <button class="button" data-index="{{position + 1}}" bindtap="go" disabled="{{busy || position + 1 >= count}}">下一题</button>
+      <button wx:if="{{exam.status === 'active'}}" class="button primary" bindtap="submit" disabled="{{busy}}">交卷</button>
+      <button wx:elif="{{missed.length}}" class="button primary" bindtap="retryWrong" disabled="{{busy}}">练错题</button>
+    </view>
+    <button wx:if="{{exam.status === 'submitted'}}" class="button outline danger indent" bindtap="remove" disabled="{{busy}}">删除考试记录</button>
+  </block>
+</view>

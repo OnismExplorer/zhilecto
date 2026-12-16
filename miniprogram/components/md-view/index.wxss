@@ -1,0 +1,1 @@
+.markdown { display: block; overflow-wrap: anywhere; word-break: break-word; }

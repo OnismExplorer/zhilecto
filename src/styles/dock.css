@@ -1,0 +1,696 @@
+/* ---------------------------------------------------------------------------
+   Phone chrome at the bottom of the screen: the tab bar with 今日 as a lens in its middle, and
+   the floating tool dock (back to the top, the theme, …) above it on the right.
+   --------------------------------------------------------------------------- */
+
+/* ---- Tab bar -------------------------------------------------------------------------------
+   The bar is carved with a round notch at the top of its middle; 今日 sits in it as a glass lens
+   that stands a little proud of the bar, the page behind it seen through, slightly refracted. */
+:root {
+  --tab-h: 4rem;
+  /* The notch around the lens, and the lens itself. */
+  --notch-r: 33px;
+  --lens: 56px;
+}
+
+.zl-tabbar-bg {
+  -webkit-mask-image: radial-gradient(circle var(--notch-r) at 50% 0, transparent calc(var(--notch-r) - 0.5px), #000 var(--notch-r));
+  mask-image: radial-gradient(circle var(--notch-r) at 50% 0, transparent calc(var(--notch-r) - 0.5px), #000 var(--notch-r));
+}
+/* The bar's top hairline, carried on round the notch. */
+.zl-notch-rim {
+  width: calc(var(--notch-r) * 2);
+  height: calc(var(--notch-r) * 2);
+  clip-path: inset(50% 0 0 0);
+}
+
+/* 今日 is a glass of time: the water in it is the day's study, rising toward the brim (the
+   daily goal; --level 0–1, set on .zl-glass). Two waves roll across its surface; a full glass
+   turns sunlit and bubbles. */
+.zl-glass {
+  --glass-top: color-mix(in oklab, var(--jade) 80%, white);
+  --glass-back: color-mix(in oklab, var(--jade) 45%, transparent);
+  --glass-deep: var(--pine);
+  --surface-y: calc((1 - var(--level, 0)) * var(--lens));
+  width: var(--lens);
+  height: var(--lens);
+  background: radial-gradient(circle at 50% 32%, color-mix(in oklab, var(--surface) 82%, transparent), color-mix(in oklab, var(--paper-2) 72%, transparent) 78%);
+  -webkit-backdrop-filter: blur(8px) saturate(1.3);
+  backdrop-filter: blur(8px) saturate(1.3);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--ink) 14%, transparent),
+    inset 0 2px 3px rgb(255 255 255 / 0.55),
+    0 10px 22px -10px rgb(var(--shade) / 0.45);
+  scale: 0.95;
+  transition:
+    scale var(--spring-bouncy-ms) var(--spring-bouncy),
+    box-shadow 260ms ease-out;
+}
+.zl-glass[data-active] {
+  scale: 1.03;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--pine) 35%, transparent),
+    inset 0 2px 3px rgb(255 255 255 / 0.55),
+    0 10px 22px -10px rgb(var(--shade) / 0.45),
+    0 0 20px -4px color-mix(in oklab, var(--sun) 50%, transparent);
+}
+.zl-lens-link:active .zl-glass {
+  scale: 0.9;
+}
+.zl-glass[data-full] {
+  --glass-top: color-mix(in oklab, var(--sun) 62%, var(--jade));
+  --glass-back: color-mix(in oklab, var(--sun) 40%, transparent);
+  --glass-deep: color-mix(in oklab, var(--jade) 55%, var(--pine));
+}
+/* The glass itself: a highlight up on the left and light bent along the bottom, above the water. */
+.zl-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  background:
+    radial-gradient(42% 26% at 32% 18%, rgb(255 255 255 / 0.8), transparent 72%),
+    radial-gradient(70% 18% at 50% 100%, rgb(255 255 255 / 0.28), transparent 70%);
+  pointer-events: none;
+}
+.zl-liquid {
+  translate: 0 var(--surface-y);
+  transform-origin: 50% 0;
+  transition: translate 1300ms var(--spring-smooth);
+}
+.zl-glass[data-rising] .zl-liquid,
+.zl-glass[data-rising] .zl-glass-sun {
+  transition: none;
+}
+.zl-liquid-body {
+  top: 1px;
+  background: linear-gradient(180deg, var(--glass-top), var(--glass-mid, color-mix(in oklab, var(--jade) 55%, var(--glass-deep))) 55%, var(--glass-deep));
+}
+.zl-wave {
+  position: absolute;
+  left: 0;
+  top: -6px;
+  width: 200%;
+  height: 8px;
+  animation: zl-wave 3.6s linear infinite;
+}
+.zl-wave-back {
+  top: -8px;
+  animation-duration: 5.4s;
+  animation-direction: reverse;
+}
+@keyframes zl-wave {
+  to {
+    translate: -50% 0;
+  }
+}
+/* The sun on the glass: dark above the water, white where the water covers it. */
+.zl-glass-sun {
+  /* The sun is 43% of the glass, centred: its top edge. */
+  --sun-top: calc(var(--lens) * 0.285);
+  z-index: 2;
+  transition: clip-path 1300ms var(--spring-smooth);
+}
+.zl-glass-sun-dry {
+  color: var(--ink-2);
+  clip-path: inset(0 0 max(0px, calc(var(--level, 0) * var(--lens) - var(--sun-top))) 0);
+}
+.zl-glass-sun-wet {
+  color: #fff;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.2));
+  clip-path: inset(max(0px, calc(var(--surface-y) - var(--sun-top))) 0 0 0);
+}
+/* A drop falls in; a ring spreads where it lands. */
+.zl-drop {
+  position: absolute;
+  z-index: 2;
+  left: calc(50% - 3px);
+  top: 2px;
+  width: 6px;
+  height: 8px;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: var(--glass-top);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.7);
+  animation: zl-drop-fall 420ms cubic-bezier(0.55, 0, 0.9, 0.5) forwards;
+}
+@keyframes zl-drop-fall {
+  to {
+    translate: 0 calc(var(--surface-y) - 6px);
+    scale: 0.9 1.2;
+    opacity: 0.4;
+  }
+}
+.zl-ripple {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: calc(var(--surface-y) - 1px);
+  width: 8px;
+  height: 3px;
+  translate: -50% 0;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 0.85);
+  animation: zl-ripple 700ms ease-out forwards;
+}
+.zl-drop ~ .zl-ripple,
+.zl-glass[data-rising] .zl-ripple {
+  animation-delay: 380ms;
+}
+@keyframes zl-ripple {
+  from {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    width: 40px;
+    height: 7px;
+    opacity: 0;
+  }
+}
+/* A full glass bubbles. */
+.zl-bubbles i {
+  position: absolute;
+  bottom: 4px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.75);
+  animation: zl-bubble 2.6s ease-in infinite;
+}
+.zl-bubbles i:nth-child(1) {
+  left: 36%;
+}
+.zl-bubbles i:nth-child(2) {
+  left: 58%;
+  width: 2px;
+  height: 2px;
+  animation-delay: 0.9s;
+}
+.zl-bubbles i:nth-child(3) {
+  left: 46%;
+  animation-delay: 1.7s;
+}
+@keyframes zl-bubble {
+  0% {
+    translate: 0 0;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    translate: 2px calc(-1 * var(--lens) + 8px);
+    opacity: 0;
+  }
+}
+/* Twice the goal: a few glints above the brim. */
+.zl-glass-sparkle::before,
+.zl-glass-sparkle::after {
+  content: "✦";
+  position: absolute;
+  z-index: 4;
+  font-size: 9px;
+  color: var(--sun);
+  animation: zl-twinkle 2.4s ease-in-out infinite;
+}
+.zl-glass-sparkle::before {
+  top: -2px;
+  right: 2px;
+}
+.zl-glass-sparkle::after {
+  top: 10px;
+  left: -4px;
+  font-size: 7px;
+  animation-delay: 1.2s;
+}
+@keyframes zl-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    scale: 0.5;
+  }
+  50% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+/* Brimming over (the goal just reached): drops run down the outside, a ring of light opens. */
+.zl-spill {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.zl-spill i {
+  position: absolute;
+  top: 1px;
+  width: 5px;
+  height: 7px;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: var(--glass-top);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.7);
+  opacity: 0;
+  animation: zl-spill 1100ms cubic-bezier(0.5, 0, 0.75, 0.4) forwards;
+}
+.zl-spill i:nth-child(1) {
+  left: 14%;
+  --dx: -10px;
+}
+.zl-spill i:nth-child(2) {
+  left: 30%;
+  --dx: -5px;
+  animation-delay: 120ms;
+}
+.zl-spill i:nth-child(3) {
+  right: 28%;
+  --dx: 6px;
+  animation-delay: 60ms;
+}
+.zl-spill i:nth-child(4) {
+  right: 12%;
+  --dx: 11px;
+  animation-delay: 180ms;
+}
+@keyframes zl-spill {
+  0% {
+    opacity: 0;
+    translate: 0 4px;
+  }
+  15% {
+    opacity: 1;
+    translate: calc(var(--dx) * 0.4) -6px;
+  }
+  100% {
+    opacity: 0;
+    translate: var(--dx) calc(var(--lens) * 0.75);
+    scale: 0.6 1.3;
+  }
+}
+.zl-spill b {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in oklab, var(--sun) 75%, var(--glass-top));
+  animation: zl-brim-ring 900ms ease-out forwards;
+}
+@keyframes zl-brim-ring {
+  from {
+    opacity: 0.9;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.55;
+  }
+}
+
+/* ---- Glass skins (bought in the points shop). Each sets the water; full glasses stay theirs. --- */
+.zl-glass[data-skin="tea"],
+.zl-glass[data-skin="tea"][data-full],
+.zl-mini-glass[data-skin="tea"] {
+  --glass-top: #e6b768;
+  --glass-back: color-mix(in oklab, #d49a45 50%, transparent);
+  --glass-mid: #c0843c;
+  --glass-deep: #7a4b22;
+}
+.zl-glass[data-skin="dusk"],
+.zl-glass[data-skin="dusk"][data-full],
+.zl-mini-glass[data-skin="dusk"] {
+  --glass-top: #f7b267;
+  --glass-back: color-mix(in oklab, #f08a7a 50%, transparent);
+  --glass-mid: #e06c8c;
+  --glass-deep: #5d4596;
+}
+.zl-glass[data-skin="galaxy"],
+.zl-glass[data-skin="galaxy"][data-full],
+.zl-mini-glass[data-skin="galaxy"] {
+  --glass-top: #6f86e8;
+  --glass-back: color-mix(in oklab, #8a6fe0 45%, transparent);
+  --glass-mid: #2c3a86;
+  --glass-deep: #121a45;
+}
+.zl-glass[data-skin="sea"],
+.zl-glass[data-skin="sea"][data-full],
+.zl-mini-glass[data-skin="sea"] {
+  --glass-top: #8ee3ea;
+  --glass-back: color-mix(in oklab, #bff3f3 60%, transparent);
+  --glass-mid: #3bb3c8;
+  --glass-deep: #17708f;
+}
+/* A full skinned glass glows in its own colour rather than turning sunlit. */
+.zl-glass[data-skin][data-full] {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--glass-mid) 45%, transparent),
+    inset 0 2px 3px rgb(255 255 255 / 0.55),
+    0 10px 22px -10px rgb(var(--shade) / 0.45),
+    0 0 18px -4px color-mix(in oklab, var(--glass-top) 70%, transparent);
+}
+/* 海盐: a white crest on the front wave. */
+.zl-glass[data-skin="sea"] .zl-wave-front path {
+  stroke: rgb(255 255 255 / 0.85);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+/* 星河: stars that come out as the water rises, twinkling. */
+.zl-glass-stars {
+  background:
+    radial-gradient(1px 1px at 22% 30%, #fff 98%, transparent),
+    radial-gradient(1.4px 1.4px at 64% 22%, #fff 98%, transparent),
+    radial-gradient(1px 1px at 42% 58%, #e8e4ff 98%, transparent),
+    radial-gradient(1.2px 1.2px at 78% 52%, #fff 98%, transparent),
+    radial-gradient(1px 1px at 30% 78%, #fff 98%, transparent),
+    radial-gradient(1.5px 1.5px at 58% 84%, #fff6d0 98%, transparent),
+    radial-gradient(1px 1px at 86% 76%, #fff 98%, transparent);
+  animation: zl-stars 3.2s ease-in-out infinite alternate;
+}
+@keyframes zl-stars {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* 茶汤: a little tea flower bobbing on the surface. */
+.zl-glass-float {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--surface-y) - 3px);
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #f6d77a 0 26%, transparent 28%),
+    conic-gradient(from 0deg, #fff 0 14%, transparent 14% 20%, #fff 20% 34%, transparent 34% 40%, #fff 40% 54%, transparent 54% 60%, #fff 60% 74%, transparent 74% 80%, #fff 80% 94%, transparent 94%);
+  -webkit-mask: radial-gradient(circle, #000 64%, transparent 66%);
+  mask: radial-gradient(circle, #000 64%, transparent 66%);
+  animation: zl-bob 2.8s ease-in-out infinite;
+}
+@keyframes zl-bob {
+  50% {
+    translate: 2px -1.5px;
+    rotate: 25deg;
+  }
+}
+
+/* The sidebar's small glass (desktop): water at today's level in a ring. */
+.zl-mini-glass {
+  --glass-top: color-mix(in oklab, var(--jade) 80%, white);
+  --glass-deep: var(--pine);
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ink) 22%, transparent);
+  background: color-mix(in oklab, var(--paper-2) 60%, transparent);
+}
+.zl-mini-glass[data-full]:not([data-skin]) {
+  --glass-top: color-mix(in oklab, var(--sun) 62%, var(--jade));
+  --glass-deep: color-mix(in oklab, var(--jade) 55%, var(--pine));
+}
+.zl-mini-glass[data-active] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--pine) 55%, transparent);
+}
+.zl-mini-water {
+  height: calc(var(--level, 0) * 100%);
+  background: linear-gradient(180deg, var(--glass-top), var(--glass-deep));
+  border-radius: 40% 60% 0 0 / 3px 3px 0 0;
+  transition: height 900ms var(--spring-smooth);
+}
+
+/* 今日 held down: the glass swells a little while the peek rises out of it. */
+.zl-lens-link {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.zl-lens-held .zl-glass {
+  scale: 1.1;
+}
+.zl-peek-scrim {
+  background: radial-gradient(120% 70% at 50% 100%, rgb(var(--shade) / 0.32), rgb(var(--shade) / 0.12));
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  animation: zl-fade-in 200ms ease-out both;
+}
+.zl-peek {
+  bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 2.75rem);
+  transform-origin: 50% calc(100% + 3rem);
+  animation: zl-peek-in 420ms var(--spring-bouncy) both;
+}
+@keyframes zl-peek-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    translate: 0 2rem;
+  }
+}
+@keyframes zl-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* On 今日: a halo of morning light turns slowly round the glass. */
+.zl-lens-halo {
+  inset: -5px;
+  background: conic-gradient(from 0deg, transparent 0 8%, color-mix(in oklab, var(--sun) 80%, transparent) 18%, transparent 32% 58%, color-mix(in oklab, var(--jade) 70%, transparent) 70%, transparent 84%);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  opacity: 0;
+  transition: opacity 300ms ease-out;
+}
+.zl-lens-link[aria-current="page"] .zl-lens-halo {
+  opacity: 1;
+  animation: zl-halo-turn 9s linear infinite;
+}
+@keyframes zl-halo-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* ---- Tool dock -----------------------------------------------------------------------------
+   Above the tab bar on the right, where a thumb rests, clear of the screen's edge. At the top of a
+   page (and while it is being scrolled down) only a handle at the edge shows; the core comes out
+   below the fold. Its tools fan out round it on a quarter circle, up and to the left. */
+.zl-dock {
+  --dock-right: max(1.25rem, calc(env(safe-area-inset-right) + 0.5rem));
+  right: var(--dock-right);
+  bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 1.25rem);
+  width: 3rem;
+  height: 3rem;
+  transition: bottom 260ms var(--spring-smooth);
+}
+/* A sticky action bar (bulk actions, forms) takes the bottom: the dock steps up above it. */
+:root:has([data-action-bar]) .zl-dock {
+  bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 5.25rem);
+}
+.zl-dock[data-state="hidden"] {
+  visibility: hidden;
+  transition: visibility 0s linear 240ms;
+}
+.zl-dock-button {
+  background: color-mix(in oklab, var(--surface) 84%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 var(--edge-light),
+    0 0 0 1px var(--line),
+    0 10px 24px -10px rgb(var(--shade) / 0.35);
+}
+.zl-dock-core {
+  transition:
+    translate 380ms var(--spring-smooth),
+    opacity 220ms ease-out,
+    scale var(--spring-bouncy-ms) var(--spring-bouncy);
+  -webkit-tap-highlight-color: transparent;
+}
+.zl-dock-core:active {
+  scale: 0.92;
+}
+.zl-dock[data-state="tucked"] .zl-dock-core,
+.zl-dock[data-state="hidden"] .zl-dock-core {
+  translate: calc(100% + var(--dock-right)) 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    translate 380ms var(--spring-smooth),
+    opacity 220ms ease-out,
+    visibility 0s linear 380ms;
+}
+.zl-dock[data-open] .zl-dock-core {
+  scale: 1.06;
+  box-shadow:
+    inset 0 1px 0 var(--edge-light),
+    0 0 0 1px color-mix(in oklab, var(--pine) 30%, var(--line)),
+    0 0 0 6px color-mix(in oklab, var(--jade) 14%, transparent),
+    0 14px 28px -10px rgb(var(--shade) / 0.4);
+}
+/* Three seeds on an arc (the tools waiting); out, they become a cross. */
+.zl-dock-glyph {
+  position: relative;
+  width: 20px;
+  height: 20px;
+}
+.zl-dock-glyph i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 999px;
+  background: currentColor;
+  transition:
+    translate 360ms var(--spring-bouncy),
+    width 300ms var(--spring-smooth),
+    height 300ms var(--spring-smooth),
+    margin 300ms var(--spring-smooth),
+    rotate 360ms var(--spring-smooth),
+    opacity 200ms;
+}
+.zl-dock-glyph i:nth-child(1) {
+  translate: -6px 3px;
+}
+.zl-dock-glyph i:nth-child(2) {
+  translate: 0 -4px;
+}
+.zl-dock-glyph i:nth-child(3) {
+  translate: 6px 3px;
+}
+.zl-dock[data-open] .zl-dock-glyph i {
+  translate: 0 0;
+  width: 16px;
+  height: 2px;
+  margin: -1px 0 0 -8px;
+}
+.zl-dock[data-open] .zl-dock-glyph i:nth-child(1) {
+  rotate: 45deg;
+}
+.zl-dock[data-open] .zl-dock-glyph i:nth-child(2) {
+  opacity: 0;
+}
+.zl-dock[data-open] .zl-dock-glyph i:nth-child(3) {
+  rotate: -45deg;
+}
+
+/* The handle at the screen's edge: a slim bar with a wide touch target. */
+.zl-dock-handle {
+  position: absolute;
+  right: calc(-1 * var(--dock-right));
+  top: 50%;
+  width: 1.5rem;
+  height: 3.5rem;
+  margin-top: -1.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 3px;
+  transition:
+    translate 320ms var(--spring-smooth),
+    opacity 200ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.zl-dock-handle span {
+  width: 5px;
+  height: 2.25rem;
+  border-radius: 999px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--jade) 70%, var(--surface)), color-mix(in oklab, var(--pine) 70%, var(--surface)));
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--surface) 70%, transparent),
+    0 4px 12px -4px rgb(var(--shade) / 0.4);
+  opacity: 0.7;
+  transition:
+    opacity 200ms,
+    width 260ms var(--spring-bouncy);
+}
+.zl-dock-handle:active span,
+.zl-dock-handle:focus-visible span {
+  width: 8px;
+  opacity: 1;
+}
+.zl-dock:not([data-state="tucked"]) .zl-dock-handle {
+  translate: 100% 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    translate 320ms var(--spring-smooth),
+    opacity 200ms ease-out,
+    visibility 0s linear 320ms;
+}
+
+/* Tools fan out on the arc, one after the other; going back, they gather into the core. */
+.zl-dock-tool {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -1.375rem 0 0 -1.375rem;
+  translate: var(--x) var(--y);
+  transition:
+    translate var(--spring-bouncy-ms) var(--spring-bouncy),
+    opacity 180ms ease-out,
+    scale var(--spring-bouncy-ms) var(--spring-bouncy),
+    visibility 0s;
+  transition-delay: calc(var(--i, 0) * 35ms);
+}
+.zl-dock:not([data-open]) .zl-dock-tool {
+  translate: 0 0;
+  scale: 0.3;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0ms, 0ms, 0ms, 220ms;
+}
+.zl-dock-tool[data-hot] .zl-dock-button {
+  scale: 1.18;
+  color: var(--pine);
+  box-shadow:
+    inset 0 1px 0 var(--edge-light),
+    0 0 0 2px color-mix(in oklab, var(--pine) 45%, transparent),
+    0 12px 24px -10px rgb(var(--shade) / 0.4);
+}
+.zl-dock-tool .zl-dock-button {
+  transition: scale 260ms var(--spring-bouncy);
+}
+/* Each tool's name under it, on a small pill so it reads over any page. */
+.zl-dock-label {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 500;
+  color: var(--ink-2);
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  box-shadow: 0 0 0 1px var(--line);
+  pointer-events: none;
+}
+.zl-dock-tool[data-hot] .zl-dock-label {
+  color: var(--pine);
+  font-weight: 600;
+}
+/* Behind an open dock: the corner dims a little, the rest of the page stays readable. */
+.zl-dock-scrim {
+  background: radial-gradient(90% 60% at 100% 100%, rgb(var(--shade) / 0.28), rgb(var(--shade) / 0.06) 70%, transparent);
+  animation: zl-fade-in 200ms ease-out both;
+}
+/* The ring round the core: how far down the page is. */
+.zl-dock-progress {
+  transition: stroke-dashoffset 120ms linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zl-dock-tool,
+  .zl-dock-core,
+  .zl-dock-handle,
+  .zl-dock-glyph i {
+    transition-duration: 1ms;
+    transition-delay: 0ms;
+  }
+}

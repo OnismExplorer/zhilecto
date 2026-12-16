@@ -1,0 +1,15 @@
+{
+  "replace-with-your-question-uuid": {
+    "languages": { "javascript": 63, "typescript": 74, "python": 71, "java": 62, "go": 60, "cpp": 54, "c": 50, "rust": 73 },
+    "comparison": "tokens",
+    "cpuSeconds": 2,
+    "wallSeconds": 5,
+    "memoryKb": 256000,
+    "cases": [
+      { "stdin": "1 2\n", "expected": "3\n" },
+      { "stdin": "-10 3\n", "expected": "-7\n" },
+      { "stdin": "0 0\n", "expected": "0\n" },
+      { "stdin": "1000000000 1000000000\n", "expected": "2000000000\n" }
+    ]
+  }
+}

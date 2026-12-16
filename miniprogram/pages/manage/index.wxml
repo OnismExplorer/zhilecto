@@ -1,0 +1,74 @@
+<view class="screen">
+  <view class="hero row spread"><view class="title">{{title}}</view><button wx:if="{{ready && mode !== 'insights' && !edit}}" class="button primary" bindtap="edit">新增</button></view>
+  <view wx:if="{{error}}" class="error" aria-live="polite">{{error}} <text wx:if="{{!ready}}" bindtap="reload">重试</text></view>
+  <view wx:if="{{busy && !ready}}" class="empty">正在加载…</view>
+  <view wx:if="{{edit}}" class="card stack">
+    <view class="row spread"><text class="subheading">{{edit.id ? '编辑' : '新增'}}</text><button class="chip outline" bindtap="closeEditor">取消</button></view>
+    <view><view class="label">名称</view><input class="input" value="{{edit.name}}" data-field="name" bindinput="input" maxlength="60" /></view>
+    <block wx:if="{{mode === 'plans'}}">
+      <view><view class="label">目标岗位</view><input class="input" value="{{edit.targetRole}}" data-field="targetRole" bindinput="input" maxlength="60" /></view>
+      <view class="row">
+        <picker class="grow" mode="date" value="{{edit.targetDate}}" bindchange="date"><view class="picker">{{edit.targetDate || '选择目标日期'}}</view></picker>
+        <button wx:if="{{edit.targetDate}}" class="chip outline" bindtap="clearDate">清空日期</button>
+      </view>
+      <view><view class="label">每日目标</view><input class="input" type="number" value="{{edit.dailyGoal}}" data-field="dailyGoal" bindinput="input" maxlength="3" /></view>
+      <view><view class="label">备注</view><textarea class="textarea" value="{{edit.notes}}" data-field="notes" bindinput="input" maxlength="2000" /></view>
+      <view class="label">关联专题</view>
+      <view wx:if="{{!topicChoices.length}}" class="muted">请先添加专题。</view>
+      <view class="row wrap"><button wx:for="{{topicChoices}}" wx:key="id" class="chip {{selected[item.id] ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="topic">{{item.name}}</button></view>
+    </block>
+    <block wx:else>
+      <view><view class="label">说明</view><textarea class="textarea" value="{{edit.description}}" data-field="description" bindinput="input" maxlength="-1" /></view>
+      <view><view class="label">颜色</view><input class="input" value="{{edit.color}}" data-field="color" bindinput="input" placeholder="例如 #315d48，留空使用默认色" maxlength="10" /></view>
+      <picker wx:if="{{kind === 'topic'}}" range="{{parentChoices}}" range-key="name" value="{{parentIndex}}" bindchange="parent"><view class="picker">{{parentChoices[parentIndex].name}}</view></picker>
+      <picker wx:if="{{edit.id && mergeChoices.length}}" range="{{mergeChoices}}" range-key="name" bindchange="merge"><view class="picker">合并到…</view></picker>
+    </block>
+    <view class="row"><button class="button primary grow" bindtap="save" disabled="{{busy}}">保存</button><button wx:if="{{edit.id}}" class="button outline danger" bindtap="remove" disabled="{{busy}}">删除</button></view>
+  </view>
+  <block wx:if="{{ready && mode === 'plans'}}">
+    <view class="row section"><button class="button outline" bindtap="toggleArchived" disabled="{{busy}}">{{archived ? '查看进行中' : '查看已归档'}}</button></view>
+    <view wx:if="{{!items.length}}" class="empty">没有{{archived ? '归档的' : '进行中的'}}学习计划</view>
+    <view wx:for="{{items}}" wx:key="id" class="card stack">
+      <view class="heading">{{item.name}}</view>
+      <view class="muted">{{item.targetRole}} {{item.targetDate}}</view>
+      <view>覆盖 {{item.reviewed}} / {{item.questions}} 道 · {{item.due}} 道到期</view>
+      <view class="muted">今日 {{item.ratedToday}} / {{item.dailyGoal}} 次</view>
+      <view class="row wrap">
+        <button wx:if="{{!archived && item.questions}}" class="chip primary" bindtap="start" data-id="{{item.id}}" disabled="{{busy}}">练习计划题目</button>
+        <button class="chip" bindtap="edit" data-id="{{item.id}}">编辑</button>
+        <button class="chip outline" bindtap="archive" data-id="{{item.id}}" disabled="{{busy}}">{{archived ? '恢复' : '归档'}}</button>
+      </view>
+    </view>
+  </block>
+  <block wx:if="{{ready && mode === 'taxonomy'}}">
+    <view class="card stack">
+      <view class="row wrap">
+        <button class="chip {{kind === 'topic' ? 'selected' : ''}}" bindtap="category" data-kind="topic">专题</button>
+        <button class="chip {{kind === 'tag' ? 'selected' : ''}}" bindtap="category" data-kind="tag">标签</button>
+        <button class="chip outline" bindtap="clean" disabled="{{busy}}">清理未使用项</button>
+      </view>
+      <input class="input" placeholder="搜索名称" value="{{q}}" bindinput="search" maxlength="60" />
+    </view>
+    <view wx:if="{{!items.length}}" class="empty">没有符合条件的{{kind === 'topic' ? '专题' : '标签'}}</view>
+    <view wx:for="{{items}}" wx:key="id" class="card stack">
+      <view class="row spread"><view class="subheading">{{item.parentName ? item.parentName + ' › ' : ''}}{{item.name}}</view><button class="chip outline" bindtap="edit" data-id="{{item.id}}">编辑</button></view>
+      <view wx:if="{{item.description}}" class="muted">{{item.description}}</view>
+      <view class="muted">{{item.questionCount}} 道题 · {{item.knowledgeCount}} 条知识点</view>
+    </view>
+  </block>
+  <block wx:if="{{ready && mode === 'insights'}}">
+    <view class="card stack">
+      <view class="subheading">近 30 天答题正确率</view>
+      <view wx:if="{{!accuracy.length}}" class="muted">暂时没有客观题作答记录</view>
+      <view wx:for="{{accuracy}}" wx:key="type" class="list-line spread"><text>{{item.label}}</text><text>{{item.percent}}% · {{item.answered}} 道</text></view>
+    </view>
+    <view wx:if="{{hardest.length}}" class="card stack">
+      <view class="subheading">近期薄弱题目</view>
+      <navigator wx:for="{{hardest}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=question&amp;id={{item.id}}"><text class="grow clamp">{{item.prompt}}</text><text class="muted">不会 {{item.again}} 次</text></navigator>
+    </view>
+    <view class="card stack">
+      <view class="subheading">未来 30 天复习量</view><view class="muted">逾期 {{forecast.overdue}} 道 · 待学新题 {{forecast.newRemaining}} 道</view>
+      <view wx:for="{{forecast.days}}" wx:key="date" class="list-line spread"><text>{{item.date}}</text><text class="muted">{{item.questions}} 道题 · {{item.cards}} 张卡片</text></view>
+    </view>
+  </block>
+</view>

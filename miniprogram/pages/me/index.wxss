@@ -1,0 +1,7 @@
+.heatmap { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 6rpx; }
+.heat { aspect-ratio: 1; min-height: 16rpx; border-radius: 5rpx; background: var(--heat-0); }
+.heat.level-1 { background: var(--heat-1); }
+.heat.level-2 { background: var(--heat-2); }
+.heat.level-3 { background: var(--heat-3); }
+.heat.level-4 { background: var(--heat-4); }
+.heat.level-rest { background: repeating-linear-gradient(45deg, var(--rest-a) 0 4rpx, var(--rest-b) 4rpx 7rpx); }

@@ -1,0 +1,71 @@
+{
+  "pages": [
+    "pages/web/index",
+    "pages/today/index",
+    "pages/questions/index",
+    "pages/exams/index",
+    "pages/knowledge/index",
+    "pages/me/index",
+    "pages/login/index",
+    "pages/detail/index",
+    "pages/editor/index",
+    "pages/practice/index",
+    "pages/runner/index",
+    "pages/exams/run",
+    "pages/data/index",
+    "pages/review/index",
+    "pages/manage/index",
+    "pages/share/index",
+    "pages/wechat/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "知拾",
+    "navigationBarBackgroundColor": "@navBg",
+    "navigationBarTextStyle": "@navText",
+    "backgroundColor": "@pageBg",
+    "backgroundTextStyle": "@bgText"
+  },
+  "darkmode": true,
+  "themeLocation": "theme.json",
+  "tabBar": {
+    "color": "@tabColor",
+    "selectedColor": "@tabSelected",
+    "backgroundColor": "@tabBg",
+    "borderStyle": "@tabBorder",
+    "list": [
+      {
+        "pagePath": "pages/today/index",
+        "text": "今日",
+        "iconPath": "@iconToday",
+        "selectedIconPath": "@iconTodayActive"
+      },
+      {
+        "pagePath": "pages/questions/index",
+        "text": "题库",
+        "iconPath": "@iconQuestions",
+        "selectedIconPath": "@iconQuestionsActive"
+      },
+      {
+        "pagePath": "pages/exams/index",
+        "text": "考试",
+        "iconPath": "@iconExams",
+        "selectedIconPath": "@iconExamsActive"
+      },
+      {
+        "pagePath": "pages/knowledge/index",
+        "text": "知识",
+        "iconPath": "@iconKnowledge",
+        "selectedIconPath": "@iconKnowledgeActive"
+      },
+      {
+        "pagePath": "pages/me/index",
+        "text": "我的",
+        "iconPath": "@iconMe",
+        "selectedIconPath": "@iconMeActive"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

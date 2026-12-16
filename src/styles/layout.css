@@ -1,0 +1,61 @@
+/* ---------------------------------------------------------------------------
+   Layout primitives for wide screens. The page is a size container (`@container/page` in the
+   app shell); pages pick their columns from the room they get beside the sidebar:
+     below @3xl (48rem)  one column — phones and narrow windows
+     @3xl                two columns for cards and tiles
+     @5xl (64rem)        a main column with a rail, lists in two columns
+     @7xl (80rem)        at most three columns of cards
+   Reading text never widens with the screen (`.reading-measure`, forms keep their own widths);
+   wide screens add columns beside it instead, and no view goes beyond three columns plus a rail,
+   so a big screen shows more at once without becoming a wall.
+   --------------------------------------------------------------------------- */
+
+/* Tiles: items in a grid inside one card, separated by hairlines. Each item draws the line on its
+   right and below; the card clips the outer ones, so any column count works, and a short last row
+   leaves clean empty space rather than a grey block. */
+.zl-tiles {
+  display: grid;
+  overflow: hidden;
+}
+.zl-tiles > * {
+  box-shadow:
+    1px 0 0 var(--line),
+    0 1px 0 var(--line);
+}
+
+/* Masonry of cards (e.g. settings sections): columns of unequal cards that pack without gaps;
+   one column until each could be at least 26rem wide. Order runs down the first column, then
+   the next, as in a newspaper. */
+.zl-masonry {
+  columns: 2 26rem;
+  column-gap: 1.5rem;
+}
+.zl-masonry > * {
+  break-inside: avoid;
+  margin-bottom: 1.5rem;
+}
+
+/* A grid of cards arriving: a short rise that ripples from the first card, once, for at most the
+   first eight (later ones are already there), so a full screen of cards doesn't flicker in. */
+@keyframes zl-cascade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.zl-cascade > * {
+  animation: zl-cascade 380ms var(--ease-out-soft) both;
+}
+.zl-cascade > :nth-child(2) { animation-delay: 30ms; }
+.zl-cascade > :nth-child(3) { animation-delay: 60ms; }
+.zl-cascade > :nth-child(4) { animation-delay: 90ms; }
+.zl-cascade > :nth-child(5) { animation-delay: 120ms; }
+.zl-cascade > :nth-child(6) { animation-delay: 150ms; }
+.zl-cascade > :nth-child(7) { animation-delay: 180ms; }
+.zl-cascade > :nth-child(8) { animation-delay: 210ms; }
+.zl-cascade > :nth-child(n + 9) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .zl-cascade > * {
+    animation: none;
+  }
+}

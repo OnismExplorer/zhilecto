@@ -1,0 +1,41 @@
+<view wx:if="{{question}}" class="stack">
+  <block wx:if="{{question.type === 'single' || question.type === 'multiple'}}">
+    <button wx:for="{{choices}}" wx:key="id" class="option {{item.selected ? 'chosen' : ''}} {{locked && item.correct ? 'correct' : ''}}" data-id="{{item.id}}" bindtap="choose" aria-pressed="{{item.selected}}" aria-disabled="{{locked}}">
+      <text class="letter">{{item.letter}}</text><md-view class="grow" source="{{item.md}}" />
+    </button>
+  </block>
+  <view wx:elif="{{question.type === 'judge'}}" class="row">
+    <button class="button grow {{response.value === true ? 'selected' : ''}}" data-value="yes" bindtap="judge" disabled="{{locked}}">正确</button>
+    <button class="button grow {{response.value === false ? 'selected' : ''}}" data-value="no" bindtap="judge" disabled="{{locked}}">错误</button>
+  </view>
+  <block wx:elif="{{question.type === 'blank'}}">
+    <view wx:for="{{blanks}}" wx:key="index" class="row">
+      <text>第 {{item.index + 1}} 空</text><input class="input grow" value="{{item.value}}" data-index="{{item.index}}" bindinput="fill" maxlength="500" disabled="{{locked}}" />
+    </view>
+  </block>
+  <block wx:elif="{{question.type === 'coding'}}">
+    <picker wx:if="{{!locked}}" range="{{languages}}" bindchange="language"><view class="picker">编程语言 · {{codeLanguage}}</view></picker>
+    <text wx:if="{{locked}}" class="pre mono">{{response.code || '未作答'}}</text>
+    <textarea wx:else class="textarea mono" value="{{code}}" maxlength="100000" bindinput="write" placeholder="输入代码" />
+    <view wx:for="{{question.coding.samples}}" class="rule muted pre"><view>输入 {{item.stdin}}</view><view>输出 {{item.expected}}</view></view>
+  </block>
+  <block wx:elif="{{question.type === 'ordering'}}">
+    <view wx:for="{{orderItems}}" wx:key="id" class="option order {{item.right === true ? 'right' : ''}} {{item.right === false ? 'wrong' : ''}}">
+      <text class="letter">{{item.index + 1}}</text><md-view class="grow" source="{{item.md}}" />
+      <view wx:if="{{!locked}}" class="row">
+        <button class="mini" data-index="{{item.index}}" data-step="-1" bindtap="move" disabled="{{item.index === 0}}" aria-label="上移">↑</button>
+        <button class="mini" data-index="{{item.index}}" data-step="1" bindtap="move" disabled="{{item.last}}" aria-label="下移">↓</button>
+      </view>
+    </view>
+  </block>
+  <block wx:elif="{{question.type === 'output'}}">
+    <text wx:if="{{snippet}}" class="pre mono rule">{{snippet.code}}</text>
+    <text wx:if="{{locked}}" class="pre mono">{{response.text || '未作答'}}</text>
+    <textarea wx:else class="textarea mono" value="{{text}}" maxlength="20000" bindinput="write" placeholder="逐行写下这段代码的输出" />
+    <view wx:if="{{revealed && question.answerKey}}" class="rule"><view class="muted">真实输出</view><text class="pre mono">{{question.answerKey.expected}}</text></view>
+  </block>
+  <block wx:else>
+    <text wx:if="{{locked}}" class="pre">{{response.text || '未作答'}}</text>
+    <textarea wx:else class="textarea" value="{{text}}" maxlength="20000" bindinput="write" placeholder="写下你的回答" />
+  </block>
+</view>

@@ -1,0 +1,10 @@
+<view class="screen">
+  <view class="hero row spread"><view class="title">考试</view><navigator class="button primary" url="/pages/runner/index?mode=exam">新建考试</navigator></view>
+  <view wx:if="{{error}}" class="card error" bindtap="load">{{error}} 点击重试</view>
+  <view wx:if="{{!ready && busy}}" class="empty">正在加载…</view>
+  <view wx:if="{{ready && !items.length}}" class="empty">没有考试记录</view>
+  <navigator wx:for="{{items}}" wx:key="id" class="card row spread" url="/pages/exams/run?id={{item.id}}">
+    <view class="grow"><view class="subheading clamp">{{item.title}}</view><view class="muted">{{item.date}} · {{item.answered}} / {{item.total}} 道</view></view>
+    <view>{{item.status === 'active' ? '继续' : '复盘'}} ›</view>
+  </navigator>
+</view>

@@ -1,0 +1,77 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Disclosure } from "@/components/ui/disclosure";
+import { Sparkles } from "lucide-react";
+import { BackLink } from "@/components/ui/back-link";
+import { PageHeader } from "@/components/ui/page-header";
+import { Alert } from "@/components/ui/alert";
+import { buttonClass } from "@/components/ui/button";
+import { requireUser } from "@/lib/auth/session";
+import { withUser } from "@/lib/db";
+import { aiConfig } from "@/features/ai/client";
+import { AI_HOURLY_LIMIT, listDrafts } from "@/features/ai/service";
+import { AiTools } from "@/features/ai/components/ai-tools";
+import { DraftInbox } from "@/features/ai/components/draft-inbox";
+import { listTopics } from "@/features/taxonomy/service";
+import { Settings2 } from "lucide-react";
+
+export const metadata: Metadata = { title: "AI 助手" };
+
+export default async function AiPage() {
+  const user = await requireUser();
+  const cfg = await aiConfig(user.id);
+  const { drafts, done, unclassified, topics } = await withUser(user.id, async (tx) => {
+    const [drafts, done, [{ n }], topics] = await Promise.all([
+      listDrafts(tx, "pending"),
+      listDrafts(tx, "done"),
+      tx<{ n: number }[]>`SELECT count(*) AS n FROM questions WHERE ${tx.owner()} AND archived_at IS NULL AND topic_id IS NULL`,
+      listTopics(tx),
+    ]);
+    return { drafts, done, unclassified: n, topics };
+  });
+  return (
+    <div>
+      <BackLink href="/manage">管理</BackLink>
+      <PageHeader
+        title="AI 助手"
+        description="把面经拆成题目、为题目分类、生成面试追问。AI 的结果都先进入下方的待确认草稿，你修改并确认后才会写入题库。"
+        actions={
+          <Link href="/manage/ai/models" className={buttonClass("secondary")}>
+            <Settings2 className="size-4" aria-hidden="true" />
+            模型设置
+          </Link>
+        }
+      />
+      {!cfg ? (
+        <Alert tone="info" title="AI 助手未启用" actions={<Link href="/manage/ai/models" className={buttonClass("primary", "sm")}>去设置模型</Link>}>
+          在「模型设置」中填入自己的模型密钥，或申请使用管理员共享模型，即可使用拆题、分类、追问与答案评测。
+        </Alert>
+      ) : (
+        <>
+          <p className="mb-6 text-sm text-ink-3">
+            当前模型 <span className="font-medium text-ink-2">{cfg.model}</span> · 只有在你点击按钮时，所选材料才会发送给模型服务；不会自动上传题库。每小时最多 {AI_HOURLY_LIMIT} 次。
+          </p>
+          <AiTools unclassified={unclassified} topics={topics.map((t) => t.name)} />
+        </>
+      )}
+      <section className="mt-12">
+        <h2 className="mb-3 flex items-center gap-2 font-semibold">
+          <Sparkles className="size-4 text-pine" aria-hidden="true" />
+          待确认草稿 {drafts.length > 0 && <span className="text-sm font-normal text-ink-3">（{drafts.length}）</span>}
+        </h2>
+        <DraftInbox drafts={drafts.map((d) => ({ ...d, createdAt: d.createdAt.toISOString() }))} />
+        {done.length > 0 && (
+          <Disclosure className="mt-6 text-sm" summaryClassName="text-ink-3" summary={<>已处理的草稿（{done.length}）</>}>
+            <ul className="mt-2 space-y-1 text-ink-3">
+              {done.map((d) => (
+                <li key={d.id}>
+                  {d.status === "accepted" ? "已确认" : "已丢弃"} · {d.title} · {d.createdAt.toLocaleString("zh-CN")}
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+        )}
+      </section>
+    </div>
+  );
+}

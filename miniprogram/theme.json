@@ -1,0 +1,42 @@
+{
+  "light": {
+    "navBg": "#f5f6ee",
+    "navText": "black",
+    "pageBg": "#f5f6ee",
+    "bgText": "dark",
+    "tabColor": "#626b60",
+    "tabSelected": "#0d5240",
+    "tabBg": "#fcfcf6",
+    "tabBorder": "white",
+    "iconToday": "assets/tabs/today-light.png",
+    "iconTodayActive": "assets/tabs/today-light-active.png",
+    "iconQuestions": "assets/tabs/questions-light.png",
+    "iconQuestionsActive": "assets/tabs/questions-light-active.png",
+    "iconExams": "assets/tabs/exams-light.png",
+    "iconExamsActive": "assets/tabs/exams-light-active.png",
+    "iconKnowledge": "assets/tabs/knowledge-light.png",
+    "iconKnowledgeActive": "assets/tabs/knowledge-light-active.png",
+    "iconMe": "assets/tabs/me-light.png",
+    "iconMeActive": "assets/tabs/me-light-active.png"
+  },
+  "dark": {
+    "navBg": "#0e1311",
+    "navText": "white",
+    "pageBg": "#0e1311",
+    "bgText": "light",
+    "tabColor": "#8e9a93",
+    "tabSelected": "#7fcca3",
+    "tabBg": "#151c18",
+    "tabBorder": "black",
+    "iconToday": "assets/tabs/today-dark.png",
+    "iconTodayActive": "assets/tabs/today-dark-active.png",
+    "iconQuestions": "assets/tabs/questions-dark.png",
+    "iconQuestionsActive": "assets/tabs/questions-dark-active.png",
+    "iconExams": "assets/tabs/exams-dark.png",
+    "iconExamsActive": "assets/tabs/exams-dark-active.png",
+    "iconKnowledge": "assets/tabs/knowledge-dark.png",
+    "iconKnowledgeActive": "assets/tabs/knowledge-dark-active.png",
+    "iconMe": "assets/tabs/me-dark.png",
+    "iconMeActive": "assets/tabs/me-dark-active.png"
+  }
+}

@@ -1,0 +1,409 @@
+/* ---------------------------------------------------------------------------
+   Sign-in stage (src/features/auth/components/auth-stage.tsx)
+
+   Wide screens: the painting and the form trade sides. The painting sweeps across on top and
+   the form passes beneath it the other way (dipping back a little, as if under a sheet), and the
+   pane is swapped at the halfway point, while the painting covers it. Both moves are the same
+   symmetric curve, so "halfway in time" is "halfway across". Inside the painting the valley turns
+   from sunrise to night (or back): layers recolour, the sun sinks behind the ridges as the moon
+   rises, stars come out and the Plough draws itself; the ridges lag and lead a little while the
+   painting travels (parallax). Everything is a transition, so a switch midway turns back from
+   wherever it is.
+
+   Phones: no painting; the old pane slips out sideways and the new one comes in after it.
+   --------------------------------------------------------------------------- */
+.zl-auth {
+  --auth-dur: 1100ms;
+  --auth-ease: cubic-bezier(0.65, 0, 0.35, 1);
+  position: relative;
+  min-height: 100dvh;
+}
+
+.zl-auth-art {
+  display: none;
+  position: relative;
+  z-index: 2;
+  color: #fff;
+  background: #14503d;
+  transition: background-color var(--auth-dur) var(--auth-ease);
+}
+.zl-auth[data-mode="register"] .zl-auth-art {
+  background: #0b1a28;
+}
+.zl-auth-art-inner {
+  position: sticky;
+  top: 0;
+  display: flex;
+  height: 100dvh;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: 3.5rem;
+}
+/* A soft shade of the valley behind the words keeps them legible over the lit ridges. */
+.zl-auth-copy::before {
+  content: "";
+  position: absolute;
+  inset: -2.5rem -3rem;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(6 26 24 / 0.5), transparent);
+}
+
+.zl-auth-form {
+  display: flex;
+  min-height: 100dvh;
+  background: var(--paper);
+}
+.zl-auth-form-inner {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  /* Phones: from the top, so the logo stays put while the panes (of different heights) swap. */
+  justify-content: flex-start;
+  padding: max(3rem, 9dvh) 1.25rem 3rem;
+}
+@media (width >= 40rem) {
+  .zl-auth-form-inner {
+    padding-inline: 2rem;
+  }
+}
+
+@media (width >= 64rem) {
+  /* The painting reaches the window's edge on either side: no gutter kept for a scrollbar the
+     stage rarely needs. */
+  html:has(.zl-auth) {
+    scrollbar-gutter: auto;
+  }
+  .zl-auth {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .zl-auth-form-inner {
+    justify-content: center;
+    padding-block: 3rem;
+  }
+  .zl-auth-art,
+  .zl-auth-form {
+    grid-row: 1;
+    transition-property: translate, background-color, box-shadow;
+    transition-duration: var(--auth-dur);
+    transition-timing-function: var(--auth-ease);
+  }
+  .zl-auth-art {
+    display: block;
+    grid-column: 1;
+  }
+  .zl-auth-form {
+    grid-column: 2;
+  }
+  .zl-auth[data-mode="register"] .zl-auth-art {
+    translate: 100% 0;
+  }
+  .zl-auth[data-mode="register"] .zl-auth-form {
+    translate: -100% 0;
+  }
+  /* While it travels the painting lifts off the page and casts its shadow on the form. */
+  .zl-auth[data-moving] .zl-auth-art {
+    will-change: translate;
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.04),
+      0 30px 90px -10px rgb(4 22 18 / 0.45);
+  }
+  .zl-auth[data-moving] .zl-auth-form {
+    will-change: translate;
+  }
+  /* Passing beneath: the form sinks back and dims at the crossing, then comes up again. */
+  .zl-auth[data-moved][data-mode="register"] .zl-auth-form-inner {
+    animation: zl-auth-dip var(--auth-dur) var(--auth-ease);
+  }
+  .zl-auth[data-moved][data-mode="login"] .zl-auth-form-inner {
+    animation: zl-auth-dip-back var(--auth-dur) var(--auth-ease);
+  }
+  /* Parallax: the far ridges lag behind the painting and the near ones lead it. */
+  .zl-auth[data-moved][data-mode="register"] .zl-par-far {
+    animation: zl-par-right var(--auth-dur) var(--auth-ease);
+    --par: -26px;
+  }
+  .zl-auth[data-moved][data-mode="register"] .zl-par-mid {
+    animation: zl-par-right var(--auth-dur) var(--auth-ease);
+    --par: -12px;
+  }
+  .zl-auth[data-moved][data-mode="register"] .zl-par-near {
+    animation: zl-par-right var(--auth-dur) var(--auth-ease);
+    --par: 10px;
+  }
+  .zl-auth[data-moved][data-mode="login"] .zl-par-far {
+    animation: zl-par-left var(--auth-dur) var(--auth-ease);
+    --par: 26px;
+  }
+  .zl-auth[data-moved][data-mode="login"] .zl-par-mid {
+    animation: zl-par-left var(--auth-dur) var(--auth-ease);
+    --par: 12px;
+  }
+  .zl-auth[data-moved][data-mode="login"] .zl-par-near {
+    animation: zl-par-left var(--auth-dur) var(--auth-ease);
+    --par: -10px;
+  }
+}
+@keyframes zl-auth-dip {
+  50% {
+    scale: 0.93;
+    opacity: 0.35;
+  }
+}
+@keyframes zl-auth-dip-back {
+  50% {
+    scale: 0.93;
+    opacity: 0.35;
+  }
+}
+@keyframes zl-par-right {
+  50% {
+    translate: var(--par) 0;
+  }
+}
+@keyframes zl-par-left {
+  50% {
+    translate: var(--par) 0;
+  }
+}
+
+/* The pane on stage comes in piece by piece, each a beat after the one above it, from the side
+   the form is travelling away from (so it seems to catch up with its panel). */
+@keyframes zl-auth-in {
+  from {
+    opacity: 0;
+    translate: calc(var(--dir, 1) * 36px) 0;
+    filter: blur(4px);
+  }
+}
+@keyframes zl-auth-out {
+  to {
+    opacity: 0;
+    translate: calc(var(--dir, 1) * -28px) 0;
+    filter: blur(3px);
+  }
+}
+.zl-auth-pane > :not(form),
+.zl-auth-pane > form > * {
+  animation: zl-auth-in 620ms var(--ease-out-soft) both;
+  animation-delay: calc((var(--i, 0) + var(--j, 0)) * 45ms);
+}
+.zl-auth-pane > :nth-child(2) { --i: 1; }
+.zl-auth-pane > :nth-child(3) { --i: 2; }
+.zl-auth-pane > :nth-child(4) { --i: 3; }
+.zl-auth-pane > :nth-child(5) { --i: 4; }
+.zl-auth-pane > :nth-child(6) { --i: 5; }
+.zl-auth-pane > :nth-child(n + 7) { --i: 6; }
+.zl-auth-pane > form > :nth-child(2) { --j: 1; }
+.zl-auth-pane > form > :nth-child(3) { --j: 2; }
+.zl-auth-pane > form > :nth-child(4) { --j: 3; }
+.zl-auth-pane > form > :nth-child(5) { --j: 4; }
+.zl-auth-pane > form > :nth-child(6) { --j: 5; }
+.zl-auth-pane > form > :nth-child(n + 7) { --j: 6; }
+.zl-auth[data-leaving] .zl-auth-pane {
+  animation: zl-auth-out 190ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* The painting's words: the shown copy's characters rise out of a blur one after another, as
+   the painting arrives; the other copy's blow away quickly as it leaves. */
+.zl-auth-copy,
+.zl-auth-chips {
+  display: grid;
+}
+.zl-auth-copy > *,
+.zl-auth-chips > * {
+  grid-area: 1 / 1;
+}
+.zl-auth-char {
+  display: inline-block;
+  transition:
+    opacity 520ms ease-out,
+    translate 820ms var(--ease-out-soft),
+    filter 600ms ease-out;
+  transition-delay: calc(var(--c) * 26ms + 420ms);
+}
+.zl-auth-body,
+.zl-auth-chip {
+  transition:
+    opacity 600ms ease-out,
+    translate 820ms var(--ease-out-soft),
+    background-color var(--auth-dur) var(--auth-ease);
+  transition-delay: 640ms;
+}
+.zl-auth-chip {
+  background: rgb(15 61 46 / 0.6);
+  transition-delay: calc(var(--c) * 70ms + 720ms);
+}
+.zl-auth[data-mode="register"] .zl-auth-chip {
+  background: rgb(10 26 40 / 0.6);
+}
+[data-active="false"] .zl-auth-char {
+  opacity: 0;
+  translate: 0 0.5em;
+  filter: blur(8px);
+  transition-duration: 260ms;
+  transition-delay: calc(var(--c) * 9ms);
+}
+[data-active="false"] > .zl-auth-body,
+[data-active="false"] > .zl-auth-chip {
+  opacity: 0;
+  translate: 0 0.6rem;
+  transition-duration: 240ms;
+  transition-delay: 0ms;
+}
+[data-active="false"] {
+  pointer-events: none;
+}
+
+/* ---- The valley in two lights (src/features/auth/components/auth-scene.tsx) ---- */
+.zl-scene {
+  --scene-dur: 1300ms;
+  --scene-ease: cubic-bezier(0.45, 0, 0.25, 1);
+}
+.zl-scene :is(.zl-ridge-1, .zl-ridge-2, .zl-ridge-3, .zl-ridge-4, .zl-pine) {
+  transition: fill var(--scene-dur) var(--scene-ease);
+}
+.zl-ridge-1 { fill: #7d9f78; }
+.zl-ridge-2 { fill: #4b7f60; }
+.zl-pine { fill: #2c6249; }
+.zl-ridge-3 { fill: #245c45; }
+.zl-ridge-4 { fill: #0f3d2e; }
+[data-scene="night"] .zl-ridge-1 { fill: #2f4c5a; }
+[data-scene="night"] .zl-ridge-2 { fill: #1d3742; }
+[data-scene="night"] .zl-pine { fill: #10242c; }
+[data-scene="night"] .zl-ridge-3 { fill: #132a33; }
+[data-scene="night"] .zl-ridge-4 { fill: #0a1820; }
+
+.zl-scene-night,
+.zl-scene-sunrise,
+.zl-scene-mist,
+.zl-scene-motes,
+.zl-scene-fireflies {
+  transition: opacity var(--scene-dur) var(--scene-ease);
+}
+.zl-scene-night { opacity: 0; }
+[data-scene="night"] .zl-scene-night { opacity: 1; }
+[data-scene="night"] .zl-scene-sunrise { opacity: 0; }
+[data-scene="night"] .zl-scene-mist { opacity: 0.35; }
+[data-scene="night"] .zl-scene-motes { opacity: 0; }
+.zl-scene-fireflies { opacity: 0; }
+[data-scene="night"] .zl-scene-fireflies { opacity: 1; transition-delay: 600ms; }
+
+/* The sun sinks behind the far ridge (it is drawn before the ridges) and the moon climbs out of it. */
+.zl-scene-sun,
+.zl-scene-moon {
+  transition:
+    transform var(--scene-dur) var(--scene-ease),
+    opacity var(--scene-dur) var(--scene-ease);
+}
+[data-scene="night"] .zl-scene-sun {
+  transform: translateY(150px);
+  opacity: 0;
+}
+.zl-scene-moon {
+  transform: translateY(400px);
+  opacity: 0;
+}
+[data-scene="night"] .zl-scene-moon {
+  transform: none;
+  opacity: 1;
+  transition-delay: 180ms;
+}
+
+/* Stars come out one by one; a few keep twinkling for a while. */
+.zl-star {
+  fill: #eef3ff;
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+}
+[data-scene="night"] .zl-star {
+  opacity: 0.85;
+  transition: opacity 900ms ease-out calc(var(--d) + 400ms);
+}
+[data-scene="night"] .zl-star-tw {
+  animation: zl-twinkle 2.8s ease-in-out calc(var(--d) + 1400ms) 4;
+}
+@keyframes zl-twinkle {
+  50% { opacity: 0.25; }
+}
+
+/* The Plough and the Lyre: their stars light first, then the line runs from star to star. */
+.zl-figure {
+  fill: none;
+  stroke: #cfe0ff;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  opacity: 0.5;
+  transition: stroke-dashoffset 300ms ease-in;
+}
+[data-scene="night"] .zl-figure {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 1800ms cubic-bezier(0.5, 0, 0.3, 1) 1300ms;
+}
+[data-scene="night"] .zl-figure-2 {
+  transition-delay: 1900ms;
+  transition-duration: 1200ms;
+}
+.zl-figure-star {
+  fill: #fff;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  scale: 0.2;
+  transition:
+    opacity 300ms ease-out,
+    scale 300ms ease-out;
+}
+[data-scene="night"] .zl-figure-star {
+  opacity: 1;
+  scale: 1;
+  filter: drop-shadow(0 0 3px #bcd4ff);
+  transition:
+    opacity 500ms ease-out var(--d),
+    scale 700ms var(--spring-bouncy, cubic-bezier(0.3, 1.6, 0.5, 1)) var(--d);
+}
+[data-scene="night"] .zl-vega {
+  filter: drop-shadow(0 0 5px #d6e6ff);
+}
+
+/* One shooting star, once the sky is dark. */
+.zl-meteor {
+  opacity: 0;
+}
+[data-scene="night"] .zl-meteor {
+  animation: zl-meteor 1.1s cubic-bezier(0.3, 0, 0.6, 1) 2.6s both;
+}
+@keyframes zl-meteor {
+  0% { opacity: 0; transform: translate(560px, 96px) rotate(152deg) scale(0.4, 1); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(330px, 220px) rotate(152deg) scale(1, 1); }
+}
+
+/* Fireflies over the valley floor. */
+.zl-firefly {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: zl-firefly 5.5s ease-in-out 6;
+}
+[data-scene="dawn"] .zl-firefly {
+  animation-play-state: paused;
+}
+@keyframes zl-firefly {
+  0%, 100% { translate: 0 0; opacity: 0.2; }
+  30% { translate: 8px -14px; opacity: 1; }
+  60% { translate: -6px -24px; opacity: 0.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zl-auth *,
+  .zl-auth {
+    animation: none !important;
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+}

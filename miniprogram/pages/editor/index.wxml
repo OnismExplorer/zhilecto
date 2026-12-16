@@ -1,0 +1,60 @@
+<view class="screen">
+  <view class="hero"><view class="heading">{{id ? '编辑' : '新增'}}{{kind === 'question' ? '题目' : '知识点'}}</view></view>
+  <view wx:if="{{error && !ready}}" class="error" aria-live="polite">{{error}} <text bindtap="load">重试</text></view>
+  <view wx:if="{{ready}}" class="stack">
+    <view wx:if="{{restoredDraft}}" class="card row spread"><text>已恢复本机草稿</text><button class="chip outline" bindtap="discard">放弃草稿</button></view>
+    <view class="card stack">
+      <view><view class="label">标题</view><input class="input" value="{{form.title}}" data-name="title" bindinput="input" maxlength="200" /></view>
+      <block wx:if="{{kind === 'question'}}">
+        <view class="row">
+          <picker class="grow" range="{{typeLabels}}" data-name="type" bindchange="pick"><view class="picker">题型 · {{labels[form.type]}}</view></picker>
+          <picker class="grow" range="{{difficultyLabels}}" data-name="difficulty" bindchange="pick"><view class="picker">{{difficulties[form.difficulty]}}</view></picker>
+        </view>
+        <view><view class="label">题干</view><textarea class="textarea" value="{{form.prompt}}" data-name="prompt" bindinput="input" maxlength="-1" auto-height /></view>
+        <block wx:if="{{form.type === 'single' || form.type === 'multiple'}}">
+          <view><view class="label">选项</view><textarea class="textarea" value="{{form.optionsText}}" data-name="optionsText" bindinput="input" placeholder="按 A、B、C 的顺序每行填写一个选项" maxlength="-1" auto-height /></view>
+          <view><view class="label">正确选项</view><input class="input" value="{{form.correctText}}" data-name="correctText" bindinput="input" placeholder="{{form.type === 'single' ? '例如 A' : '例如 AC'}}" /></view>
+          <view class="row spread"><text>保持选项顺序</text><switch checked="{{form.fixedOrder}}" data-name="fixedOrder" bindchange="input" color="#315d48" /></view>
+        </block>
+        <view wx:if="{{form.type === 'judge'}}" class="row spread"><text>正确答案为{{form.judge ? '对' : '错'}}</text><switch checked="{{form.judge}}" data-name="judge" bindchange="input" color="#315d48" /></view>
+        <block wx:if="{{form.type === 'blank'}}">
+          <view><view class="label">填空答案</view><textarea class="textarea" value="{{form.blanksText}}" data-name="blanksText" bindinput="input" placeholder="每行填一个空的答案，用 | 分隔同一空的多种写法" maxlength="-1" auto-height /></view>
+          <view class="row spread"><text>区分填空顺序</text><switch checked="{{form.ordered}}" data-name="ordered" bindchange="input" color="#315d48" /></view>
+          <view class="row spread"><text>区分大小写</text><switch checked="{{form.caseSensitive}}" data-name="caseSensitive" bindchange="input" color="#315d48" /></view>
+        </block>
+        <block wx:if="{{form.type === 'coding'}}">
+          <picker range="{{languages}}" data-name="codeLanguage" bindchange="pick"><view class="picker">默认语言 · {{form.codeLanguage}}</view></picker>
+          <view><view class="label">起始代码</view><textarea class="textarea mono" value="{{form.starter}}" data-name="starter" bindinput="input" maxlength="20000" /></view>
+          <view><view class="label">公开样例</view><textarea class="textarea mono" value="{{form.samplesText}}" data-name="samplesText" bindinput="input" maxlength="-1" placeholder='[{"stdin":"1 2","expected":"3"}]' /></view>
+          <view><view class="label">隐藏用例</view><textarea class="textarea mono" value="{{form.judgeCasesText}}" data-name="judgeCasesText" bindinput="input" maxlength="-1" placeholder='[{"stdin":"2 3","expected":"5"}]' /></view>
+        </block>
+        <view><view class="label">参考答案或解析</view><textarea class="textarea" value="{{form.answerMd}}" data-name="answerMd" bindinput="input" maxlength="-1" auto-height /></view>
+        <view><view class="label">核心要点</view><textarea class="textarea" value="{{form.keyPointsMd}}" data-name="keyPointsMd" bindinput="input" maxlength="-1" auto-height /></view>
+        <view><view class="label">易错提醒</view><input class="input" value="{{form.pitfallsMd}}" data-name="pitfallsMd" bindinput="input" maxlength="-1" /></view>
+      </block>
+      <block wx:else>
+        <view><view class="label">一句话总结</view><input class="input" value="{{form.summary}}" data-name="summary" bindinput="input" maxlength="-1" /></view>
+        <view><view class="label">Markdown 正文</view><textarea class="textarea" value="{{form.bodyMd}}" data-name="bodyMd" bindinput="input" maxlength="-1" auto-height /></view>
+      </block>
+      <button class="button outline" bindtap="togglePreview">{{preview ? '收起预览' : '预览 Markdown'}}</button>
+      <view wx:if="{{preview}}" class="rule stack">
+        <md-view source="{{form.bodyMd || form.prompt}}" />
+        <md-view wx:if="{{form.answerMd}}" source="{{form.answerMd}}" />
+      </view>
+    </view>
+    <view class="card stack">
+      <view><view class="label">专题</view><input class="input" value="{{form.topic}}" data-name="topic" bindinput="input" maxlength="-1" /></view>
+      <view><view class="label">标签</view><input class="input" value="{{form.tagsText}}" data-name="tagsText" bindinput="input" placeholder="多个标签用逗号分开" maxlength="-1" /></view>
+      <view><view class="label">来源链接</view><input class="input" value="{{form.sourceUrl}}" data-name="sourceUrl" bindinput="input" maxlength="-1" /></view>
+      <view><view class="label">来源说明</view><input class="input" value="{{form.sourceNote}}" data-name="sourceNote" bindinput="input" maxlength="-1" /></view>
+    </view>
+    <view class="card stack">
+      <view class="subheading">{{kind === 'question' ? '关联知识点' : '关联题目'}}</view>
+      <view wx:for="{{form.links}}" wx:key="id" class="list-line row"><text class="grow clamp">{{item.title || item.prompt}}</text><button class="chip outline" data-id="{{item.id}}" bindtap="removeLink">移除</button></view>
+      <form bindsubmit="searchLinks"><view class="row"><input name="q" class="input grow" placeholder="输入关键词" maxlength="100" bindconfirm="searchLinks" /><button class="button" form-type="submit" disabled="{{busy}}">搜索</button></view></form>
+      <view wx:for="{{matches}}" wx:key="id" class="list-line row"><text class="grow clamp">{{item.title || item.prompt}}</text><button class="chip" data-id="{{item.id}}" bindtap="addLink">关联</button></view>
+    </view>
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <button class="button primary block" bindtap="save" loading="{{busy}}" disabled="{{busy}}">保存</button>
+  </view>
+</view>

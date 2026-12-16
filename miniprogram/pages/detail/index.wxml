@@ -1,0 +1,53 @@
+<view class="screen">
+  <view wx:if="{{error}}" class="error" aria-live="polite">{{error}} <text bindtap="reload">重试</text></view>
+  <view wx:if="{{!item && busy}}" class="empty">正在加载…</view>
+  <block wx:if="{{item}}">
+    <view class="hero"><view class="heading">{{item.title || '题目详情'}}</view><view class="muted">{{meta}}{{item.archivedAt ? ' · 已归档' : ''}}</view></view>
+    <view class="card stack">
+      <block wx:if="{{kind === 'question'}}">
+        <md-view source="{{item.prompt}}" />
+        <view wx:for="{{item.options}}" wx:key="id" class="rule"><md-view source="{{item.md}}" /></view>
+        <button class="button" bindtap="reveal">{{shown ? '收起答案' : '查看答案'}}</button>
+        <view wx:if="{{shown}}" class="rule stack">
+          <view class="subheading">参考答案</view>
+          <md-view source="{{item.answerMd}}" />
+          <md-view wx:if="{{item.keyPointsMd}}" source="{{item.keyPointsMd}}" />
+          <md-view wx:if="{{item.pitfallsMd}}" source="{{item.pitfallsMd}}" />
+        </view>
+      </block>
+      <block wx:else>
+        <view wx:if="{{item.summary}}" class="subheading">{{item.summary}}</view>
+        <md-view source="{{item.bodyMd}}" />
+      </block>
+      <view wx:if="{{item.sourceUrl || item.sourceNote}}" class="rule muted pre">{{item.sourceNote}} {{item.sourceUrl}}</view>
+    </view>
+    <view class="row wrap section">
+      <button wx:if="{{!item.archivedAt && (kind === 'question' || item.questions.length)}}" class="button primary" bindtap="practice" disabled="{{busy}}">{{kind === 'question' ? '练这道题' : '练关联题'}}</button>
+      <button wx:if="{{kind === 'knowledge' && !item.archivedAt}}" class="button" bindtap="queue" disabled="{{busy}}">加入知识卡片</button>
+      <navigator class="button" url="/pages/editor/index?kind={{kind}}&amp;id={{item.id}}">编辑</navigator>
+      <button class="button outline" bindtap="star" disabled="{{busy}}">{{item.starredAt ? '取消收藏' : '收藏'}}</button>
+      <button class="button outline" bindtap="archive" disabled="{{busy}}">{{item.archivedAt ? '恢复' : '归档'}}</button>
+    </view>
+    <view wx:if="{{kind === 'question'}}" class="card stack section">
+      <view class="row spread"><view class="subheading">复习记录</view><button wx:if="{{item.review}}" class="chip outline" bindtap="reset" disabled="{{busy}}">重置进度</button></view>
+      <view class="muted">{{dueLabel ? '下次复习 ' + dueLabel : '等待首次复习'}}</view>
+      <view wx:for="{{history}}" wx:key="id" class="list-line spread"><text>{{item.label}}</text><text class="muted">{{item.atLabel}}</text></view>
+    </view>
+    <view wx:if="{{kind === 'question'}}" class="card stack">
+      <view class="row spread"><view class="subheading">我的笔记</view><button wx:if="{{!noteOpen}}" class="chip" bindtap="editNote">编辑笔记</button></view>
+      <textarea wx:if="{{noteOpen}}" class="textarea" value="{{note}}" bindinput="noteInput" maxlength="20000" auto-height />
+      <button wx:if="{{noteOpen}}" class="button" bindtap="saveNote" disabled="{{busy}}">保存笔记</button>
+      <md-view wx:elif="{{note}}" source="{{note}}" />
+      <view wx:else class="muted">没有笔记</view>
+    </view>
+    <view wx:if="{{item.knowledge.length || item.questions.length}}" class="card">
+      <view class="subheading">{{kind === 'question' ? '关联知识点' : '关联题目'}}</view>
+      <navigator wx:for="{{item.knowledge}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=knowledge&amp;id={{item.id}}"><text class="clamp grow">{{item.title}}</text><text>›</text></navigator>
+      <navigator wx:for="{{item.questions}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=question&amp;id={{item.id}}"><text class="clamp grow">{{item.prompt}}</text><text>›</text></navigator>
+    </view>
+    <view wx:if="{{backlinks.length}}" class="card">
+      <view class="subheading">引用此知识点</view>
+      <navigator wx:for="{{backlinks}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=knowledge&amp;id={{item.id}}">{{item.title}} ›</navigator>
+    </view>
+  </block>
+</view>

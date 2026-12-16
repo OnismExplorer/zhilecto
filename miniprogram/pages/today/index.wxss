@@ -1,0 +1,4 @@
+.today-hero { min-height: 122rpx; display: flex; flex-direction: column; justify-content: center; }
+.today-hero .muted { margin-top: 12rpx; }
+.study-card { background: var(--study); border-color: var(--study-line); }
+.study-card .outline { border-color: var(--study-outline); }

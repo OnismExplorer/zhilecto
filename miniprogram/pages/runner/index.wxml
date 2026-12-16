@@ -1,0 +1,35 @@
+<view class="screen">
+  <view class="hero"><view class="title">{{mode === 'exam' ? '新建考试' : '自由练习'}}</view></view>
+  <view class="card stack">
+    <view wx:if="{{mode === 'exam'}}"><view class="label">考试名称</view><input class="input" value="{{form.title}}" data-field="title" bindinput="input" maxlength="100" placeholder="可留空" /></view>
+    <view class="label">题型</view>
+    <view class="row wrap"><button wx:for="{{typeOptions}}" wx:key="id" class="chip {{chosen[item.id] ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="toggle">{{item.name}}</button></view>
+    <view class="row">
+      <picker class="grow" range="{{topics}}" range-key="name" data-field="topic" bindchange="pick"><view class="picker">{{names.topic || '全部专题'}}</view></picker>
+      <picker class="grow" range="{{tags}}" range-key="name" data-field="tag" bindchange="pick"><view class="picker">{{names.tag || '全部标签'}}</view></picker>
+    </view>
+    <view class="row">
+      <picker class="grow" range="{{difficultyOptions}}" range-key="name" data-field="difficulty" bindchange="pick"><view class="picker">{{names.difficulty || '全部难度'}}</view></picker>
+      <picker class="grow" range="{{sources}}" range-key="name" data-field="source" bindchange="pick"><view class="picker">{{names.source || '全部题目'}}</view></picker>
+    </view>
+    <picker wx:if="{{mode === 'practice'}}" range="{{orders}}" range-key="name" data-field="order" bindchange="pick"><view class="picker">{{names.order || '薄弱优先'}}</view></picker>
+    <view class="row">
+      <view class="grow"><view class="label">题量</view><input class="input" type="number" value="{{form.count}}" data-field="count" bindinput="input" maxlength="3" /></view>
+      <view wx:if="{{mode === 'exam'}}" class="grow"><view class="label">限时（分钟）</view><input class="input" type="number" value="{{form.duration}}" data-field="duration" bindinput="input" maxlength="3" placeholder="0 为不限时" /></view>
+    </view>
+    <block wx:if="{{mode === 'exam'}}">
+      <view class="label">每道题的分值</view>
+      <block wx:for="{{typeOptions}}" wx:key="id">
+        <view wx:if="{{chosen[item.id]}}" class="row"><text>{{item.name}}</text><input class="input grow" type="number" data-type="{{item.id}}" value="{{points[item.id]}}" placeholder="1" maxlength="2" bindinput="pointsInput" /></view>
+      </block>
+    </block>
+    <view wx:if="{{available !== null}}" class="muted">符合条件 {{available}} 道</view>
+    <view class="row"><button class="button outline grow" bindtap="check" disabled="{{busy}}">查看可选题量</button><button class="button primary grow" bindtap="start" disabled="{{busy}}">{{mode === 'exam' ? '开始考试' : '开始练习'}}</button></view>
+    <view wx:if="{{error}}" class="error" aria-live="polite">{{error}}</view>
+  </view>
+  <view wx:if="{{mode === 'practice'}}" class="card stack">
+    <view class="subheading">练习方案</view>
+    <view wx:for="{{presets}}" wx:key="id" class="list-line"><button class="button grow" data-id="{{item.id}}" bindtap="preset">{{item.name}}</button><button class="chip outline" data-id="{{item.id}}" bindtap="removePreset" disabled="{{busy}}">删除</button></view>
+    <view class="row"><input class="input grow" value="{{presetName}}" placeholder="给当前方案命名" bindinput="presetName" maxlength="30" /><button class="button" bindtap="savePreset" disabled="{{busy}}">保存</button></view>
+  </view>
+</view>
