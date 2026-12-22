@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { labelAttrs, type LabelColor } from "@/lib/taxonomy";
 import { knowledgeFilterQuery } from "../filters";
 import type { KnowledgeFilters } from "../service";
+import { FilterBar } from "@/features/questions/components/filter-bar";
 import { SearchField } from "@/components/ui/search-field";
 
 type Option = { id: string; name: string; color: LabelColor | null; count: number };
@@ -14,8 +15,9 @@ type Option = { id: string; name: string; color: LabelColor | null; count: numbe
 const LIMIT = 24;
 
 /**
- * Topic and tag filters of the knowledge base, folded into one "筛选" control: the active filters
- * stay visible as removable chips; the full lists (searchable, with counts) open on demand.
+ * The knowledge base's one filter area: the search box, then a row with topics and tags behind one
+ * button (the active ones stay visible as removable chips), starred and archived. The full lists
+ * (searchable, with counts) open under the row on demand.
  */
 export function KnowledgeFilterPanel({ filters: f, topics, tags }: { filters: KnowledgeFilters; topics: Option[]; tags: Option[] }) {
   const [open, setOpen] = useState(false);
@@ -30,7 +32,7 @@ export function KnowledgeFilterPanel({ filters: f, topics, tags }: { filters: Kn
     const pick = (list: Option[]) => list.filter((o) => !q || o.name.toLowerCase().includes(q));
     return { topics: pick(topics), tags: pick(tags) };
   }, [query, topics, tags]);
-  if (!topics.length && !tags.length) return null;
+  const none = !topics.length && !tags.length;
 
   const chip = (o: Option, on: boolean, to: string) => (
     <Link
@@ -65,53 +67,50 @@ export function KnowledgeFilterPanel({ filters: f, topics, tags }: { filters: Kn
     </div>
   );
 
-  return (
-    <div className="mb-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          aria-controls="knowledge-filters"
-          className={clsx(
-            "zl-press inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm",
-            open || active.length ? "border-pine/40 bg-pine-soft text-pine" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
-          )}
-        >
-          <SlidersHorizontal className="size-4" aria-hidden="true" />
-          筛选专题与标签
-          {active.length > 0 && <span className="tabular flex size-5 items-center justify-center rounded-full bg-pine text-2xs text-on-pine">{active.length}</span>}
-          <ChevronDown className={clsx("size-4 transition-transform duration-200", open && "rotate-180")} aria-hidden="true" />
-        </button>
-        {active.map((a) => (
-          <span key={a.key} {...labelAttrs(a.color)} className={clsx("inline-flex h-8 items-center gap-1 rounded-full pr-1 pl-3 text-meta", a.color ? "bg-[var(--label-bg)] text-[var(--label-fg)]" : "bg-paper-2 text-ink-2")}>
-            {a.label}
-            <Link href={a.clear} aria-label={`清除${a.label}`} className="flex size-6 items-center justify-center rounded-full hover:bg-black/5">
-              <X className="size-3.5" aria-hidden="true" />
-            </Link>
-          </span>
-        ))}
-        {active.length > 1 && (
-          <Link href={href({ topic: undefined, tag: undefined })} className="text-sm text-pine hover:underline">
-            全部清除
-          </Link>
+  const lead = none ? undefined : (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-controls="knowledge-filters"
+        className={clsx(
+          "zl-press inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm sm:px-3.5",
+          open || active.length ? "border-pine/40 bg-pine-soft text-pine" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
         )}
-      </div>
-      {/* Grid rows animate the height without measuring. */}
-      <div id="knowledge-filters" className={clsx("grid transition-[grid-template-rows,opacity] duration-300 ease-out", open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")} inert={!open}>
-        <div className="min-h-0 overflow-hidden">
-          <div className="mt-3 space-y-4 rounded-2xl border border-line bg-surface p-4 shadow-soft">
-            <SearchField value={query} onValueChange={setQuery} placeholder="搜索专题或标签" aria-label="搜索专题或标签" inputClassName="h-10 text-sm" />
-            {section("专题", match.topics, f.topic, "topic", !query && chip({ id: "none", name: "未分类", color: null, count: 0 }, f.topic === "none", href({ topic: f.topic === "none" ? undefined : "none" })))}
-            {tags.length > 0 && section("标签", match.tags, f.tag, "tag")}
-            {!query && (topics.length > LIMIT || tags.length > LIMIT) && (
-              <button type="button" onClick={() => setAll(!all)} className="text-sm text-pine hover:underline">
-                {all ? "收起" : "显示全部"}
-              </button>
-            )}
-          </div>
+      >
+        <SlidersHorizontal className="size-4 max-sm:hidden" aria-hidden="true" />
+        专题与标签
+        {active.length > 0 && <span className="tabular flex size-5 items-center justify-center rounded-full bg-pine text-2xs text-on-pine">{active.length}</span>}
+        <ChevronDown className={clsx("size-4 transition-transform duration-200", open && "rotate-180")} aria-hidden="true" />
+      </button>
+      {active.map((a) => (
+        <span key={a.key} {...labelAttrs(a.color)} className={clsx("inline-flex h-8 items-center gap-1 rounded-full pr-1 pl-3 text-meta", a.color ? "bg-[var(--label-bg)] text-[var(--label-fg)]" : "bg-paper-2 text-ink-2")}>
+          {a.label}
+          <Link href={a.clear} aria-label={`清除${a.label}`} className="flex size-6 items-center justify-center rounded-full hover:bg-black/5">
+            <X className="size-3.5" aria-hidden="true" />
+          </Link>
+        </span>
+      ))}
+    </>
+  );
+  // Grid rows animate the height without measuring.
+  const panel = none ? undefined : (
+    <div id="knowledge-filters" className={clsx("grid transition-[grid-template-rows,opacity] duration-300 ease-out", open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")} inert={!open}>
+      <div className="min-h-0 overflow-hidden">
+        <div className="space-y-4 rounded-2xl border border-line bg-surface p-4 shadow-soft">
+          <SearchField value={query} onValueChange={setQuery} placeholder="搜索专题或标签" aria-label="搜索专题或标签" inputClassName="h-10 text-sm" />
+          {section("专题", match.topics, f.topic, "topic", !query && chip({ id: "none", name: "未分类", color: null, count: 0 }, f.topic === "none", href({ topic: f.topic === "none" ? undefined : "none" })))}
+          {tags.length > 0 && section("标签", match.tags, f.tag, "tag")}
+          {!query && (topics.length > LIMIT || tags.length > LIMIT) && (
+            <button type="button" onClick={() => setAll(!all)} className="text-sm text-pine hover:underline">
+              {all ? "收起" : "显示全部"}
+            </button>
+          )}
         </div>
       </div>
     </div>
   );
+
+  return <FilterBar topics={[]} showMastery={false} showSort={false} showType={false} placeholder="搜索标题、总结或正文" lead={lead} panel={panel} />;
 }

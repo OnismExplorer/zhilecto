@@ -1,7 +1,7 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Children, cloneElement, isValidElement, useState, type InputHTMLAttributes, type ReactElement, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { Children, cloneElement, isValidElement, useState, type InputHTMLAttributes, type ReactElement, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
 
 export { controlClass } from "./control";
 import { controlClass } from "./control";
@@ -104,7 +104,7 @@ const lengthOf = (v: unknown) => (typeof v === "string" ? v.length : typeof v ==
  * once full, in red); `showCount={false}` turns that off. With a count, `wrapperClassName` sizes
  * the wrapper (put widths there, not in className).
  */
-export function Input({ className, showCount, wrapperClassName, ...rest }: InputHTMLAttributes<HTMLInputElement> & { showCount?: boolean; wrapperClassName?: string }) {
+export function Input({ className, showCount, wrapperClassName, ...rest }: InputHTMLAttributes<HTMLInputElement> & { showCount?: boolean; wrapperClassName?: string; ref?: Ref<HTMLInputElement> }) {
   const [typed, setTyped] = useState(() => lengthOf(rest.defaultValue));
   const counted = (showCount ?? (rest.type === undefined || rest.type === "text" || rest.type === "search")) && rest.maxLength !== undefined;
   if (!counted) return <input className={clsx(controlClass, "h-11", className)} {...rest} />;

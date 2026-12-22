@@ -2,11 +2,11 @@
 
 import { clsx } from "clsx";
 import { Glide } from "@/components/ui/glide";
-import { Bell as BellIcon, ServerCog, BarChart3, BookOpen, ClipboardCheck, Coins, LayoutGrid, Library, Mic, Network, NotebookPen, Search, Settings, Sparkles, SunMedium, Target, Users, UsersRound, Zap } from "lucide-react";
+import { Bell as BellIcon, ChevronDown, ServerCog, Search, SlidersHorizontal } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { PageTransition } from "@/components/ui/effects";
 import { PILL_STYLE, useSlidingPill } from "@/components/ui/choice";
 import { Keys, useModKey } from "@/components/ui/kbd";
@@ -20,44 +20,13 @@ import { ToolDock } from "./tool-dock";
 import { TabBar } from "./tab-bar";
 import { MiniGlass, type TodayProgress } from "./today-glass";
 import { RewardLayer } from "@/features/rewards/components/reward-layer";
+import { arrange, type SidebarLayout } from "@/lib/sidebar";
+import { Tooltip } from "@/components/ui/tooltip";
+import { SIDEBAR_GROUPS } from "./sidebar-items";
+import { SidebarCustomizer, useSidebarLayout } from "./sidebar-customize";
 import { scrollArea } from "@/components/ui/scroll-area";
 
-type Item = { href: string; label: string; icon: typeof SunMedium };
-
-/** Sidebar sections (desktop). */
-const GROUPS: { label?: string; items: Item[] }[] = [
-  {
-    items: [
-      { href: "/today", label: "今日", icon: SunMedium },
-      { href: "/questions", label: "题库", icon: Library },
-      { href: "/knowledge", label: "知识库", icon: BookOpen },
-      { href: "/exams", label: "考试", icon: ClipboardCheck },
-      { href: "/wrong", label: "错题本", icon: NotebookPen },
-      { href: "/graph", label: "知识图谱", icon: Network },
-    ],
-  },
-  {
-    label: "进阶",
-    items: [
-      { href: "/plans", label: "学习计划", icon: Target },
-      { href: "/insights", label: "学习概览", icon: BarChart3 },
-      { href: "/interview", label: "模拟面试", icon: Mic },
-      { href: "/challenge", label: "每周挑战", icon: Zap },
-      { href: "/banks", label: "共享题库", icon: Users },
-      { href: "/groups", label: "学习小组", icon: UsersRound },
-      { href: "/manage/ai", label: "AI 助手", icon: Sparkles },
-      { href: "/points", label: "积分与商城", icon: Coins },
-    ],
-  },
-  {
-    label: "资料",
-    items: [
-      { href: "/manage", label: "管理", icon: LayoutGrid },
-      { href: "/manage/settings", label: "设置", icon: Settings },
-    ],
-  },
-];
-const ALL = GROUPS.flatMap((g) => g.items);
+const ALL = SIDEBAR_GROUPS.flatMap((g) => g.items);
 
 const matches = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 /** The most specific item that contains the current page (so /manage/ai is AI 助手, not 管理). */
@@ -77,10 +46,10 @@ function Brand() {
 /** The signed-in account's place in the site console, when it has one. */
 export type SiteAdmin = { role: string } | null;
 
-export function AppShell({ user, unread = 0, today, siteAdmin = null, children }: { user: ClientUser; unread?: number; today: TodayProgress; siteAdmin?: SiteAdmin; children: ReactNode }) {
+export function AppShell({ user, unread = 0, today, siteAdmin = null, sidebar, children }: { user: ClientUser; unread?: number; today: TodayProgress; siteAdmin?: SiteAdmin; sidebar: SidebarLayout; children: ReactNode }) {
   return (
     <CommandPaletteProvider>
-      <Shell user={user} unread={unread} today={today} siteAdmin={siteAdmin}>
+      <Shell user={user} unread={unread} today={today} siteAdmin={siteAdmin} sidebar={sidebar}>
         {children}
       </Shell>
     </CommandPaletteProvider>
@@ -105,15 +74,24 @@ function NotificationBell({ unread, className }: { unread: number; className?: s
   );
 }
 
-function Shell({ user, unread, today, siteAdmin, children }: { user: ClientUser; unread: number; today: TodayProgress; siteAdmin: SiteAdmin; children: ReactNode }) {
+function Shell({ user, unread, today, siteAdmin, sidebar, children }: { user: ClientUser; unread: number; today: TodayProgress; siteAdmin: SiteAdmin; sidebar: SidebarLayout; children: ReactNode }) {
   const pathname = usePathname();
   const openSearch = useCommandPalette();
   const modKey = useModKey();
   const sideActive = activeHref(pathname, ALL.map((i) => i.href));
+  const [layout, setLayout] = useSidebarLayout(sidebar);
+  const [customizing, setCustomizing] = useState(false);
+  // What the account keeps on show, in its order; a folded section still shows the page one is on.
+  const groups = SIDEBAR_GROUPS.map((g) => {
+    const items = arrange(g.items, layout.order).filter((i) => !layout.hidden.includes(i.href));
+    const folded = !!g.label && layout.folded.includes(g.id);
+    return { ...g, folded, items, shown: folded ? items.filter((i) => i.href === sideActive) : items };
+  }).filter((g) => g.items.length > 0);
+  const fold = (id: string) => void setLayout({ ...layout, folded: layout.folded.includes(id) ? layout.folded.filter((x) => x !== id) : [...layout.folded, id] });
   const sideNav = useRef<HTMLElement>(null);
   const sidePill = useRef<HTMLSpanElement>(null);
   // The pill travels within a section (进阶 → 进阶); between sections it simply appears on the new item.
-  useSlidingPill(sideNav, sidePill, `[data-nav="${sideActive}"]`, [sideActive], (from, to) => from.parentElement === to.parentElement);
+  useSlidingPill(sideNav, sidePill, `[data-nav="${sideActive}"]`, [sideActive, layout], (from, to) => from.parentElement === to.parentElement);
   return (
     <UserProvider user={user}>
       <OfflineBanner />
@@ -156,10 +134,20 @@ function Shell({ user, unread, today, siteAdmin, children }: { user: ClientUser;
               className="zl-track-pill absolute top-0 left-0 rounded-tile"
               style={PILL_STYLE}
             />
-            {GROUPS.map((g, gi) => (
-              <div key={gi} className={clsx("flex flex-col gap-0.5 short:gap-0", gi > 0 && "mt-4 short:mt-2")}>
-                {g.label && <div className="px-3 pb-1 text-2xs font-medium tracking-[0.14em] text-ink-3">{g.label}</div>}
-                {g.items.map(({ href, label, icon: Icon }) => {
+            {groups.map((g, gi) => (
+              <div key={g.id} role={g.label ? "group" : undefined} aria-label={g.label} className={clsx("flex flex-col gap-0.5 short:gap-0", gi > 0 && "mt-4 short:mt-2")}>
+                {g.label && (
+                  <button
+                    type="button"
+                    onClick={() => fold(g.id)}
+                    aria-expanded={!g.folded}
+                    className="group/fold relative z-10 flex shrink-0 items-center gap-1 rounded-md px-3 pb-1 text-left text-2xs font-medium tracking-[0.14em] text-ink-3 outline-none hover:text-ink-2 focus-visible:ring-2 focus-visible:ring-pine/40"
+                  >
+                    {g.label}
+                    <ChevronDown className={clsx("size-3 transition-[rotate,opacity] duration-200", g.folded ? "-rotate-90" : "opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100")} aria-hidden="true" />
+                  </button>
+                )}
+                {g.shown.map(({ href, label, icon: Icon }) => {
                   const active = href === sideActive;
                   const isToday = href === "/today";
                   return (
@@ -218,7 +206,16 @@ function Shell({ user, unread, today, siteAdmin, children }: { user: ClientUser;
               </Link>
               <NotificationBell unread={unread} className="size-10 shrink-0" />
             </div>
-            <LogoutButton className="mt-1 w-full short:mt-0" />
+            <div className="mt-1 flex items-center gap-1 short:mt-0">
+              <div className="min-w-0 flex-1">
+                <LogoutButton className="w-full" />
+              </div>
+              <Tooltip content="自定义侧边栏" describes={false} touch={false}>
+                <button type="button" onClick={() => setCustomizing(true)} aria-label="自定义侧边栏" className="zl-press flex size-10 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-wash-2 hover:text-ink">
+                  <SlidersHorizontal className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+            </div>
           </div>
         </aside>
 
@@ -255,6 +252,7 @@ function Shell({ user, unread, today, siteAdmin, children }: { user: ClientUser;
           </div>
         </main>
 
+        <SidebarCustomizer open={customizing} onClose={() => setCustomizing(false)} layout={layout} onChange={setLayout} />
         <TabBar today={today} />
         <ToolDock />
         <RewardLayer />

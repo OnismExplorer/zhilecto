@@ -2,9 +2,9 @@
 
 import { clsx } from "clsx";
 import { ArrowDown, ArrowUp, Check, GripVertical, X } from "lucide-react";
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef } from "react";
 import { Markdown } from "@/components/markdown";
-import { useFlip } from "@/lib/motion/flip";
+import { useDragOrder } from "@/lib/motion/drag-order";
 import type { ChoiceOption, OrderingKey } from "@/lib/question-types";
 
 /**
@@ -28,50 +28,11 @@ export function OrderingInput({
   celebrate?: boolean;
 }) {
   const list = useRef<HTMLOListElement>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
   const byId = new Map(options.map((o) => [o.id, o]));
   const ids = [...order.filter((id) => byId.has(id)), ...options.map((o) => o.id).filter((id) => !order.includes(id))];
-  useFlip(list, ids.join());
   const locked = disabled || !!reveal;
 
-  const move = (from: number, to: number) => {
-    if (locked || to < 0 || to >= ids.length || from === to) return;
-    const next = [...ids];
-    const [id] = next.splice(from, 1);
-    next.splice(to, 0, id);
-    onChange(next);
-  };
-
-  const onPointerDown = (e: PointerEvent<HTMLElement>, id: string) => {
-    if (locked || (e.pointerType === "mouse" && e.button !== 0)) return;
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setDragging(id);
-  };
-  const onPointerMove = (e: PointerEvent<HTMLElement>) => {
-    if (!dragging || !list.current) return;
-    const from = ids.indexOf(dragging);
-    const items = [...list.current.querySelectorAll<HTMLElement>("[data-flip]")];
-    // The slot whose middle the pointer has passed.
-    let to = from;
-    items.forEach((el, i) => {
-      const r = el.getBoundingClientRect();
-      if (i < from && e.clientY < r.top + r.height / 2) to = Math.min(to, i);
-      if (i > from && e.clientY > r.top + r.height / 2) to = Math.max(to, i);
-    });
-    if (to !== from) move(from, to);
-  };
-  const endDrag = () => setDragging(null);
-
-  const onKeyDown = (e: KeyboardEvent<HTMLLIElement>, i: number) => {
-    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-    e.preventDefault();
-    const to = i + (e.key === "ArrowUp" ? -1 : 1);
-    const id = ids[i];
-    move(i, to);
-    // Keep focus on the moved item (by id: the list may not have re-rendered by the next frame).
-    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-flip="${CSS.escape(id)}"]`)?.focus());
-  };
+  const { dragging, move, handle, onKeyDown } = useDragOrder(list, ids, onChange, locked);
 
   return (
     <div>
@@ -98,10 +59,7 @@ export function OrderingInput({
               {!locked && (
                 <span
                   className="flex size-9 shrink-0 cursor-grab items-center justify-center rounded-lg text-ink-3 hover:bg-wash-2"
-                  onPointerDown={(e) => onPointerDown(e, id)}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={endDrag}
-                  onPointerCancel={endDrag}
+                  {...handle(id)}
                   aria-hidden="true"
                 >
                   <GripVertical className="size-4" />

@@ -168,8 +168,8 @@ describe("official banks", () => {
   it("only lets an administrator make a bank official", async () => {
     const owner = await createUser("owner");
     const bank = await withUser(owner, (tx) => createBank(tx, owner, { name: "我的题库", description: "" }));
-    const attempt = withUser(owner, (tx) => setBankOfficial(tx, bank.id, { official: true, category: "前端" }));
     const dialect = await withAdmin(async (tx) => tx.dialect);
+    const attempt = withUser(owner, (tx) => setBankOfficial(tx, bank.id, { official: true, category: "前端" }));
     // PostgreSQL and MySQL enforce this in the database; SQLite checks in the server action.
     if (dialect !== "sqlite") await expect(attempt).rejects.toBeDefined();
     else await attempt;

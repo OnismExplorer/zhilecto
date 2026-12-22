@@ -76,7 +76,11 @@ test("knowledge base: topics and tags fold into one filter panel", async ({ page
   await go(page, "/knowledge");
   await ready(page);
   // Collapsed: no list of topics until asked for.
-  const toggle = page.getByRole("button", { name: /筛选专题与标签/ });
+  const toggle = page.getByRole("button", { name: /专题与标签/ });
+  // One filter area: the button shares its row with the other filters, under the only search box.
+  await expect(page.getByRole("search")).toHaveCount(1);
+  const starred = (await page.getByRole("button", { name: "收藏", exact: true }).boundingBox())!;
+  expect(Math.abs((await toggle.boundingBox())!.y - starred.y)).toBeLessThan(8);
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   const panel = page.locator("#knowledge-filters");
   await expect(panel).toHaveAttribute("inert", "");

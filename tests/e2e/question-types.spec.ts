@@ -171,6 +171,7 @@ test("背题模式: answers are shown at once, and each question is only rated",
   await expect(page.getByText("背题", { exact: true })).toBeVisible();
   await expect(page.getByText("答案：错误")).toBeVisible();
   await expect(page.getByText("看完答案，这道题你记得多少？")).toBeVisible();
+  await ready(page);
   await page.keyboard.press("3");
   await expect(page.getByRole("heading", { name: "这一组完成了" })).toBeVisible();
 });

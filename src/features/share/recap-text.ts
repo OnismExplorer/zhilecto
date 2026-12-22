@@ -29,12 +29,13 @@ export function shiftMonth(key: string, n: number) {
 }
 
 /**
- * The month /recap opens on: the last complete month, unless it has no study and the running
- * month does (an active new user would otherwise land on an empty page). `months` are the months
- * with any study.
+ * The month /recap opens on: the last complete month; without study in it, the running month, else
+ * the latest month that has any, so it never opens on an empty page while there is a story to tell.
+ * `months` are the months with any study.
  */
 export function defaultRecapMonth(today: string, months: readonly string[]) {
   const thisMonth = today.slice(0, 7);
   const prev = shiftMonth(thisMonth, -1);
-  return !months.includes(prev) && months.includes(thisMonth) ? thisMonth : prev;
+  if (months.includes(prev)) return prev;
+  return months.filter((m) => m <= thisMonth).sort().at(-1) ?? prev;
 }

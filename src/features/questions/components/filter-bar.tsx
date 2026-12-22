@@ -3,7 +3,7 @@
 import { NotebookPen, SlidersHorizontal, Star, X } from "lucide-react";
 import { ToggleChip } from "@/components/ui/choice";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { Select } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
@@ -52,6 +52,8 @@ export function FilterBar({
   showSort = true,
   showType = true,
   placeholder = "搜索题干、要点或答案",
+  lead,
+  panel,
 }: {
   topics: Option[];
   tags?: Option[];
@@ -59,6 +61,10 @@ export function FilterBar({
   showSort?: boolean;
   showType?: boolean;
   placeholder?: string;
+  /** Page-specific filters at the start of the row (knowledge: the topic and tag button, its chips). */
+  lead?: ReactNode;
+  /** What they open, under the row. */
+  panel?: ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -174,7 +180,8 @@ export function FilterBar({
         />
       </form>
       {compact ? (
-        <div className="flex items-center gap-2">
+        <div className={clsx("flex items-center gap-2", lead && "flex-wrap")}>
+          {lead}
           {inSheet ? (
             <Button variant="secondary" size="sm" onClick={() => setSheet(true)} aria-haspopup="dialog">
               <SlidersHorizontal className="size-4" aria-hidden="true" />
@@ -231,6 +238,7 @@ export function FilterBar({
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
+          {lead}
           {topics.length > 0 && (
             <MultiSelect aria-label="专题" unit="个专题" placeholder="全部专题" options={[...topics, { value: "none", label: "未分类" }]} values={list("topic")} onChange={(v) => setList("topic", v)} className="h-10 w-auto! max-w-56 min-w-28 text-sm" />
           )}
@@ -262,6 +270,7 @@ export function FilterBar({
         )}
         </div>
       )}
+      {panel}
     </div>
   );
 }

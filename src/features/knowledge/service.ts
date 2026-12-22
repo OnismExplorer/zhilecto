@@ -2,7 +2,8 @@ import "server-only";
 import type { Tx } from "@/lib/db";
 import { ActionFailure } from "@/lib/action";
 import { LIMITS } from "@/lib/validation/limits";
-import { matchSnippet, searchTerms, type MatchSnippet } from "@/lib/search";
+import { matchSnippet, type MatchSnippet } from "@/lib/search";
+import { planSearch } from "@/features/search/synonyms";
 import { mdToPlain } from "@/lib/plain-text";
 import { searchPage } from "@/lib/search-page";
 import type { KnowledgeData } from "@/lib/validation/schemas";
@@ -63,7 +64,7 @@ async function attachMatches(tx: Tx, rows: KnowledgeListItem[], terms: string[])
 }
 
 export async function listKnowledge(tx: Tx, f: KnowledgeFilters) {
-  const terms = f.q ? searchTerms(f.q) : [];
+  const plan = f.q ? await planSearch(tx, f.q) : null;
   const where = () => {
     const conds = [tx.owner("k"), f.status === "archived" ? tx`k.archived_at IS NOT NULL` : tx`k.archived_at IS NULL`];
     if (f.starred) conds.push(tx`k.starred_at IS NOT NULL`);
@@ -72,9 +73,10 @@ export async function listKnowledge(tx: Tx, f: KnowledgeFilters) {
     if (f.tag) conds.push(tx`k.id IN (SELECT knowledge_id FROM knowledge_tags WHERE ${tx.owner()} AND tag_id = ${f.tag})`);
     return tx.join(conds, " AND ");
   };
-  if (terms.length) {
+  if (plan) {
+    const { terms, marks, synonyms } = plan;
     const found = await searchPage<KnowledgeListItem>(tx, {
-      terms, fields: FIELD_WEIGHTS,
+      plan, fields: FIELD_WEIGHTS,
       select: tx`k.id, k.title, substr(k.summary, 1, 300) AS summary, k.topic_id, t.name AS topic_name, t.color AS topic_color,
         k.updated_at, k.starred_at, (SELECT count(*) FROM question_knowledge qk WHERE qk.knowledge_id = k.id) AS question_count`,
       from: tx`knowledge_items k LEFT JOIN topics t ON t.id = k.topic_id`,
@@ -82,7 +84,7 @@ export async function listKnowledge(tx: Tx, f: KnowledgeFilters) {
       order: tx`search_score DESC, h.updated_at DESC, h.id`,
       page: f.page, pageSize: f.size ?? LIMITS.pageSize,
     });
-    return { ...found, terms, items: await attachMatches(tx, found.items, terms) };
+    return { ...found, terms, marks, synonyms, items: await attachMatches(tx, found.items, marks) };
   }
   const [{ total }] = await tx<{ total: number }[]>`SELECT count(*) AS total FROM knowledge_items k WHERE ${where()}`;
   const run = () => {
@@ -95,7 +97,7 @@ export async function listKnowledge(tx: Tx, f: KnowledgeFilters) {
       LIMIT ${f.size ?? LIMITS.pageSize} OFFSET ${(f.page - 1) * (f.size ?? LIMITS.pageSize)}`;
   };
   const rows = total ? await run() : [];
-  return { items: rows, total, terms, partial: false };
+  return { items: rows, total, terms: [] as string[], marks: [] as string[], synonyms: [] as string[], partial: false };
 }
 
 export async function getKnowledge(tx: Tx, id: string): Promise<KnowledgeDetail | null> {

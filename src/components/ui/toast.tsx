@@ -80,6 +80,8 @@ function ToastView({ item, onDone }: { item: Item; onDone: () => void }) {
       onPointerEnter={() => setPaused(true)}
       onPointerLeave={() => setPaused(false)}
       onPointerDown={(e) => {
+        // Capturing the pointer would take the click away from 撤销 and the close button.
+        if ((e.target as HTMLElement).closest("button")) return;
         drag.current = { x: e.clientX, dx: 0 };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}

@@ -1,11 +1,14 @@
 import type { Fragment, Tx } from "@/lib/db/sql";
+import type { SearchPlan } from "@/lib/search";
 
 /**
  * 一次扫描计算字段命中，计数和分页复用物化结果。
+ * 每个词一列命中分，每组同义词再加一列：一组算命中，是输入的词都出现，或出现任意一个同义词。
+ * 输入的词权重加倍，同样位置上原词排在同义词前面。
  * 搜索模式由全量命中决定，LEFT JOIN 保证空页也返回总数；前缀字段只在 SQL 内使用。
  */
 export async function searchPage<T extends { id: string }>(tx: Tx, input: {
-  terms: string[];
+  plan: SearchPlan;
   fields: readonly (readonly [string, number])[];
   select: Fragment;
   from: Fragment;
@@ -15,12 +18,22 @@ export async function searchPage<T extends { id: string }>(tx: Tx, input: {
   pageSize: number;
   bonus?: Fragment;
 }) {
-  const scores = input.terms.map((term, i) => tx`${tx.join(input.fields.map(([column, weight]) =>
-    tx`(CASE WHEN ${tx.contains(column, term)} THEN ${weight} ELSE 0 END)`), " + ")} AS ${tx.ident(`search_hit_${i}`)}`);
-  const hits = input.terms.map((_, i) => tx`h.${tx.ident(`search_hit_${i}`)} > 0`);
-  const all = tx.join(hits, " AND ");
-  const any = tx.join(hits, " OR ");
-  const sum = tx.join(input.terms.map((_, i) => tx`h.${tx.ident(`search_hit_${i}`)}`), " + ");
+  const words = input.plan.terms;
+  const weigh = (terms: string[]) => tx`${tx.join(input.fields.map(([column, weight]) =>
+    tx`(CASE WHEN ${tx.join(terms.map((t) => tx.contains(column, t)), " OR ")} THEN ${weight} ELSE 0 END)`), " + ")}`;
+  const col = (name: string) => tx`h.${tx.ident(name)}`;
+  const synonyms = input.plan.groups.flatMap((g, i) => (g.alts.length ? [{ name: `search_alt_${i}`, alts: g.alts }] : []));
+  const scores = [
+    ...words.map((t, i) => tx`${weigh([t])} AS ${tx.ident(`search_hit_${i}`)}`),
+    ...synonyms.map((s) => tx`${weigh(s.alts)} AS ${tx.ident(s.name)}`),
+  ];
+  let at = 0;
+  const all = tx.join(input.plan.groups.map((g, i) => {
+    const typed = tx.join(g.typed.map(() => tx`${col(`search_hit_${at++}`)} > 0`), " AND ");
+    return g.alts.length ? tx`((${typed}) OR ${col(`search_alt_${i}`)} > 0)` : tx`(${typed})`;
+  }), " AND ");
+  const any = tx.join([...words.map((_, i) => tx`${col(`search_hit_${i}`)} > 0`), ...synonyms.map((s) => tx`${col(s.name)} > 0`)], " OR ");
+  const sum = tx.join([...words.map((_, i) => tx`2 * ${col(`search_hit_${i}`)}`), ...synonyms.map((s) => col(s.name))], " + ");
   if (tx.dialect === "mysql") {
     // 5.7 has neither Common Table Expressions nor window functions. Reuse the
     // same scored relation for the exact/partial decision and the ordered page.
@@ -36,7 +49,7 @@ export async function searchPage<T extends { id: string }>(tx: Tx, input: {
     const offset = (input.page - 1) * input.pageSize;
     if (offset >= total) return { items: [] as T[], total, partial };
     const rows = await tx<T[]>`
-      SELECT h.*, (${sum} + h.search_bonus) AS search_score FROM (${candidates}) h
+      SELECT h.*, (${sum} + 2 * h.search_bonus) AS search_score FROM (${candidates}) h
       WHERE ${partial ? any : all}
       ORDER BY ${input.order} LIMIT ${input.pageSize} OFFSET ${offset}`;
     const items = rows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => !key.startsWith("search"))) as T);
@@ -50,7 +63,7 @@ export async function searchPage<T extends { id: string }>(tx: Tx, input: {
       SELECT count(*) FILTER (WHERE ${all}) AS exact_count,
         count(*) FILTER (WHERE ${any}) AS any_count FROM hits h
     ), scored AS (
-      SELECT h.*, (${sum} + h.search_bonus) AS search_score FROM hits h
+      SELECT h.*, (${sum} + 2 * h.search_bonus) AS search_score FROM hits h
     ), page AS (
       SELECT h.*, row_number() OVER (ORDER BY ${input.order}) AS search_position FROM scored h CROSS JOIN stats s
       WHERE (${any}) AND (s.exact_count = 0 OR (${all}))
