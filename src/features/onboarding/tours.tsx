@@ -8,25 +8,24 @@ import type { TourDef } from "./components/tour";
 
 export const TODAY_TOUR: TourDef = {
   id: "today",
+  // After a first practice it would only repeat what that practice showed.
+  skipIf: "practice",
   steps: [
     {
       target: "today-glass",
       only: "mobile",
       title: "今日之杯",
-      body: "每学一次（自评一道题、复习一张卡片、考试答一题），杯里的水就涨一点，灌满就是完成了今天的目标。长按它可以速览今天。",
+      body: "每学一次（自评一道题、复习一张卡片、考试答一题），杯里的水就涨一点，灌满就是完成了今天的目标；连续达标有奖励。长按它可以速览今天。",
     },
-    { target: "side-today", only: "desktop", title: "今日之杯", body: "侧栏里的小杯子跟着今天的学习涨水，旁边是今天的进度。达到目标会得积分，金币会飞进「积分与商城」。" },
+    { target: "side-today", only: "desktop", title: "今日之杯", body: "侧栏里的小杯子跟着今天的学习涨水，旁边是今天的进度。达到每日目标得积分，连续达标有里程碑奖励。" },
     { target: "today-stats", title: "今天要做的", body: "到期待复习的题、今天还能学的新题、已经自评的次数，一眼看清。" },
     { target: "start", title: "从这里开始", body: "选一个时长就能开始今天的复习；也可以按专题、标签、题型自由练习。" },
-    { target: "goal", title: "每日目标与连续", body: "达到每日目标得积分，连续学习有里程碑奖励。漏学一天时，休息卡会帮你保住连续。" },
-    { target: "search", only: "desktop", title: "随时搜索", body: "按 ⌘K（Windows 上是 Ctrl K）搜索题目、知识点和页面，也能直接跳转。" },
-    { target: "search-m", only: "mobile", title: "随时搜索", body: "搜索题目、知识点和页面，也能直接跳转。" },
   ],
 };
 
 export const CALENDAR_TOUR: TourDef = {
   id: "calendar",
-  after: "today",
+  alone: true,
   steps: [
     {
       target: "calendar",
@@ -40,6 +39,7 @@ export const CALENDAR_TOUR: TourDef = {
 
 export const DOCK_TOUR: TourDef = {
   id: "dock",
+  alone: true,
   steps: [
     {
       target: "tool-dock",
@@ -53,22 +53,26 @@ export const DOCK_TOUR: TourDef = {
 export const PRACTICE_TOUR: TourDef = {
   id: "practice",
   steps: [
-    { target: "practice-progress", title: "练习进度", body: "这里是做到第几题。左上角可以暂停退出，下次从这里接着练。" },
-    { target: "practice-action", title: "作答，再看答案", body: "先在心里（或写下来）回答，再查看参考答案；选择题、判断题提交后会自动判分。" },
+    {
+      target: "practice-action",
+      title: "先作答，再看答案",
+      body: "先在心里（或写下来）回答，再点这里查看要点；选择题、判断题提交后自动判分。左上角可以暂停退出，下次接着练。",
+    },
   ],
 };
 
+/** Shown with the rating buttons (after the answer); rating moves it on. */
 export const RATE_TOUR: TourDef = {
   id: "rate",
-  after: "practice",
+  seenWhenGone: true,
   steps: [
     {
       target: "rate",
       only: "mobile",
       title: "诚实自评",
-      body: "看完答案，选「忘记 / 模糊 / 熟悉」，也可以在按钮上左滑、上滑、右滑来选。它决定这道题下次什么时候再出现。",
+      body: "对照答案选「不会 / 模糊 / 熟悉」，也可以在按钮上左滑、上滑、右滑。它决定这道题下次什么时候再出现。",
     },
-    { target: "rate", only: "desktop", title: "诚实自评", body: "看完答案，选「忘记 / 模糊 / 熟悉」，或按 1 / 2 / 3。它决定这道题下次什么时候再出现。" },
+    { target: "rate", only: "desktop", title: "诚实自评", body: "对照答案选「不会 / 模糊 / 熟悉」，或按 1 / 2 / 3。它决定这道题下次什么时候再出现。" },
   ],
 };
 

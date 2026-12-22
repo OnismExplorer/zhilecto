@@ -103,23 +103,43 @@ function PublishPicker({ bankId, onDone }: { bankId: string; onDone: () => void 
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [searching, startSearch] = useTransition();
+  // What was last searched for (null: nothing yet), so the result line can say what it found.
+  const [searched, setSearched] = useState<string | null>(null);
   return (
     <div className="space-y-3 rounded-xl border border-line bg-surface-2 p-4">
       <form
+        role="search"
+        aria-label="从我的题库查找"
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          start(async () => {
+          startSearch(async () => {
+            setMsg(null);
             const res = await callAction(() => searchMyQuestionsAction(q));
-            if (res.ok) setResults(res.data);
+            if (!res.ok) return setMsg(res.message);
+            setResults(res.data);
+            setSearched(q.trim());
           });
         }}
       >
-        <Input aria-label="搜索我的题库" placeholder="搜索我的题库中的题干" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Button type="submit" variant="secondary" loading={pending}>
-          <Search className="size-4" aria-hidden="true" />
+        <Input type="search" aria-label="搜索我的题库" placeholder="输入题干关键词，回车搜索" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Button type="submit" variant="secondary" loading={searching}>
+          {!searching && <Search className="size-4" aria-hidden="true" />}
+          搜索
         </Button>
       </form>
+      <p className="text-xs text-ink-3" role="status" aria-live="polite">
+        {searching
+          ? "正在搜索…"
+          : searched === null
+            ? "留空直接搜索会列出最近的题目。"
+            : results.length
+              ? `${searched ? `包含「${searched}」的` : "最近的"}题目 ${results.length} 道，勾选后添加`
+              : searched
+                ? `没有找到包含「${searched}」的题目，换个关键词试试`
+                : "你的题库还没有题目"}
+      </p>
       <ul className={clsx("max-h-72 space-y-1", scrollArea())}>
         {results.map((r) => (
           <li key={r.id}>

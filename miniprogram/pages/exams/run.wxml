@@ -22,7 +22,7 @@
       <view wx:if="{{current.type === 'essay' || current.type === 'coding'}}" class="row">
         <button wx:for="{{ratingOptions}}" wx:key="id" class="button grow {{current.selfRating === item.id ? 'selected' : ''}}" data-rating="{{item.id}}" bindtap="rate" disabled="{{busy}}">{{item.name}}</button>
       </view>
-      <navigator wx:for="{{current.knowledge}}" wx:key="id" class="list-line spread" url="/pages/detail/index?kind=knowledge&amp;id={{item.id}}"><text>{{item.title}}</text><text>›</text></navigator>
+      <navigator wx:for="{{current.knowledge}}" wx:key="id" class="list-line spread" url="/pages/detail/index?kind=knowledge&id={{item.id}}"><text>{{item.title}}</text><text>›</text></navigator>
     </view>
     <view class="row wrap">
       <button class="button outline" data-index="{{position - 1}}" bindtap="go" disabled="{{busy || position === 0}}">上一题</button>

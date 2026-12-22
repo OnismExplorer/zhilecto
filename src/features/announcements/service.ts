@@ -60,6 +60,11 @@ export async function dismissAnnouncement(tx: Tx, id: string) {
     ON CONFLICT (owner_id, announcement_id) DO NOTHING`;
 }
 
+/** Undoes closing it (shortly after, from the same banner): it shows again on every device. */
+export async function restoreAnnouncement(tx: Tx, id: string) {
+  await tx`DELETE FROM announcement_dismissals WHERE announcement_id = ${id} AND ${tx.owner()}`;
+}
+
 export type AdminAnnouncement = Announcement & { dismissed: number; createdBy: string | null };
 
 export async function listAnnouncements(adminId: string): Promise<AdminAnnouncement[]> {
@@ -105,5 +110,25 @@ export async function deleteAnnouncement(adminId: string, id: string) {
     if (!row) throw new ActionFailure("NOT_FOUND", "公告不存在。");
     await tx`DELETE FROM announcements WHERE id = ${id}`;
     await audit(tx, actor, "announcement.delete", { id, label: row.title });
+  });
+}
+
+/**
+ * 下线: ends a showing (or scheduled) announcement now, keeping it and its closures; 重新上线
+ * shows it again without an end (from now, if it had not started). Both are in the audit log.
+ */
+export async function setAnnouncementLive(adminId: string, id: string, live: boolean) {
+  await withAdmin(async (tx) => {
+    const actor = await requireAdminActor(tx, adminId, "announcements.manage");
+    const [row] = await tx<{ title: string; startsAt: Date }[]>`SELECT title, starts_at FROM announcements WHERE id = ${id}`;
+    if (!row) throw new ActionFailure("NOT_FOUND", "公告不存在。");
+    if (live) {
+      await tx`UPDATE announcements SET ends_at = NULL, updated_at = ${tx.now} WHERE id = ${id}`;
+    } else {
+      // A scheduled one that never started ends where it would have begun.
+      const end = new Date(row.startsAt) > tx.now ? new Date(row.startsAt) : tx.now;
+      await tx`UPDATE announcements SET ends_at = ${end}, updated_at = ${tx.now} WHERE id = ${id}`;
+    }
+    await audit(tx, actor, live ? "announcement.republish" : "announcement.unpublish", { id, label: row.title });
   });
 }

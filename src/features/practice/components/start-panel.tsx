@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowRight, Dumbbell, Pause, Play } from "lucide-react";
+import { ArrowRight, Clock, Dumbbell, Pause, Play } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Segmented } from "@/components/ui/choice";
 import { Swap } from "@/components/ui/swap";
@@ -14,6 +14,7 @@ import { QUESTION_TYPES, type QuestionType } from "@/lib/question-types";
 import { endOpenSessionAction, startDailySessionAction, startPracticeSessionAction } from "../actions";
 import type { OpenSession } from "../service";
 import type { PracticeConfig, PracticePreset } from "../practice-config";
+import { planHint, type PlanStatus } from "../plan-status";
 import { FreePractice, type PracticeTag, type PracticeTopic } from "./free-practice";
 
 const PRESETS = [
@@ -32,6 +33,7 @@ export function StartPanel({
   hasOpenSession,
   dueCount,
   newAvailable,
+  status,
   reviewDone,
   topics,
   tags,
@@ -41,6 +43,8 @@ export function StartPanel({
   hasOpenSession: boolean;
   dueCount: number;
   newAvailable: number;
+  /** Ready now, due again later today, or done for today (see planStatus). */
+  status: PlanStatus;
   /** Shown in review mode when nothing is due and no new questions are left today. */
   reviewDone: string;
   topics: PracticeTopic[];
@@ -50,7 +54,9 @@ export function StartPanel({
 }) {
   const router = useRouter();
   const available = dueCount + newAvailable;
-  const [mode, setMode] = useState<Mode>(available > 0 ? "review" : "practice");
+  // 按计划复习 stays in view even when nothing is due right now: it says when the next one is.
+  const [mode, setMode] = useState<Mode>("review");
+  useRefreshWhenDue(status.kind === "later" ? status.nextDueAt : null);
   const [minutes, setMinutes] = useState(5);
   // The last free-practice setup started (reused by 结束它并新建).
   const [practice, setPractice] = useState<PracticeConfig | undefined>();
@@ -82,7 +88,7 @@ export function StartPanel({
         value={mode}
         onChange={(m) => (setMode(m), setError(null))}
         options={[
-          { value: "review", label: "按计划复习", hint: available ? `${available} 道可做` : "今日已完成" },
+          { value: "review", label: "按计划复习", hint: planHint(status) },
           { value: "practice", label: "自由练习", hint: "题型与数量自选" },
         ]}
       />
@@ -114,6 +120,22 @@ export function StartPanel({
                 今天按复习计划还有 {available} 道：到期 {dueCount} 道、新题 {newAvailable} 道（受每日新题上限限制）。先做到期题，不足时补充新题；
                 {available < 10 && "想多做一些，可以切换到「自由练习」。"}顶部计时只作参考，随时可以结束。
               </p>
+            </div>
+          ) : status.kind === "later" ? (
+            <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" role="status">
+              <div>
+                <h2 className="flex items-center gap-2 text-lg font-semibold">
+                  <Clock className="size-[18px] text-pine" aria-hidden="true" />
+                  下一道在 {status.nextLabel} 到期
+                </h2>
+                <p className="mt-1 text-sm text-ink-3">
+                  今天还有 {status.laterToday} 道题稍后到期（比如刚选了「不会」的题），到时间这里会出现「开始复习」，不用刷新页面。等待时可以先自由练习。
+                </p>
+              </div>
+              <Button variant="soft" onClick={() => setMode("practice")}>
+                <Dumbbell className="size-4" aria-hidden="true" />
+                先去自由练习
+              </Button>
             </div>
           ) : (
             <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -157,6 +179,29 @@ export function StartPanel({
       )}
     </div>
   );
+}
+
+/**
+ * Re-reads the page when the next question falls due, so 稍后到期 turns into 开始复习 on its own.
+ * Timers sleep with the tab, so coming back to the tab checks again.
+ */
+function useRefreshWhenDue(due: Date | null) {
+  const router = useRouter();
+  const at = due?.getTime() ?? null;
+  useEffect(() => {
+    if (at === null) return;
+    const check = () => {
+      if (Date.now() >= at) router.refresh();
+    };
+    // A second of slack: the server compares with its own clock.
+    const timer = setTimeout(() => router.refresh(), Math.min(Math.max(0, at - Date.now()) + 1000, 2 ** 31 - 1));
+    const onVisible = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [at, router]);
 }
 
 export function ContinueCard({ session }: { session: OpenSession }) {

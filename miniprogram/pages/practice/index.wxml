@@ -3,9 +3,9 @@
   <view wx:if="{{!session && busy}}" class="empty">正在加载练习…</view>
   <block wx:if="{{session}}">
     <view wx:if="{{summary}}" class="stack">
-      <view class="hero"><view class="title">练习总结</view><view class="muted">用时 {{elapsedLabel}}</view></view>
+      <view class="hero"><view class="title">{{stats.rated ? '这一组完成了' : '练习已结束'}}</view><view class="muted">{{session.kind === 'custom' ? '自由练习' : '今日复习'}} · 用时 {{elapsedLabel}}</view></view>
       <view class="card stack">
-        <view class="heading">完成 {{stats.rated}} 道 · 跳过 {{stats.skipped}} 道</view>
+        <view class="heading">完成 {{stats.rated}} 道 · 跳过 {{stats.skipped}} 道<text wx:if="{{stats.pending}}"> · {{stats.pending}} 道未作答</text></view>
         <view>答对 {{stats.right}} 道 · 部分正确 {{stats.partial}} 道 · 答错 {{stats.wrong}} 道</view>
       </view>
       <button wx:if="{{stats.missed.length}}" class="button primary block" bindtap="retryWrong" disabled="{{busy}}">重练 {{stats.missed.length}} 道错题</button>
@@ -39,14 +39,14 @@
       </view>
       <view wx:if="{{current.knowledge.length}}" class="card">
         <view class="subheading">关联知识点</view>
-        <navigator wx:for="{{current.knowledge}}" wx:key="id" class="list-line spread" url="/pages/detail/index?kind=knowledge&amp;id={{item.id}}"><text>{{item.title}}</text><text>›</text></navigator>
+        <navigator wx:for="{{current.knowledge}}" wx:key="id" class="list-line spread" url="/pages/detail/index?kind=knowledge&id={{item.id}}"><text>{{item.title}}</text><text>›</text></navigator>
       </view>
       <view class="row wrap">
         <button class="button outline" bindtap="previous" disabled="{{busy || position === 0}}">上一题</button>
-        <button wx:if="{{current.status === 'pending'}}" class="button outline" bindtap="skip" disabled="{{busy}}">跳过</button>
+        <button wx:if="{{current.status === 'pending' && session.running}}" class="button outline" bindtap="skip" disabled="{{busy}}">跳过</button>
         <button wx:else class="button primary" bindtap="next" disabled="{{busy}}">{{position + 1 === session.count ? '查看总结' : '下一题'}}</button>
       </view>
-      <view wx:if="{{session.status === 'active' || session.status === 'paused'}}" class="row section">
+      <view wx:if="{{session.running}}" class="row section">
         <button class="chip outline" bindtap="pause" disabled="{{busy}}">暂停</button>
         <button class="chip outline" bindtap="finish" disabled="{{busy}}">提前结束</button>
       </view>

@@ -20,3 +20,21 @@ export function partOfDay(hour: number) {
 
 /** "10.25" from "2026-10-25". */
 export const shortDay = (day: string) => `${Number(day.slice(5, 7))}.${Number(day.slice(8, 10))}`;
+
+/** The month `n` months from a "YYYY-MM" key. */
+export function shiftMonth(key: string, n: number) {
+  const [y, m] = key.split("-").map(Number);
+  const i = y * 12 + (m - 1) + n;
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+}
+
+/**
+ * The month /recap opens on: the last complete month, unless it has no study and the running
+ * month does (an active new user would otherwise land on an empty page). `months` are the months
+ * with any study.
+ */
+export function defaultRecapMonth(today: string, months: readonly string[]) {
+  const thisMonth = today.slice(0, 7);
+  const prev = shiftMonth(thisMonth, -1);
+  return !months.includes(prev) && months.includes(thisMonth) ? thisMonth : prev;
+}

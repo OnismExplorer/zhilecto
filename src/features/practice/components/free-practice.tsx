@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenText, BookmarkPlus, NotebookPen, Play, RotateCcw, Star, X } from "lucide-react";
+import { BookOpenText, BookmarkPlus, ChevronDown, NotebookPen, Play, RotateCcw, Star, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Segmented, ToggleChip } from "@/components/ui/choice";
@@ -61,6 +61,15 @@ export function FreePractice({
   const [presets, setPresets] = useState(initialPresets);
   const [saving, setSaving] = useState(false);
   const [pool, setPool] = useState<number | null>(null);
+  // 难度, 收藏 / 错题本 and the order are tucked under 更多条件 until wanted (or set by a saved combination).
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreSet = [
+    ...(difficulty.length && difficulty.length < 3 ? [difficulty.map((d) => DIFFICULTY_LABEL[d]).join("、")] : []),
+    ...(starred ? ["只练收藏"] : []),
+    ...(wrong ? ["只练错题本"] : []),
+    ...(order === "random" ? ["随机"] : []),
+  ];
+  const more = moreOpen || moreSet.length > 0;
   const tree = useMemo(() => topicTree(topics), [topics]);
   // Subtopics count towards their parent's total.
   const totals = useMemo(() => {
@@ -149,9 +158,11 @@ export function FreePractice({
 
       <div className="grid gap-5 sm:grid-cols-2">
         <fieldset>
-          <legend className="mb-2.5 text-sm font-medium text-ink">题量</legend>
+          <legend className="mb-2.5 text-sm font-medium text-ink">
+            本组最多 <span className="font-normal text-ink-3">（道）</span>
+          </legend>
           <div className="flex flex-wrap items-center gap-2">
-            <Segmented aria-label="题量" size="sm" value={COUNTS.includes(count) ? String(count) : ""} onChange={(v) => setCount(Number(v))} options={COUNTS.map((n) => ({ value: String(n), label: `${n}` }))} />
+            <Segmented aria-label="本组最多" size="sm" value={COUNTS.includes(count) ? String(count) : ""} onChange={(v) => setCount(Number(v))} options={COUNTS.map((n) => ({ value: String(n), label: `${n}` }))} />
             <div className="w-44">
               <NumberField aria-label="自定义题量" min={1} max={PRACTICE_MAX} value={count} onChange={(n) => setCount(Math.max(1, Math.min(PRACTICE_MAX, n)))} suffix="道" />
             </div>
@@ -185,6 +196,30 @@ export function FreePractice({
             options={tags.filter((t) => t.questionCount > 0).map((t) => ({ value: t.id, label: t.name, hint: t.questionCount }))}
           />
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <ToggleChip pressed={recite} onChange={setRecite} icon={<BookOpenText aria-hidden="true" />}>
+          背题模式
+        </ToggleChip>
+        <button
+          type="button"
+          aria-expanded={more}
+          aria-controls="practice-more"
+          disabled={moreSet.length > 0}
+          onClick={() => setMoreOpen(!moreOpen)}
+          className="zl-press ml-auto inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm text-ink-2 hover:bg-wash-2 hover:text-ink disabled:cursor-default disabled:hover:bg-transparent"
+        >
+          更多条件
+          {/* The chosen conditions are their own controls (below); here only a reminder. */}
+          <span className="text-xs text-ink-3" aria-hidden="true">
+            {moreSet.length ? moreSet.join(" · ") : "难度、收藏、错题本、顺序"}
+          </span>
+          <ChevronDown className={`size-4 transition-transform motion-reduce:transition-none ${more ? "rotate-180" : ""}`} aria-hidden="true" />
+        </button>
+      </div>
+      {more && (
+        <div id="practice-more" className="grid gap-5 rounded-2xl border border-line bg-wash-1/50 p-4 sm:grid-cols-2">
         <fieldset>
           <legend className="mb-2.5 text-sm font-medium text-ink">难度</legend>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="难度">
@@ -199,22 +234,14 @@ export function FreePractice({
             <span className="self-center pl-1 text-xs text-ink-3">{difficulty.length === 0 || difficulty.length === 3 ? "不限" : ""}</span>
           </div>
         </fieldset>
-      </div>
-
-      <div className="flex flex-wrap gap-2" role="group" aria-label="范围">
-        <ToggleChip pressed={starred} onChange={setStarred} tone="hard" icon={<Star className={starred ? "fill-current" : undefined} aria-hidden="true" />}>
-          只练收藏
-        </ToggleChip>
-        <ToggleChip pressed={wrong} onChange={setWrong} tone="again" icon={<NotebookPen aria-hidden="true" />}>
-          只练错题本
-        </ToggleChip>
-        <ToggleChip pressed={recite} onChange={setRecite} icon={<BookOpenText aria-hidden="true" />} className="sm:ml-auto">
-          背题模式
-        </ToggleChip>
-      </div>
-      {recite && <p className="-mt-2 text-xs text-ink-3">直接显示题目和答案，看完按掌握程度标记（同样计入复习安排），适合考前快速过一遍。</p>}
-
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-wrap gap-2 self-end" role="group" aria-label="范围">
+            <ToggleChip pressed={starred} onChange={setStarred} tone="hard" icon={<Star className={starred ? "fill-current" : undefined} aria-hidden="true" />}>
+              只练收藏
+            </ToggleChip>
+            <ToggleChip pressed={wrong} onChange={setWrong} tone="again" icon={<NotebookPen aria-hidden="true" />}>
+              只练错题本
+            </ToggleChip>
+          </div>
         <fieldset>
           <legend className="mb-2.5 text-sm font-medium text-ink">出题顺序</legend>
           <Segmented
@@ -228,6 +255,11 @@ export function FreePractice({
             ]}
           />
         </fieldset>
+        </div>
+      )}
+      {recite && <p className="-mt-2 text-xs text-ink-3">直接显示题目和答案，看完按掌握程度标记（同样计入复习安排），适合考前快速过一遍。</p>}
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-end">
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
           <Button variant="ghost" onClick={() => setSaving(true)} disabled={!types.length}>
             <BookmarkPlus className="size-4" aria-hidden="true" />

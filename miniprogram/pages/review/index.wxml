@@ -6,11 +6,11 @@
     <view class="row wrap section">
       <button class="button outline" bindtap="toggle" disabled="{{busy}}">{{resolved ? '返回待巩固' : '查看已掌握'}}</button>
       <button wx:if="{{!resolved && items.length}}" class="button primary" bindtap="practice" disabled="{{busy}}">练错题</button>
-      <navigator wx:if="{{!resolved && items.length}}" class="button" url="/pages/runner/index?mode=exam&amp;source=wrong">错题组卷</navigator>
+      <navigator wx:if="{{!resolved && items.length}}" class="button" url="/pages/runner/index?mode=exam&source=wrong">错题组卷</navigator>
     </view>
     <view wx:if="{{!items.length}}" class="empty">{{resolved ? '没有已掌握的错题' : '没有待巩固的错题'}}</view>
     <view wx:for="{{items}}" wx:key="questionId" class="card stack">
-      <navigator url="/pages/detail/index?kind=question&amp;id={{item.questionId}}" class="subheading clamp">{{item.prompt}}</navigator>
+      <navigator url="/pages/detail/index?kind=question&id={{item.questionId}}" class="subheading clamp">{{item.prompt}}</navigator>
       <view class="row spread"><text class="muted">错 {{item.wrongCount}} 次 · 连对 {{item.correctStreak}} 次</text><button class="chip outline" data-id="{{item.questionId}}" bindtap="remove" disabled="{{busy}}">移出</button></view>
     </view>
   </block>
@@ -30,7 +30,7 @@
   </block>
   <block wx:if="{{mode === 'quick' && ready}}">
     <view wx:if="{{!items.length}}" class="empty">暂无可速览的知识点</view>
-    <navigator wx:for="{{items}}" wx:key="id" class="card stack" url="/pages/detail/index?kind=knowledge&amp;id={{item.id}}">
+    <navigator wx:for="{{items}}" wx:key="id" class="card stack" url="/pages/detail/index?kind=knowledge&id={{item.id}}">
       <view class="subheading">{{item.title}}</view><view class="muted">{{item.topicName}}</view>
       <md-view source="{{item.summary || item.excerpt}}" />
     </navigator>

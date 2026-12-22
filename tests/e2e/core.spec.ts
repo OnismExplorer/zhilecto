@@ -6,7 +6,8 @@ test("login → knowledge → linked question → search → practice → self-r
   await login(page, email);
   await expect(page.getByText("题库还是空的")).toBeVisible();
   await expect(page.getByRole("link", { name: "新增题目" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "导入模板" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "批量导入" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "试练 1 道示例题" })).toBeVisible();
 
   // Knowledge item
   await go(page, "/knowledge/new");
@@ -60,9 +61,13 @@ test("login → knowledge → linked question → search → practice → self-r
   await page.getByRole("button", { name: /熟悉/ }).click();
   await expect(page.getByRole("heading", { name: "这一组完成了" })).toBeVisible();
   await expect(page.getByText(/已自评 1 道 · 跳过 0 道/)).toBeVisible();
-  // Open questions count through the self-rating; the ring shows the accuracy and the time is shown.
-  await expect(page.getByText("其中 1 道问答 / 编程题按自评折算", { exact: false })).toBeVisible();
-  await expect(page.getByText("正确率 %")).toBeVisible();
+  // Only self-rated: shown as mastery (not right / wrong), with when it comes back.
+  await expect(page.getByText("掌握度按自评折算", { exact: false })).toBeVisible();
+  await expect(page.getByText("掌握度 %")).toBeVisible();
+  await expect(page.getByText("正确率 %")).toHaveCount(0);
+  const next = page.getByRole("region", { name: "下次复习" });
+  await expect(next).toContainText("「熟悉」1 道");
+  await expect(next).toContainText(/明天 \d\d:\d\d/);
 
   // Record and next review on the detail page
   await go(page, "/questions");

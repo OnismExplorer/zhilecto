@@ -52,6 +52,12 @@ export function localMidnight(key: string, tz: string): Date {
   return new Date(guess);
 }
 
+/** The UTC instant at which the local calendar day after the one containing `now` begins in `tz`. */
+export function startOfNextLocalDay(now: Date, tz: string): Date {
+  const [y, m, d] = localDateKey(now, tz).split("-").map(Number);
+  return localMidnight(new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10), tz);
+}
+
 /** Local calendar date key, e.g. "2026-10-25". */
 export function localDateKey(date: Date, tz: string): string {
   const p = zonedParts(date, tz);

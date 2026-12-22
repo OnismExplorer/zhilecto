@@ -86,6 +86,7 @@ export function InterviewRunner({ interview }: { interview: Interview }) {
   async function submit() {
     if (!current) return;
     if (rec.state === "recording") rec.stop();
+    else if (rec.state === "requesting") rec.cancel();
     setError(null);
     start(async () => {
       // Wait a tick for the recorder to flush its last chunk.
@@ -152,7 +153,16 @@ export function InterviewRunner({ interview }: { interview: Interview }) {
           <div className="mt-6">
             {voice && (
               <div className="mb-3 flex flex-wrap items-center gap-3">
-                {rec.state !== "recording" ? (
+                {rec.state === "requesting" ? (
+                  <>
+                    <Button variant="secondary" loading disabled>
+                      正在请求麦克风
+                    </Button>
+                    <Button variant="ghost" onClick={rec.cancel}>
+                      取消
+                    </Button>
+                  </>
+                ) : rec.state !== "recording" ? (
                   <Button variant="secondary" onClick={() => void rec.start()}>
                     <Mic className="size-4" aria-hidden="true" />
                     口述回答
@@ -217,8 +227,11 @@ export function InterviewRunner({ interview }: { interview: Interview }) {
   if (!current) {
     return (
       <div className="space-y-5">
-        <h1 className="text-title font-semibold tracking-tight">所有题目都已作答</h1>
-        <p className="text-ink-3">结束面试后可以回放每道题的回答，对照参考答案自评。</p>
+        <h1 className="text-title font-semibold tracking-tight">本场题目已处理</h1>
+        <p className="text-ink-2">
+          作答 {answers.filter((a) => a.status !== "skipped").length} 道 · 跳过 {answers.filter((a) => a.status === "skipped").length} 道
+        </p>
+        <p className="text-ink-3">结束面试后可以回放作答过的题，对照参考答案自评；跳过的题不计入。</p>
         <Button
           variant="primary"
           size="lg"
@@ -260,7 +273,19 @@ export function InterviewRunner({ interview }: { interview: Interview }) {
         {remaining !== null && remaining <= 0 && <p className="mt-3 text-sm text-again">时间到。可以继续说完，或提交进入下一题。</p>}
         {voice && (
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            {rec.state !== "recording" ? (
+            {rec.state === "requesting" ? (
+              <>
+                <Button variant="primary" loading disabled>
+                  正在请求麦克风
+                </Button>
+                <Button variant="ghost" onClick={rec.cancel}>
+                  取消
+                </Button>
+                <span role="status" className="basis-full text-xs text-ink-3">
+                  请在浏览器提示中允许使用麦克风；一直没有反应的话，可以取消，直接在下方用文字作答。
+                </span>
+              </>
+            ) : rec.state !== "recording" ? (
               <Button variant={rec.blob ? "secondary" : "primary"} onClick={() => void rec.start()}>
                 <Mic className="size-4" aria-hidden="true" />
                 {rec.blob ? "重新录音" : "开始录音"}

@@ -71,16 +71,27 @@ type QueueItem = {
   reports: { reason: string; createdAt: string }[];
 };
 
+/** Each kind of queued post: what it is, and what its two buttons do. */
+function queueKind(item: QueueItem) {
+  const n = item.reports.length;
+  if (item.status === "pending") return { badge: "待审核", tone: "warning" as const, keep: "公开", keepDone: "已公开，作者会收到通知。", drop: "下架", note: "下架原因（作者会看到）" };
+  if (item.status === "published")
+    return { badge: `公开 · 被举报 ${n} 次`, tone: "neutral" as const, keep: `维持公开，清除这 ${n} 条举报`, keepDone: "已维持公开，这轮举报已清除。", drop: "隐藏", note: "隐藏原因（作者会看到）" };
+  return { badge: `已隐藏待复核 · 举报 ${n} 次`, tone: "warning" as const, keep: "恢复公开，清除举报", keepDone: "已恢复公开，作者会收到通知。", drop: "下架", note: "下架原因（作者会看到）" };
+}
+
 function QueueCard({ item }: { item: QueueItem }) {
   const { pending, msg, run } = useRun();
   const [note, setNote] = useState("");
+  const k = queueKind(item);
   return (
     <li className="space-y-3 rounded-2xl border border-line bg-surface p-5" data-testid="queue-item">
       <p className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
-        <Badge tone="warning">{item.status === "pending" ? "待审核" : `被举报 ${item.reports.length} 次`}</Badge>
+        <Badge tone={k.tone}>{k.badge}</Badge>
         <span>{item.authorEmail}{item.anonymous && "（匿名发布）"}</span>
         {item.aiAssisted && <Badge tone="outline">含 AI 生成内容</Badge>}
       </p>
+      {item.status === "published" && <p className="text-xs text-ink-3">举报还没到自动隐藏的次数，这篇题解目前仍对所有人可见。</p>}
       <p className="text-sm text-ink-3">题目：{item.question}</p>
       <Markdown className="text-sm">{item.bodyMd}</Markdown>
       {item.code && (
@@ -89,15 +100,15 @@ function QueueCard({ item }: { item: QueueItem }) {
         </pre>
       )}
       {item.reports.length > 0 && <p className="text-xs text-ink-3">举报原因：{item.reports.map((r) => r.reason).join("、")}</p>}
-      <Textarea rows={2} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="下架原因（作者会看到）" aria-label="下架原因" />
-      <div className="flex gap-2">
-        <Button size="sm" variant="primary" loading={pending} onClick={() => run(() => callAction(() => decideSolutionAction(item.id, "publish")))}>
+      <Textarea rows={2} value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder={k.note} aria-label={k.note} />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="primary" loading={pending} onClick={() => run(() => callAction(() => decideSolutionAction(item.id, "publish")), k.keepDone)}>
           <Check className="size-3.5" aria-hidden="true" />
-          公开
+          {k.keep}
         </Button>
         <Button size="sm" variant="danger" loading={pending} onClick={() => run(() => callAction(() => decideSolutionAction(item.id, "reject", note)))}>
           <X className="size-3.5" aria-hidden="true" />
-          下架
+          {k.drop}
         </Button>
       </div>
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}

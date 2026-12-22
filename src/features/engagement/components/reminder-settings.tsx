@@ -2,12 +2,14 @@
 
 import { BellRing } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/choice";
 import { Field, Select } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { callAction } from "@/lib/result";
-import { pushKeyAction, reminderSettingsAction, subscribePushAction, testPushAction, unsubscribePushAction, weeklyNoticesAction, winbackSettingsAction } from "../actions";
+import { subscribeDevice, type PushFailure } from "../push-device";
+import { reminderSettingsAction, subscribePushAction, testPushAction, unsubscribePushAction, weeklyNoticesAction, winbackSettingsAction } from "../actions";
 
 const TIMES = Array.from({ length: 36 }, (_, i) => {
   const m = 6 * 60 + i * 30;
@@ -15,11 +17,6 @@ const TIMES = Array.from({ length: 36 }, (_, i) => {
 });
 
 type DeviceState = "unsupported" | "denied" | "off" | "on";
-
-const urlB64ToUint8 = (b64: string) => {
-  const s = atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(s, (c) => c.charCodeAt(0));
-};
 
 /** Daily reminder time and this device's notification subscription. */
 export function ReminderSettings({
@@ -29,6 +26,7 @@ export function ReminderSettings({
   groupDigest: initialDigest = true,
   challengeReminder: initialChallenge = true,
   devices,
+  publicKey,
 }: {
   enabled: boolean;
   time: string;
@@ -36,6 +34,8 @@ export function ReminderSettings({
   groupDigest?: boolean;
   challengeReminder?: boolean;
   devices: number;
+  /** The server's VAPID key, ready before the click so the permission request needs no await first. */
+  publicKey: string | null;
 }) {
   const [groupDigest, setGroupDigest] = useState(initialDigest);
   const [challengeReminder, setChallengeReminder] = useState(initialChallenge);
@@ -55,6 +55,8 @@ export function ReminderSettings({
   const [winback, setWinbackOn] = useState(initialWinback);
   const [time, setTime] = useState(initialTime);
   const [device, setDevice] = useState<DeviceState>("off");
+  // Why the last attempt stopped; stays next to the button until the next try.
+  const [problem, setProblem] = useState<Pick<PushFailure, "title" | "hint"> | null>(null);
   const [pending, start] = useTransition();
 
   useEffect(() => {
@@ -77,26 +79,29 @@ export function ReminderSettings({
       else toast({ tone: "error", title: res.message });
     });
 
-  const enableDevice = () =>
+  const enableDevice = () => {
+    setProblem(null);
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return setDevice("unsupported");
+    // Started synchronously: the permission prompt has to go out inside the click.
+    const attempt = subscribeDevice({ production: process.env.NODE_ENV === "production", publicKey, notification: Notification, serviceWorker: navigator.serviceWorker });
     start(async () => {
-      const key = await callAction(() => pushKeyAction());
-      if (!key.ok || !key.data.publicKey) {
-        toast({ tone: "error", title: "服务器没有配置推送密钥" });
+      const result = await attempt;
+      if (!result.ok) {
+        setDevice(result.reason === "denied" ? "denied" : "off");
+        setProblem(result);
+        toast({ tone: "error", title: result.title });
         return;
       }
-      if ((await Notification.requestPermission()) !== "granted") {
-        setDevice("denied");
-        toast({ tone: "error", title: "浏览器没有允许通知", description: "可以在浏览器的网站设置中重新允许。" });
-        return;
-      }
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8(key.data.publicKey) });
-      const res = await callAction(() => subscribePushAction({ endpoint: sub.endpoint, userAgent: navigator.userAgent.slice(0, 300) }));
+      const res = await callAction(() => subscribePushAction({ endpoint: result.endpoint, userAgent: navigator.userAgent.slice(0, 300) }));
       if (res.ok) {
         setDevice("on");
         toast({ tone: "success", title: "这台设备会收到提醒" });
-      } else toast({ tone: "error", title: res.message });
+      } else {
+        setProblem({ title: res.message, hint: "这台设备的订阅没有保存到服务器，可以再点一次重试。" });
+        toast({ tone: "error", title: res.message });
+      }
     });
+  };
 
   const disableDevice = () =>
     start(async () => {
@@ -195,7 +200,13 @@ export function ReminderSettings({
               onClick={() =>
                 start(async () => {
                   const res = await callAction(() => testPushAction());
-                  toast(res.ok ? { tone: "success", title: `已发送测试通知（${res.data.sent}/${res.data.total}）` } : { tone: "error", title: res.message });
+                  toast(
+                    !res.ok
+                      ? { tone: "error", title: res.message }
+                      : res.data.sent < res.data.total
+                        ? { tone: "error", title: `测试通知没有全部送出（${res.data.sent}/${res.data.total}）`, description: res.data.problem ?? undefined }
+                        : { tone: "success", title: `已发送测试通知（${res.data.sent}/${res.data.total}）` },
+                  );
                 })
               }
             >
@@ -207,6 +218,11 @@ export function ReminderSettings({
           </>
         )}
       </div>
+      {problem && device !== "on" && (
+        <Alert tone="warning" title={problem.title}>
+          {problem.hint}
+        </Alert>
+      )}
     </section>
   );
 }

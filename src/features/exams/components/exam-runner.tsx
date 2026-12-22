@@ -242,6 +242,9 @@ export function ExamRunner({ exam, judge }: Props) {
   const current = items[index];
   const answeredCount = items.filter((i) => isAnswered(responses[i.id])).length;
   const unanswered = items.length - answeredCount;
+  // Open questions are scored only once rated by oneself (after submitting): said before submitting.
+  const essayCount = items.filter((i) => i.type === "essay").length;
+  const codingCount = items.filter((i) => i.type === "coding").length;
   const flaggedCount = items.filter((i) => flagged[i.id]).length;
 
   const setResponse = (r: Response) => {
@@ -383,7 +386,8 @@ export function ExamRunner({ exam, judge }: Props) {
             </div>
           </div>
           {remaining !== null ? <CountdownDisplay ms={remaining} /> : <ElapsedBadge startedAt={exam.startedAt} now={exam.now} />}
-          <Button variant="primary" size="sm" onClick={() => setConfirmOpen(true)} disabled={submitting || timeUp} className="hidden sm:inline-flex">
+          {/* One primary 交卷 per screen: below lg the bottom bar has it, so this one is hidden there. */}
+          <Button variant="secondary" size="sm" onClick={() => setConfirmOpen(true)} disabled={submitting || timeUp} className="hidden lg:inline-flex">
             <Send className="size-4" aria-hidden="true" />
             交卷
           </Button>
@@ -455,10 +459,16 @@ export function ExamRunner({ exam, judge }: Props) {
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
             ) : (
-              <Button variant="primary" onClick={() => setConfirmOpen(true)} disabled={submitting || timeUp}>
-                <Send className="size-4" aria-hidden="true" />
-                检查并交卷
-              </Button>
+              <>
+                <Button variant="secondary" onClick={() => setConfirmOpen(true)} disabled={submitting || timeUp} className="lg:hidden">
+                  <Send className="size-4" aria-hidden="true" />
+                  检查并交卷
+                </Button>
+                <Button variant="primary" onClick={() => setConfirmOpen(true)} disabled={submitting || timeUp} className="hidden lg:inline-flex">
+                  <Send className="size-4" aria-hidden="true" />
+                  检查并交卷
+                </Button>
+              </>
             )}
           </div>
         </main>
@@ -493,6 +503,8 @@ export function ExamRunner({ exam, judge }: Props) {
             {unanswered > 0 ? `还有 ${unanswered} 道未作答，未作答按错误计分（不会进入错题本）` : "全部作答完成，辛苦了"}
             {flaggedCount > 0 && `，有 ${flaggedCount} 道标记了待检查`}
             ，交卷后立即判分并显示解析
+            {essayCount > 0 && `；其中 ${essayCount} 道问答题要你对照参考答案自评，自评后才计入得分`}
+            {codingCount > 0 && `；编程题按测试用例评测，没有测试用例的同样需要自评`}
           </>
         }
         footer={

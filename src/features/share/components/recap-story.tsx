@@ -12,6 +12,7 @@ import { prefersReducedMotion } from "@/lib/motion/spring";
 import { useSwipeNav } from "@/lib/motion/swipe";
 import { shareRecapAction } from "../actions";
 import { partOfDay, periodName, shortDay } from "../recap-text";
+import { RecapMonthNav } from "./recap-month-nav";
 import type { RecapCard } from "../types";
 import { ShareDialog } from "./share-card";
 
@@ -358,8 +359,9 @@ export function RecapStory({ data, thisYear, periods }: { data: RecapCard; thisY
             </button>
           ))}
         </div>
-        <div className="flex h-12 items-center justify-between">
-          <span className="text-sm font-medium text-ink-3">知拾 · 学习回顾</span>
+        <div className="flex h-12 items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-sm font-medium text-ink-3">知拾 · 学习回顾</span>
+          {data.period === "month" && <RecapMonthNav month={data.key} current={data.ongoing} thisYear={thisYear} />}
           <Link href="/today" aria-label="关闭回顾" className="-mr-2 flex size-11 items-center justify-center rounded-xl text-ink-3 hover:bg-paper-2 hover:text-ink">
             <X className="size-5" aria-hidden="true" />
           </Link>

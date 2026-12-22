@@ -60,3 +60,25 @@ test("拾光日历 grows a plant per day and walks back through the months", asy
   await page.keyboard.press("Tab");
   await expect(page.getByRole("tooltip").filter({ hasText: "当天学了，但还没到每日目标（10 次）。" })).toBeVisible();
 });
+
+test("学习回顾 opens this month when only this month has study, and steps back to last month", async ({ page }) => {
+  const email = await createAccount("recap-new");
+  await login(page, email);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" }).format(new Date());
+  const thisMonth = today.slice(0, 7);
+  const lastMonth = shift(`${thisMonth}-01`, -1).slice(0, 7);
+  const [u] = await withAdmin((tx) => tx<{ id: string }[]>`SELECT id FROM users WHERE email = ${email}`);
+  await withAdmin(async (tx) => {
+    await tx`INSERT INTO activity_days (owner_id, day, count) VALUES (${u.id}, ${today}, 6) ON CONFLICT (owner_id, day) DO UPDATE SET count = 6`;
+  }, u.id);
+  await go(page, "/recap");
+  await expect(page).toHaveURL(new RegExp(`/recap/${thisMonth}$`));
+  await expect(page.getByText("还没有学习记录")).toHaveCount(0);
+  const nav = page.getByRole("navigation", { name: "切换月份" });
+  await expect(nav.getByRole("link", { name: /^下一个月/ })).toHaveCount(0);
+  await nav.getByRole("link", { name: /^上一个月/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/recap/${lastMonth}$`));
+  await expect(page.getByRole("heading", { name: /还没有学习记录/ })).toBeVisible();
+  await page.getByRole("navigation", { name: "切换月份" }).getByRole("link", { name: /^下一个月/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/recap/${thisMonth}$`));
+});

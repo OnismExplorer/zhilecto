@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { TaxonomyLabel } from "@/components/content/taxonomy-label";
-import { FileUp, Library, Plus, SearchX, Star } from "lucide-react";
+import { FileUp, Library, Play, Plus, SearchX, Star } from "lucide-react";
 import Link from "next/link";
 import { RatingBadge, Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
@@ -94,12 +94,16 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/questi
                 </Link>
                 <Link href="/manage/import" className={buttonClass("secondary")}>
                   <FileUp className="size-4" aria-hidden="true" />
-                  导入 CSV
+                  批量导入
+                </Link>
+                <Link href="/try" className={buttonClass("ghost")}>
+                  <Play className="size-4" aria-hidden="true" />
+                  试练 1 道示例题
                 </Link>
               </>
             }
           >
-            把面经中的题目和你的总结录入进来，就可以开始每日复习。
+            把面经中的题目和你的总结录入进来，就可以开始每日复习。不确定练习怎么进行，可以先试练 1 道示例题（不会存进题库）。
           </EmptyState>
         )
       ) : (

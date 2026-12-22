@@ -11,6 +11,7 @@ import postgres from "postgres";
 import { createConnection, type RowDataPacket } from "mysql2/promise";
 import { allowPublicKeyRetrieval } from "../src/lib/db/mysql-options";
 import { configuredDialect } from "../src/lib/db/core";
+import { ER_BINLOG_CREATE_ROUTINE_NEED_SUPER, explainTriggerFailure } from "../src/lib/db/mysql-migration-errors";
 
 async function pending(dir: string, applied: Set<string>) {
   const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
@@ -117,6 +118,16 @@ async function migrateMysql() {
           const [installed] = await connection.execute<RowDataPacket[]>(
             "SELECT 1 FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME=?", [trigger[1]]);
           if (installed.length) continue;
+          try {
+            await connection.query(sql);
+          } catch (err) {
+            // Binary logging refuses triggers to an account without SUPER (1419): say who can fix it.
+            if ((err as { errno?: number }).errno !== ER_BINLOG_CREATE_ROUTINE_NEED_SUPER) throw err;
+            const vars = await connection.query<RowDataPacket[]>("SELECT @@log_bin AS logBin, @@log_bin_trust_function_creators AS trust")
+              .then(([[row]]) => row, () => undefined);
+            throw explainTriggerFailure(err, { migration: migration.name, trigger: trigger[1], logBin: vars?.logBin, trustCreators: vars?.trust });
+          }
+          continue;
         }
         await connection.query(sql);
       }

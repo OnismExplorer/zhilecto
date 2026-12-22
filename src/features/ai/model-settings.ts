@@ -35,7 +35,9 @@ export async function modelSettingsView(userId: string) {
     if (shared && !admin) shared.baseUrl = "";
     const requests = await tx<AccessRequest[]>`SELECT r.user_id,u.email,r.status,r.reason,r.review_note FROM ai_access_requests r JOIN users u ON u.id=r.user_id
       WHERE ${admin ? tx.raw("1=1") : tx`r.user_id=${userId}`} ORDER BY r.updated_at DESC`;
-    return { admin, personal: summary(rows.find((r) => r.scope === userId)), shared, requests: [...requests] };
+    // Approval is the right to use the shared model; whether it can be used right now is this.
+    const sharedAvailable = !!shared && shared.enabled && shared.hasKey;
+    return { admin, personal: summary(rows.find((r) => r.scope === userId)), shared, sharedAvailable, requests: [...requests] };
   });
 }
 export type ModelSettingsView = Awaited<ReturnType<typeof modelSettingsView>>;

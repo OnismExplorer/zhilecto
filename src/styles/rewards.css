@@ -199,6 +199,13 @@
     border-radius 420ms var(--spring-smooth);
   animation: zl-fade-in 260ms ease-out both;
 }
+/* Guides do not block the page: a light wash only, so what is around the target stays readable and usable. */
+.zl-tour-spot[data-soft] {
+  box-shadow:
+    0 0 0 9999px rgb(var(--shade) / 0.14),
+    0 0 0 2px color-mix(in oklab, var(--sun) 75%, transparent),
+    0 0 26px 6px color-mix(in oklab, var(--sun) 30%, transparent);
+}
 /* A soft ring breathes round the hole. */
 .zl-tour-spot::after {
   content: "";

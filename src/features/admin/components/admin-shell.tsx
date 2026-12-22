@@ -1,11 +1,11 @@
 "use client";
 
 import { clsx } from "clsx";
-import { ArrowLeft, Bot, Bug, Inbox, LayoutDashboard, Megaphone, MessageSquareWarning, ScrollText, ServerCog, ShieldCheck, Ticket, Users } from "lucide-react";
+import { ArrowLeft, Bot, Bug, ChevronDown, Inbox, LayoutDashboard, Megaphone, MessageSquareWarning, ScrollText, ServerCog, ShieldCheck, Ticket, Users } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { UserAvatar } from "@/components/shell/user-avatar";
 import { PAGE_PERMISSION, type Permission } from "../permissions";
 
@@ -26,8 +26,8 @@ const NAV = [
 ];
 
 /**
- * The administration console's frame: its own navigation (a sidebar on wide screens, a scrolling
- * row under the top bar on phones) and a way back to the app. It shows the sections this account's
+ * The administration console's frame: its own navigation (a sidebar on wide screens; on phones a
+ * scrolling row under the top bar plus 全部栏目, which lays every section out) and a way back to the app. It shows the sections this account's
  * roles allow, but only lays things out; access is decided on the server for every page and
  * action (features/admin/guard).
  */
@@ -46,6 +46,25 @@ export function AdminShell({
   const nav = NAV.filter(({ href }) => !(href in PAGE_PERMISSION) || permissions.includes(PAGE_PERMISSION[href as keyof typeof PAGE_PERMISSION]));
   const active = (href: string, exact?: boolean) => (exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
   const count = (key?: keyof Badges) => (key ? badges[key] : 0);
+  // Narrow screens: the sections scroll in a row (the current one brought into view), and 全部栏目
+  // lays them all out, so none is out of reach or out of sight.
+  const [all, setAll] = useState(false);
+  const [openedOn, setOpenedOn] = useState(pathname);
+  if (openedOn !== pathname) {
+    setOpenedOn(pathname);
+    setAll(false);
+  }
+  const row = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    row.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [pathname]);
+  useEffect(() => {
+    if (!all) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setAll(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [all]);
+  const current = nav.find(({ href, exact }) => active(href, exact));
   return (
     <div className="min-h-dvh">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-line bg-[color-mix(in_oklab,var(--paper-2)_55%,transparent)] px-3 py-5 lg:flex">
@@ -104,26 +123,63 @@ export function AdminShell({
             返回应用
           </Link>
         </div>
-        <nav aria-label="后台导航" className="overflow-x-auto px-3 pb-2 [scrollbar-width:none]">
-          <ul className="flex gap-1">
-            {nav.map(({ href, label, exact, badge }) => {
-              const on = active(href, exact);
-              const n = count(badge);
-              return (
-                <li key={href}>
-                  <Link
-                    href={href}
-                    aria-current={on ? "page" : undefined}
-                    className={clsx("flex h-8 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap", on ? "bg-pine text-on-pine" : "text-ink-2 hover:bg-wash-2")}
-                  >
-                    {label}
-                    {n > 0 && <span className={clsx("tabular text-2xs", on ? "text-on-pine/80" : "text-again")}>{n}</span>}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
+        <div className="flex items-center gap-1 pb-2 pl-3 pr-2">
+          <nav aria-label="后台导航" className="min-w-0 flex-1 overflow-x-auto [mask-image:linear-gradient(90deg,black_85%,transparent)] [scrollbar-width:none]">
+            <ul ref={row} className="flex gap-1 pr-6">
+              {nav.map(({ href, label, exact, badge }) => {
+                const on = active(href, exact);
+                const n = count(badge);
+                return (
+                  <li key={href}>
+                    <Link
+                      href={href}
+                      aria-current={on ? "page" : undefined}
+                      className={clsx("flex h-8 items-center gap-1.5 rounded-full px-3 text-sm whitespace-nowrap", on ? "bg-pine text-on-pine" : "text-ink-2 hover:bg-wash-2")}
+                    >
+                      {label}
+                      {n > 0 && <span className={clsx("tabular text-2xs", on ? "text-on-pine/80" : "text-again")}>{n}</span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+          <button
+            type="button"
+            aria-expanded={all}
+            aria-controls="admin-all-sections"
+            onClick={() => setAll(!all)}
+            className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface px-2.5 text-sm text-ink-2 hover:text-ink"
+          >
+            全部栏目
+            <span className="sr-only">（共 {nav.length} 个{current ? `，当前：${current.label}` : ""}）</span>
+            <ChevronDown className={clsx("size-4 transition-transform motion-reduce:transition-none", all && "rotate-180")} aria-hidden="true" />
+          </button>
+        </div>
+        {all && (
+          <nav id="admin-all-sections" aria-label="全部后台栏目" className="border-t border-line/70 px-3 py-3">
+            <ul className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+              {nav.map(({ href, label, icon: Icon, exact, badge }) => {
+                const on = active(href, exact);
+                const n = count(badge);
+                return (
+                  <li key={href}>
+                    <Link
+                      href={href}
+                      aria-current={on ? "page" : undefined}
+                      onClick={() => setAll(false)}
+                      className={clsx("flex h-10 items-center gap-2 rounded-lg px-3 text-sm", on ? "bg-surface font-medium text-ink shadow-[0_1px_2px_rgb(var(--shade)/0.08)]" : "text-ink-2 hover:bg-wash-2")}
+                    >
+                      <Icon className={clsx("size-4 shrink-0", on ? "text-pine" : "text-ink-3")} aria-hidden="true" />
+                      <span className="truncate">{label}</span>
+                      {n > 0 && <span className="tabular ml-auto text-2xs text-again">{n}</span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        )}
       </header>
 
       <main className="lg:pl-56">

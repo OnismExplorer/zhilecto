@@ -10,7 +10,8 @@ import { buttonClass } from "@/components/ui/button";
 import { ResultReport, type ReviewItem } from "@/components/content/result-report";
 import { computeAccuracy, itemScore } from "@/lib/metrics";
 import { masteryGroups } from "@/lib/mastery";
-import { RATING_LABEL } from "@/lib/review/scheduler";
+import { RATING_LABEL, RATINGS } from "@/lib/review/scheduler";
+import { describeDue } from "@/lib/time";
 import type { SessionItemView } from "../service";
 
 /** End-of-session report: accuracy, time, encouragement and a review of what went wrong. */
@@ -18,6 +19,7 @@ export function SessionSummary({
   sessionId,
   items,
   kind,
+  timezone,
   elapsedMs,
   onReviewWrong,
 }: {
@@ -68,8 +70,35 @@ export function SessionSummary({
       note: i.isCorrect === false ? ((i.score ?? 0) > 0 ? `部分正确 ${Math.round((i.score ?? 0) * 100)}%` : "回答错误") : `自评：${RATING_LABEL.again}`,
     }));
 
+  // When the rated questions come back, the soonest per rating ("不会" ones the same day).
+  const now = new Date();
+  const comeback = RATINGS.map((r) => {
+    const these = rated.filter((i) => i.rating === r);
+    const due = these.map((i) => (i.nextDueAt ? new Date(i.nextDueAt) : new Date(now.getTime() + i.previews[r] * 1000))).sort((a, b) => a.getTime() - b.getTime())[0];
+    return { rating: r, n: these.length, when: due ? describeDue(due, now, timezone) : "" };
+  }).filter((c) => c.n > 0);
+  const nextReview = comeback.length ? (
+    <section aria-labelledby="next-review" className="rounded-2xl border border-line bg-surface px-5 py-4 shadow-soft">
+      <h2 id="next-review" className="text-sm font-semibold">
+        下次复习
+      </h2>
+      <ul className="mt-2 space-y-1 text-sm text-ink-2">
+        {comeback.map((c) => (
+          <li key={c.rating} className="flex justify-between gap-4">
+            <span>
+              「{RATING_LABEL[c.rating]}」{c.n} 道
+            </span>
+            <span className="tabular text-ink">{c.n > 1 ? `最早 ${c.when}` : c.when}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-ink-3">到时会出现在「今日 → 按计划复习」里。</p>
+    </section>
+  ) : undefined;
+
   return (
     <ResultReport
+      nextReview={nextReview}
       title={rated.length > 0 ? "这一组完成了" : "练习已结束"}
       subtitle={
         <>

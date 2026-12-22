@@ -45,4 +45,55 @@ describe("local Docker execution", () => {
     expect(command).not.toHaveBeenCalled();
     expect(() => createDockerRunner({ image: "--privileged evil" })).toThrow();
   });
+
+});
+
+describe("local Docker cleanup when the CLI stalls", () => {
+  const fast = { attempts: 3, timeoutMs: 20, delayMs: 1, resweepMs: [30] };
+  const one = { ...problem, cases: [problem.cases[0]] };
+  /** A docker CLI that hangs until its signal fires (as `docker` does when the daemon stalls). */
+  const hang = (signal?: AbortSignal) => new Promise<never>((_, reject) => signal?.addEventListener("abort", () => reject(new Error("Docker command aborted")), { once: true }));
+  const nameOf = (command: ReturnType<typeof vi.fn<Command>>) => { const run = command.mock.calls.find((c) => c[0][0] === "run")![0]; return run[run.indexOf("--name") + 1]; };
+  const removals = (command: ReturnType<typeof vi.fn<Command>>) => command.mock.calls.filter((c) => c[0][0] !== "run").map((c) => c[0]);
+
+  it("retries removing its own container when `docker rm` hangs once, and keeps the grade", async () => {
+    let stalls = 1;
+    const command = vi.fn<Command>(async (args, _input, signal) => {
+      if (args[0] === "run") return response({ verdict: "OK", stdout: Buffer.from("3").toString("base64") });
+      return stalls-- > 0 ? hang(signal) : response({});
+    });
+    expect(await createDockerRunner({ command, cleanup: fast })(request, one)).toMatchObject({ passed: 1, total: 1, verdict: "AC" });
+    expect(removals(command)).toEqual([["rm", "--force", nameOf(command)], ["rm", "--force", nameOf(command)]]);
+  });
+
+  it("keeps a timed-out case's own error when cleanup also stalls, and removes that exact name again later", async () => {
+    const command = vi.fn<Command>(async (args, _input, signal) => hang(signal));
+    const failure = createDockerRunner({ command, caseTimeoutMs: 30, cleanup: fast })(request, one);
+    await expect(failure).rejects.toMatchObject({ status: 504, message: expect.stringContaining("秒内没有运行完") });
+    const name = nameOf(command);
+    expect(removals(command)).toEqual(Array(3).fill(["rm", "--force", name]));
+    // The daemon may still be creating it: one more removal of the same name, nothing broader.
+    await vi.waitFor(() => expect(removals(command)).toHaveLength(4));
+    expect(removals(command).every((args) => args.join(" ") === `rm --force ${name}`)).toBe(true);
+  });
+
+  it("re-removes a name the killed CLI may still be creating, even when `rm` first finds nothing", async () => {
+    const command = vi.fn<Command>(async (args, _input, signal) =>
+      args[0] === "run" ? hang(signal) : { code: 1, stdout: Buffer.alloc(0), stderr: Buffer.from("Error response from daemon: No such container") });
+    await expect(createDockerRunner({ command, caseTimeoutMs: 30, cleanup: fast })(request, one)).rejects.toMatchObject({ status: 504 });
+    expect(removals(command)).toHaveLength(1);
+    await vi.waitFor(() => expect(removals(command)).toHaveLength(2));
+  });
+
+  it("does not let a failed cleanup replace the original failure", async () => {
+    const command = vi.fn<Command>(async (args) => args[0] === "run" ? response({}, 1) : { code: 1, stdout: Buffer.alloc(0), stderr: Buffer.from("daemon busy") });
+    await expect(createDockerRunner({ command, cleanup: fast })(request, one)).rejects.toMatchObject({ status: 503, message: "本地执行器异常，请检查 Docker 和判题镜像" });
+    expect(removals(command)).toHaveLength(3);
+  });
+
+  it("reports a cleanup that never succeeds after a clean run, within its bound", async () => {
+    const command = vi.fn<Command>(async (args, _input, signal) => args[0] === "run" ? response({ verdict: "OK", stdout: "" }) : hang(signal));
+    await expect(createDockerRunner({ command, cleanup: fast })(request, one)).rejects.toMatchObject({ status: 503, message: expect.stringContaining("未能清理") });
+    expect(removals(command)).toHaveLength(3);
+  });
 });

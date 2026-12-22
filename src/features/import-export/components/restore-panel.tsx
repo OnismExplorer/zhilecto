@@ -10,6 +10,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { LIMITS } from "@/lib/validation/limits";
 import type { RestoreCounts, RestorePreview, RestoreResult } from "../backup-service";
 import type { DuplicateDecision } from "../csv";
+import { mergeAdds } from "../merge-preview";
 
 const LABELS: Record<keyof RestoreCounts, string> = {
   topics: "专题",
@@ -33,10 +34,11 @@ const LABELS: Record<keyof RestoreCounts, string> = {
   question_notes: "题目笔记",
 };
 
+// Only questions and knowledge items are matched; the labels say so.
 const DUPLICATE_LABEL: Record<DuplicateDecision, string> = {
-  skip: "跳过（保留现有内容与学习记录）",
-  overwrite: "用备份覆盖内容（保留现有学习记录）",
-  keep_both: "保留两份",
+  skip: "跳过重复的题目和知识点（保留现有内容与学习记录）",
+  overwrite: "用备份覆盖重复的题目和知识点（保留现有学习记录）",
+  keep_both: "重复的题目和知识点保留两份",
 };
 
 type Api<T> = { ok: true; data: T } | { ok: false; code: string; message: string; errors?: string[] };
@@ -61,6 +63,34 @@ function CountsGrid({ counts }: { counts: RestoreCounts }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Right above 确认合并: what will be added, per kind, with the current duplicate choice. */
+function MergeSummary({ counts, matches, duplicates }: { counts: RestoreCounts; matches: { questions: number; knowledge: number }; duplicates: DuplicateDecision }) {
+  const adds = mergeAdds(counts, matches, duplicates);
+  const always = adds.filter((a) => a.always && a.n > 0);
+  return (
+    <section aria-labelledby="merge-adds" className="rounded-2xl border border-line bg-surface px-5 py-4">
+      <h3 id="merge-adds" className="text-sm font-medium">
+        确认后将新增
+      </h3>
+      <ul className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+        {adds.map((a) => (
+          <li key={a.key} className="flex justify-between gap-3">
+            <span className="text-ink-2">{a.label}</span>
+            <span className="tabular font-medium">
+              {a.n.toLocaleString()} {a.unit}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {always.length > 0 && (
+        <p className="mt-3 text-xs text-ink-3">
+          {always.map((a) => a.label).join("、")}不参与重复判断，无论上面怎么选都会各新增一份；同一个备份合并两次，它们会出现两份。
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -118,7 +148,7 @@ export function RestorePanel({ accountEmpty }: { accountEmpty: boolean }) {
     <div className="space-y-4">
       {!accountEmpty && !file && (
         <Alert tone="info" title="当前账号已有内容">
-          可以把备份合并进来：相同的题目（按 external_id 或题干）和同名知识点按你的选择跳过、覆盖或保留两份；专题、标签按名称合并；其余内容新增。
+          可以把备份合并进来：相同的题目（按 external_id 或题干）和同名知识点按你的选择跳过、覆盖或保留两份；专题、标签按名称合并；学习计划、模拟面试和考试总是新增一份。
         </Alert>
       )}
       {!file ? (
@@ -152,9 +182,9 @@ export function RestorePanel({ accountEmpty }: { accountEmpty: boolean }) {
           ))}
           {p!.ok && !p!.accountEmpty && (
             <fieldset className="rounded-2xl border border-line bg-surface p-5">
-              <legend className="px-1 text-sm font-medium">合并到现有内容</legend>
+              <legend className="px-1 text-sm font-medium">重复的题目和知识点</legend>
               <p className="text-sm text-ink-3">
-                备份中有 {p!.matches?.questions ?? 0} 道题、{p!.matches?.knowledge ?? 0} 条知识点与现有内容相同。对这些重复项：
+                备份中有 {p!.matches?.questions ?? 0} 道题、{p!.matches?.knowledge ?? 0} 条知识点与现有内容相同。这个选项只处理这些题目和知识点：
               </p>
               <div className="mt-3">
                 <RadioCards
@@ -166,6 +196,7 @@ export function RestorePanel({ accountEmpty }: { accountEmpty: boolean }) {
               </div>
             </fieldset>
           )}
+          {p!.ok && !p!.accountEmpty && p!.counts && <MergeSummary counts={p!.counts} matches={p!.matches ?? { questions: 0, knowledge: 0 }} duplicates={duplicates} />}
           <div className="flex gap-2">
             <Button variant="primary" disabled={!p!.ok} loading={busy} onClick={commit}>
               {p!.accountEmpty ? "确认恢复" : "确认合并"}

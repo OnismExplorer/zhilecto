@@ -8,7 +8,7 @@ import { gradeResponse, isObjective, keepsOptionOrder, shuffled, suggestedRating
 import type { AiFeedback, AiReview } from "@/features/ai/schemas";
 import { loadSchedulerConfig, recordQuestionRating } from "@/features/review/service";
 import { recordAttempt } from "@/features/wrongbook/service";
-import { DEFAULT_TIMEZONE, startOfLocalDay } from "@/lib/time";
+import { DEFAULT_TIMEZONE, startOfLocalDay, startOfNextLocalDay } from "@/lib/time";
 import { questionWhere } from "@/features/questions/service";
 import { searchTerms } from "@/lib/search";
 import type { QuestionFilters } from "@/features/questions/filters";
@@ -95,6 +95,8 @@ export type TodayOverview = {
   activeTotal: number;
   reviewedToday: number;
   nextDueAt: Date | null;
+  /** Not due yet, but due before the local day ends (e.g. rated 不会 a few minutes ago). */
+  laterToday: number;
   recentTopics: { id: string; name: string; dueCount: number }[];
   recentKnowledge: { id: string; title: string; summary: string }[];
 };
@@ -106,9 +108,10 @@ export async function getTodayOverview(tx: Tx, ownerId: string): Promise<TodayOv
   const dayStart = startOfLocalDay(now, tz);
   const [openSession, [counts], learned, recentTopics, recentKnowledge] = await Promise.all([
     getOpenSession(tx),
-    tx<{ dueCount: number; newTotal: number; activeTotal: number; nextDueAt: Date | null; reviewedToday: number }[]>`
+    tx<{ dueCount: number; newTotal: number; activeTotal: number; nextDueAt: Date | null; laterToday: number; reviewedToday: number }[]>`
       SELECT
         count(*) FILTER (WHERE rs.due_at <= ${now}) AS due_count,
+        count(*) FILTER (WHERE rs.due_at > ${now} AND rs.due_at < ${startOfNextLocalDay(now, tz)}) AS later_today,
         count(*) FILTER (WHERE rs.question_id IS NULL OR rs.due_at IS NULL) AS new_total,
         count(*) AS active_total,
         min(rs.due_at) FILTER (WHERE rs.due_at > ${now}) AS next_due_at,
@@ -147,6 +150,7 @@ export async function getTodayOverview(tx: Tx, ownerId: string): Promise<TodayOv
     activeTotal: counts.activeTotal,
     reviewedToday: counts.reviewedToday,
     nextDueAt: counts.nextDueAt,
+    laterToday: counts.laterToday,
     recentTopics,
     recentKnowledge,
   };
@@ -382,6 +386,8 @@ export type SessionItemView = {
   tags: Tag[];
   /** Interval each rating would schedule now, under the user's scheduler settings. */
   previews: Record<Rating, number>;
+  /** When it comes back, once rated in this page (the summary shows it). */
+  nextDueAt?: Date;
   /** Coding: this session's submissions, newest first. */
   submissions?: CodeSubmissionView[];
   /**

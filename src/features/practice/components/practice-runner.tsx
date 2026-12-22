@@ -229,7 +229,7 @@ export function PracticeRunner({
       setError(null);
       noteStudy();
       setItems((prev) =>
-        prev.map((i) => (i.id === item.id ? { ...i, status: "rated", rating: res.data.rating, stateVersion: res.data.stateVersion } : i)),
+        prev.map((i) => (i.id === item.id ? { ...i, status: "rated", rating: res.data.rating, stateVersion: res.data.stateVersion, nextDueAt: res.data.nextDueAt } : i)),
       );
       if (hold) {
         setHoldId(item.id);
@@ -526,7 +526,8 @@ export function PracticeRunner({
 
   return (
     <div className="min-h-dvh bg-paper" ref={topRef}>
-      <TourTrigger tour={PRACTICE_TOUR} />
+      {/* How to answer, only until the answer shows (then it has been done). */}
+      <TourTrigger tour={PRACTICE_TOUR} when={!revealed} />
       {/* Focus mode header: no main navigation, only exit and progress. */}
       <header className="sticky top-0 z-20 border-b border-line/70 bg-paper/90 backdrop-blur-md print:hidden">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4 sm:px-6">
@@ -754,7 +755,11 @@ export function PracticeRunner({
             ) : (
               <div>
                 <p className="mb-3 text-center text-xs text-ink-3">
-                  {viewedAnswer[current.id] ? "已查看参考答案：之后通过记为「不会」" : "提交次数不限；通过全部测试后自动记录掌握程度"}
+                  {(current.practiceCases?.length ?? 0) === 0
+                    ? "这道题没有测试用例：提交代码后对照参考答案自评"
+                    : viewedAnswer[current.id]
+                      ? "已查看参考答案：之后通过记为「不会」"
+                      : "提交次数不限；通过全部测试后自动记录掌握程度"}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <Button

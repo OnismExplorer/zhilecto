@@ -26,21 +26,49 @@ test("model settings: personal model, shared approval and revocation; system set
   const adminContext = await browser.newContext();
   const admin = await adminContext.newPage();
   try {
+    // No shared model yet: approval only grants the right; nothing claims a working shared model.
+    // The e2e server has an environment model (the mock service), so the administrator switching
+    // the shared model off stands for "not enabled"; the form keeps the mock address.
     await login(admin, adminEmail);
     await go(admin, "/admin/ai");
     const shared = admin.locator('section[aria-labelledby="shared-config-heading"]');
+    const sharedOn = shared.getByRole("switch", { name: "启用共享模型" });
+    await expect(sharedOn).toBeChecked();
+    // Still the mock service: a blank address would mean the real provider with a test key.
+    await expect(shared.getByLabel("服务地址")).toHaveValue(/^http:\/\/localhost:\d+\/anthropic$/);
+    await sharedOn.click();
+    await expect(sharedOn).not.toBeChecked();
+    await shared.getByRole("button", { name: "保存共享模型" }).click();
+    await expect(shared.getByText("共享模型已保存。")).toBeVisible();
+    await reload(page);
+    await expect(page.getByText("共享服务：管理员尚未启用")).toBeVisible();
+
+    await reload(admin);
+    const request = admin.locator("li").filter({ hasText: userEmail });
+    await expect(request.getByText(/批准后对方只获得使用资格：共享模型尚未配置或启用/)).toBeVisible();
+    await request.getByLabel("审批意见（可选）").fill("学习用途通过");
+    await request.getByRole("button", { name: "批准", exact: true }).click();
+    await expect(request.getByText("已批准使用资格。共享模型启用后，对方即可使用。")).toBeVisible();
+    await reload(page);
+    await expect(page.getByText("申请状态：已通过（已获得使用资格） · 学习用途通过")).toBeVisible();
+    await expect(page.getByText("资格已通过，等待管理员启用共享模型")).toBeVisible();
+    await expect(page.getByText("当前来源：管理员共享模型")).toHaveCount(0);
+    await expect(page.getByText("当前来源：个人模型")).toBeVisible();
+    await expect(page.getByRole("button", { name: "使用共享模型", exact: true })).toHaveCount(0);
+
+    // Enabled afterwards: usable without applying again.
+    await reload(admin);
     await shared.getByLabel("模型名称").fill("shared-e2e-model");
     await shared.getByLabel("API 密钥").fill("shared-e2e-secret");
+    await sharedOn.click();
+    await expect(sharedOn).toBeChecked();
     await shared.getByRole("button", { name: "保存共享模型" }).click();
     await expect(shared.getByText("共享模型已保存。")).toBeVisible();
     await expect(shared.getByLabel("API 密钥")).toHaveValue("");
-    const request = admin.locator("li").filter({ hasText: userEmail });
-    await request.getByLabel("审批意见（可选）").fill("学习用途通过");
-    await request.getByRole("button", { name: "批准", exact: true }).click();
-    await expect(request.getByText("已批准共享模型使用权限。")).toBeVisible();
+    await expect(request.getByText(/共享模型尚未配置或启用/)).toHaveCount(0);
     await reload(page);
-    await expect(page.getByText("模型：shared-e2e-model", { exact: false })).toBeVisible();
-    await expect(page.getByText("申请状态：已通过 · 学习用途通过")).toBeVisible();
+    await expect(page.getByText("共享服务：可用 · shared-e2e-model", { exact: false })).toBeVisible();
+    await expect(page.getByText("资格已通过，等待管理员启用共享模型")).toHaveCount(0);
     await page.getByRole("button", { name: "使用共享模型", exact: true }).click();
     await expect(page.getByText("已切换到共享模型。")).toBeVisible();
     await expect(page.getByText("当前来源：管理员共享模型")).toBeVisible();
@@ -59,7 +87,11 @@ test("model settings: personal model, shared approval and revocation; system set
       await admin.setViewportSize({ width, height: 900 });
       await noHorizontalOverflow(admin);
     }
-  } finally { await adminContext.close(); }
+  } finally {
+    await adminContext.close();
+    // The shared model is site-wide: put back the environment model every later AI test relies on.
+    await withAdmin((tx) => tx`DELETE FROM ai_model_settings WHERE scope = 'system'`);
+  }
 });
 
 test("public system: anyone can register from the login page; a private deployment shows no sign-up", async ({ page, browser }) => {

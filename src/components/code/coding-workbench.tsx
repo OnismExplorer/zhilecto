@@ -56,6 +56,7 @@ export function CodingWorkbench({
   questionId,
   coding,
   judge,
+  statusNote,
   value,
   onChange,
   readOnly = false,
@@ -69,6 +70,8 @@ export function CodingWorkbench({
   questionId: string;
   coding: CodingSetup;
   judge?: JudgeSetup;
+  /** Said in place of how the code is judged (e.g. there is nothing to judge it against). */
+  statusNote?: string;
   value: CodeValue;
   onChange: (v: CodeValue) => void;
   readOnly?: boolean;
@@ -146,7 +149,9 @@ export function CodingWorkbench({
     }
   }
 
-  const status = !judge
+  const status = statusNote
+    ? statusNote
+    : !judge
     ? null
     : route
       ? route === "server"

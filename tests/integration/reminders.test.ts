@@ -22,6 +22,8 @@ beforeAll(async () => {
   const keys = generateVapidKeys();
   process.env.PUSH_VAPID_PUBLIC_KEY = keys.publicKey;
   process.env.PUSH_VAPID_PRIVATE_KEY = keys.privateKey;
+  // Push services need a contact they can reach (see pushSubject); without one nothing is sent.
+  process.env.PUSH_SUBJECT = "mailto:reminders@study.example.edu";
   resetPushKeysForTesting();
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -30,6 +32,7 @@ afterAll(() => {
   server.close();
   delete process.env.PUSH_VAPID_PUBLIC_KEY;
   delete process.env.PUSH_VAPID_PRIVATE_KEY;
+  delete process.env.PUSH_SUBJECT;
   resetPushKeysForTesting();
 });
 

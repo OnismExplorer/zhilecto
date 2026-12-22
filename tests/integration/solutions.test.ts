@@ -9,6 +9,7 @@ import {
   giveUpForSolutions,
   moderationLog,
   moderationQueue,
+  queueCount,
   reportSolution,
   setCommunity,
   solutionsView,
@@ -157,5 +158,41 @@ describe("题解区", () => {
     expect((await solutionsView(c.id, c.q))!.mine).toMatchObject({ status: "rejected", reviewNote: "内容与题目无关" });
     // Rewritten after a take-down: reviewed again before it shows.
     expect(await submitSolution(c.id, c.q, { bodyMd: `${BODY} 重写版` })).toMatchObject({ status: "pending" });
+  });
+
+  it("puts a public post with a single report in the queue; kept public, the round of reports is cleared", async () => {
+    const { admin, users } = await setup(3);
+    await enable(admin);
+    await Promise.all(users.map(reviewed));
+    const [a, b, c] = users;
+    await submitSolution(a.id, a.q, { bodyMd: BODY });
+    for (const p of await withAdmin((tx) => moderationQueue(tx, admin))) await withAdmin((tx) => decideSolution(tx, admin, p.id, "publish"));
+    expect(await withAdmin((tx) => queueCount(tx))).toBe(0);
+    const [post] = (await solutionsView(b.id, b.q))!.posts;
+    const notices = async () => (await withUser(a.id, (tx) => listNotifications(tx))).rows.length;
+    const before = await notices();
+
+    // One report: below the hiding threshold, still public, but an administrator sees it.
+    expect(await reportSolution(b.id, post.id, "其他")).toEqual({ hidden: false });
+    expect((await solutionsView(c.id, c.q))!.posts.map((p) => p.id)).toContain(post.id);
+    expect(await withAdmin((tx) => queueCount(tx))).toBe(1);
+    const [item] = await withAdmin((tx) => moderationQueue(tx, admin));
+    expect(item).toMatchObject({ id: post.id, status: "published", reports: [{ reason: "其他" }] });
+
+    // Kept public: off the queue, the reports gone, and the author not told it was "published".
+    await withAdmin((tx) => decideSolution(tx, admin, item.id, "publish"));
+    expect(await withAdmin((tx) => queueCount(tx))).toBe(0);
+    const [row] = await withAdmin((tx) => tx<{ status: string; reportCount: number }[]>`SELECT status, report_count FROM solution_posts WHERE id = ${post.id}`);
+    expect({ ...row, reportCount: Number(row.reportCount) }).toEqual({ status: "published", reportCount: 0 });
+    expect(await notices()).toBe(before);
+    expect((await withAdmin((tx) => moderationLog(tx, admin))).map((l) => l.event)).toContain("kept");
+
+    // A new round: reported again, this time hidden by the administrator (the author is told why).
+    await reportSolution(c.id, post.id, "广告引流");
+    const [again] = await withAdmin((tx) => moderationQueue(tx, admin));
+    await withAdmin((tx) => decideSolution(tx, admin, again.id, "reject", "含广告"));
+    expect((await solutionsView(a.id, a.q))!.mine).toMatchObject({ status: "rejected", reviewNote: "含广告" });
+    expect((await solutionsView(b.id, b.q))!.posts.map((p) => p.id)).not.toContain(post.id);
+    expect(await withAdmin((tx) => queueCount(tx))).toBe(0);
   });
 });

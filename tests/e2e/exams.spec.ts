@@ -58,6 +58,7 @@ test("free practice: chosen types and count beyond what is due", async ({ page }
   // 8 objective questions, one of them coding: without it, 10 asked for gives the 7 that exist.
   await page.getByRole("group", { name: "题型" }).getByRole("button", { name: /编程/ }).click();
   await page.getByRole("radio", { name: "10", exact: true }).click();
+  await page.getByRole("button", { name: /更多条件/ }).click();
   await page.getByRole("radio", { name: "随机" }).click();
   await page.getByRole("button", { name: /开始练习 · 7 道/ }).click();
   await expect(page).toHaveURL(/\/practice\//);

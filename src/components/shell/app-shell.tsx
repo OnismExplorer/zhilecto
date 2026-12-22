@@ -2,7 +2,7 @@
 
 import { clsx } from "clsx";
 import { Glide } from "@/components/ui/glide";
-import { Bell as BellIcon, BarChart3, BookOpen, ClipboardCheck, Coins, LayoutGrid, Library, Mic, Network, NotebookPen, Search, Settings, Sparkles, SunMedium, Target, Users, UsersRound, Zap } from "lucide-react";
+import { Bell as BellIcon, ServerCog, BarChart3, BookOpen, ClipboardCheck, Coins, LayoutGrid, Library, Mic, Network, NotebookPen, Search, Settings, Sparkles, SunMedium, Target, Users, UsersRound, Zap } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -74,10 +74,13 @@ function Brand() {
   );
 }
 
-export function AppShell({ user, unread = 0, today, children }: { user: ClientUser; unread?: number; today: TodayProgress; children: ReactNode }) {
+/** The signed-in account's place in the site console, when it has one. */
+export type SiteAdmin = { role: string } | null;
+
+export function AppShell({ user, unread = 0, today, siteAdmin = null, children }: { user: ClientUser; unread?: number; today: TodayProgress; siteAdmin?: SiteAdmin; children: ReactNode }) {
   return (
     <CommandPaletteProvider>
-      <Shell user={user} unread={unread} today={today}>
+      <Shell user={user} unread={unread} today={today} siteAdmin={siteAdmin}>
         {children}
       </Shell>
     </CommandPaletteProvider>
@@ -102,7 +105,7 @@ function NotificationBell({ unread, className }: { unread: number; className?: s
   );
 }
 
-function Shell({ user, unread, today, children }: { user: ClientUser; unread: number; today: TodayProgress; children: ReactNode }) {
+function Shell({ user, unread, today, siteAdmin, children }: { user: ClientUser; unread: number; today: TodayProgress; siteAdmin: SiteAdmin; children: ReactNode }) {
   const pathname = usePathname();
   const openSearch = useCommandPalette();
   const modKey = useModKey();
@@ -192,6 +195,19 @@ function Shell({ user, unread, today, children }: { user: ClientUser; unread: nu
             ))}
           </nav>
           <div className="relative mt-auto border-t border-line pt-4">
+            {siteAdmin && (
+              // The whole site's console, apart from one's own library and settings (管理) above.
+              <Link
+                href="/admin"
+                className="zl-press mb-3 flex items-center gap-3 rounded-xl border border-line-strong bg-surface px-3 py-2 shadow-[0_1px_2px_rgb(var(--shade)/0.04)] hover:border-pine/40"
+              >
+                <ServerCog className="size-[18px] shrink-0 text-pine" aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-ink">站点后台</span>
+                  <span className="block truncate text-xs text-ink-3">管理整个站点 · {siteAdmin.role}</span>
+                </span>
+              </Link>
+            )}
             <div className="flex items-center gap-1">
               <Link href="/me" data-spotlight className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-wash-2">
                 <Avatar user={user} />
@@ -210,6 +226,16 @@ function Shell({ user, unread, today, children }: { user: ClientUser; unread: nu
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line/80 bg-paper/85 px-4 backdrop-blur-md lg:hidden print:hidden">
           <Brand />
           <div className="flex items-center gap-1">
+            {siteAdmin && (
+              <Link
+                href="/admin"
+                aria-label="站点后台"
+                className="zl-press flex h-9 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-2.5 text-sm text-ink-2 hover:text-ink"
+              >
+                <ServerCog className="size-4 text-pine" aria-hidden="true" />
+                后台
+              </Link>
+            )}
             <button type="button" onClick={openSearch} aria-label="全局搜索" data-tour="search-m" className="zl-press flex size-11 items-center justify-center rounded-full text-ink-2 hover:bg-wash-2">
               <Search className="size-5" aria-hidden="true" />
             </button>

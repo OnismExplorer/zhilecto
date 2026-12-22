@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -12,7 +12,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { callAction } from "@/lib/result";
-import { deleteAnnouncementAction, saveAnnouncementAction } from "@/features/admin/actions";
+import { deleteAnnouncementAction, saveAnnouncementAction, setAnnouncementLiveAction } from "@/features/admin/actions";
+import { AnnouncementCard } from "./announcement-banner";
 import type { AnnouncementTone } from "../service";
 
 export type EditableAnnouncement = { id: string; title: string; body: string; tone: AnnouncementTone; dismissible: boolean; startsAt: string; endsAt: string | null };
@@ -119,6 +120,13 @@ export function AnnouncementEditor({ initial }: { initial?: EditableAnnouncement
               <DateTimeField id="ann-end" value={endsAt} onChange={setEndsAt} placeholder="一直显示，或输入“下周五 18 点”" defaultTime={{ h: 23, m: 55 }} />
             </Field>
           </div>
+          {/* What everyone will see at the top of 今日, as it will look. */}
+          <section aria-label="首页显示效果" className="rounded-2xl border border-dashed border-line-strong bg-paper p-3">
+            <h3 className="mb-2 text-xs font-medium text-ink-3">
+              首页显示效果{startsAt ? ` · ${new Date(startsAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 起显示` : " · 发布后立即显示"}
+            </h3>
+            <AnnouncementCard a={{ title, body, tone, dismissible }} preview />
+          </section>
         </div>
       </Dialog>
     </>
@@ -146,6 +154,32 @@ export function DeleteAnnouncement({ id, title }: { id: string; title: string })
       }}
     >
       <Trash2 className="size-4" aria-hidden="true" />
+    </Button>
+  );
+}
+
+/** 下线 (ends it now, keeps it) / 重新上线 (shows it again, no end): reversible, unlike 删除. */
+export function AnnouncementLive({ id, title, live }: { id: string; title: string; live: boolean }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      loading={pending}
+      aria-label={`${live ? "下线" : "重新上线"}「${title}」`}
+      onClick={() =>
+        start(async () => {
+          const res = await callAction(() => setAnnouncementLiveAction(id, !live));
+          if (!res.ok) return void toast({ title: live ? "下线失败" : "上线失败", description: res.message, tone: "error" });
+          toast({ title: live ? `「${title}」已下线，可随时重新上线` : `「${title}」已重新上线`, tone: "success" });
+          router.refresh();
+        })
+      }
+    >
+      {live ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+      {live ? "下线" : "重新上线"}
     </Button>
   );
 }

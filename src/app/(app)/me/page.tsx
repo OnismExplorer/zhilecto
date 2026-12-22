@@ -77,7 +77,7 @@ export default async function MePage() {
         { href: "/manage/settings", label: "设置", desc: "学习、外观与阅读、账号与安全", icon: Settings },
       ],
     },
-    ...(admin ? [{ title: "管理员", items: [{ href: "/admin", label: "后台管理", desc: "用户、邀请、公告、投稿审核与站点设置", icon: ServerCog }] }] : []),
+    ...(admin ? [{ title: "站点后台", items: [{ href: "/admin", label: "站点后台", desc: "管理整个站点：用户、邀请、公告、审核与设置", icon: ServerCog }] }] : []),
   ];
 
   return (

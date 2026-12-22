@@ -35,7 +35,7 @@ export async function authStageData(params: Params) {
 
   // Private deployment: no sign-up at all. Public system: email sign-up, and GitHub per the server's policy.
   const signupNote = !publicSite
-    ? "此站点为私人部署，不开放注册。账号由管理员创建，已有账号可使用邮箱或已绑定的 GitHub 登录。"
+    ? "此站点为私人部署，不开放注册。收到邀请链接的，请直接打开那条链接注册；也可以请管理员为你新建账号。已有账号可使用邮箱或已绑定的 GitHub 登录。"
     : github?.signup === "open"
       ? "也可以使用 GitHub 一键注册，首次登录时自动创建账号。"
       : github?.signup === "allowlist"

@@ -6,7 +6,7 @@ import { ActionBar } from "@/components/ui/feedback";
 import { TYPE_LABEL } from "@/lib/question-types";
 import { PreviewPager, PreviewToolbar, usePreviewList, type PreviewFilter } from "./preview-controls";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { FileDrop } from "@/components/forms/file-drop";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -116,6 +116,27 @@ export function CsvImporter() {
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0 space-y-6">
+        {/* The order of things: template → fill it in → upload, check the preview, confirm. */}
+        <ol className="grid gap-3 sm:grid-cols-3" aria-label="导入步骤">
+          <Step n={1} title="下载模板" done={stage.kind === "preview"}>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <a href="/templates/zhilecto-questions-template.xlsx" download className={buttonClass("secondary", "sm")}>
+                <Download className="size-4" aria-hidden="true" />
+                Excel 模板
+              </a>
+              <a href="/templates/zhilecto-questions-template.csv" download className={buttonClass("ghost", "sm")}>
+                <Download className="size-4" aria-hidden="true" />
+                CSV 模板
+              </a>
+            </div>
+          </Step>
+          <Step n={2} title="按模板填表" done={stage.kind === "preview"}>
+            <p className="mt-1 text-xs leading-relaxed text-ink-3">每行一道题，至少填「题干」和「答案」两列，其余可空。</p>
+          </Step>
+          <Step n={3} title="上传，预览后确认" current={stage.kind === "preview"}>
+            <p className="mt-1 text-xs leading-relaxed text-ink-3">预览不写入数据；确认后才导入，有错误会逐行指出。</p>
+          </Step>
+        </ol>
         {stage.kind !== "preview" && (
           <FileDrop
             accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.apkg"
@@ -204,34 +225,42 @@ export function CsvImporter() {
       </div>
 
       <aside className="space-y-4 text-sm">
-        <div className="rounded-2xl border border-line bg-surface p-5">
-          <h2 className="font-semibold">模板</h2>
-          <p className="mt-2 leading-relaxed text-ink-3">
-            必填列 <code className="rounded bg-paper-2 px-1 font-mono text-xs">prompt</code>、
-            <code className="rounded bg-paper-2 px-1 font-mono text-xs">answer_md</code>；标签用 <code className="font-mono">|</code> 分隔；难度为 easy / medium / hard，缺省 medium。
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <a href="/templates/zhilecto-questions-template.csv" download className={buttonClass("secondary", "sm")}>
-              <Download className="size-4" aria-hidden="true" />
-              CSV 模板
-            </a>
-            <a href="/templates/zhilecto-questions-template.xlsx" download className={buttonClass("secondary", "sm")}>
-              <Download className="size-4" aria-hidden="true" />
-              Excel 模板
-            </a>
-          </div>
-        </div>
         <div className="rounded-2xl border border-line bg-surface p-5 leading-relaxed text-ink-3">
-          <h2 className="font-semibold text-ink">重复处理</h2>
-          <ul className="mt-2 list-disc space-y-1 pl-4">
+          <h2 className="font-semibold text-ink">其他格式</h2>
+          <p className="mt-2">
+            Anki 牌组 .apkg 也可以直接上传到这里。Markdown 笔记请用上方的「单篇 Markdown」或「批量 Markdown / ZIP」。
+          </p>
+        </div>
+        {/* Column names and duplicate rules: there when wanted, out of the way otherwise. */}
+        <details className="group rounded-2xl border border-line bg-surface p-5 leading-relaxed text-ink-3">
+          <summary className="cursor-pointer font-semibold text-ink marker:text-ink-3">列说明与重复处理</summary>
+          <p className="mt-3">
+            必填列 <code className="rounded bg-paper-2 px-1 font-mono text-xs">prompt</code>（题干）、
+            <code className="rounded bg-paper-2 px-1 font-mono text-xs">answer_md</code>（答案）；标签用 <code className="font-mono">|</code> 分隔；难度为 easy / medium / hard，缺省 medium。
+          </p>
+          <ul className="mt-3 list-disc space-y-1 pl-4">
             <li>有 external_id 时按它匹配；否则按题干完全相同提示疑似重复。</li>
             <li>默认跳过；覆盖内容会保留学习记录；保留两份会生成新题并清空冲突的 external_id。</li>
             <li>可用 knowledge_titles 列关联知识点，多个完整标题用 | 分隔；请先导入知识点，同名有歧义时会提示。</li>
             <li>Excel 中的公式只读取计算结果，不会执行。</li>
           </ul>
-        </div>
+        </details>
       </aside>
     </div>
+  );
+}
+
+function Step({ n, title, done, current, children }: { n: number; title: string; done?: boolean; current?: boolean; children: ReactNode }) {
+  return (
+    <li aria-current={current ? "step" : undefined} className={clsx("rounded-2xl border bg-surface p-4", current ? "border-pine/40" : "border-line")}>
+      <div className="flex items-center gap-2 text-sm font-semibold">
+        <span className={clsx("flex size-6 shrink-0 items-center justify-center rounded-full text-xs tabular", done ? "bg-pine-soft text-pine" : current ? "bg-pine text-on-pine" : "bg-paper-2 text-ink-2")} aria-hidden="true">
+          {n}
+        </span>
+        {title}
+      </div>
+      {children}
+    </li>
   );
 }
 

@@ -41,14 +41,47 @@ type Bank = {
 
 const ROLE = { owner: "创建者", editor: "编辑者", viewer: "只读" } as const;
 
-function LinkRow({ label, hint, url, onToggle, pending }: { label: string; hint: string; url: string | null; onToggle: (on: boolean) => void; pending: boolean }) {
+/**
+ * A link that can be turned on and off. The two links do very different things (read vs edit), so
+ * each button says which link it makes or closes; the editing one asks before it is made.
+ */
+function LinkRow({
+  label,
+  hint,
+  url,
+  onToggle,
+  pending,
+  on,
+  off,
+  confirmOn,
+}: {
+  label: string;
+  hint: string;
+  url: string | null;
+  onToggle: (on: boolean) => void;
+  pending: boolean;
+  /** e.g. 生成只读链接 */
+  on: string;
+  /** e.g. 关闭只读链接 */
+  off: string;
+  confirmOn?: { title: string; description: string };
+}) {
   const [copied, setCopied] = useState(false);
+  const confirm = useConfirm();
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-medium">{label}</span>
-        <Button size="sm" variant={url ? "danger-ghost" : "secondary"} loading={pending} onClick={() => onToggle(!url)}>
-          {url ? "关闭" : "开启"}
+        <Button
+          size="sm"
+          variant={url ? "danger-ghost" : "secondary"}
+          loading={pending}
+          onClick={async () => {
+            if (!url && confirmOn && !(await confirm({ title: confirmOn.title, description: confirmOn.description, confirmText: on }))) return;
+            onToggle(!url);
+          }}
+        >
+          {url ? off : on}
         </Button>
       </div>
       <p className="text-xs text-ink-3">{hint}</p>
@@ -58,7 +91,7 @@ function LinkRow({ label, hint, url, onToggle, pending }: { label: string; hint:
           <Button
             size="sm"
             variant="secondary"
-            aria-label="复制链接"
+            aria-label={`复制链接：${label}`}
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(url);
@@ -153,6 +186,8 @@ export function BankSidebar({ bank, origin, me, isAdmin }: { bank: Bank; origin:
           </h2>
           <LinkRow
             label="公开分享（只读）"
+            on="生成只读链接"
+            off="关闭只读链接"
             hint="任何拿到链接的人都能阅读题目和答案，登录后可订阅。关闭后链接立即失效。"
             url={bank.shareToken ? `${origin}/s/${bank.shareToken}` : null}
             pending={pending}
@@ -160,6 +195,9 @@ export function BankSidebar({ bank, origin, me, isAdmin }: { bank: Bank; origin:
           />
           <LinkRow
             label="邀请协作者"
+            on="生成编辑邀请"
+            off="关闭编辑邀请"
+            confirmOn={{ title: "生成编辑邀请链接？", description: "拿到这个链接并登录的人都会成为编辑者，可以添加和修改这个题库的题目。只发给要一起维护的人，邀请完成后记得关闭。" }}
             hint="已登录的人打开链接即可成为编辑者，能添加和修改题目。邀请完成后建议关闭。"
             url={bank.inviteToken ? `${origin}/banks/join/${bank.inviteToken}` : null}
             pending={pending}
