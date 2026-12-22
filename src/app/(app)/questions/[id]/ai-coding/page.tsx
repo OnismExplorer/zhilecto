@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth/session";
 import { withUser } from "@/lib/db";
 import { getQuestion } from "@/features/questions/service";
 import { listSubmissions, publicReport } from "@/features/ai-coding/service";
-import { modelProfile } from "@/features/ai-coding/generation";
+import { resolveCodingProfile } from "@/features/ai-coding/generation";
 import { taskManifest } from "@/features/ai-coding/catalog";
 import { EvaluationPanel } from "@/features/ai-coding/components/evaluation-panel";
 import { Markdown } from "@/components/markdown";
@@ -19,7 +19,8 @@ export default async function AiCodingPage({ params }: { params: Promise<{ id: s
   const { q, reports } = await withUser(user.id, async (tx) => ({ q: await getQuestion(tx, id), reports: (await listSubmissions(tx, id)).map(publicReport) }));
   if (!q || q.type !== "coding" || q.archivedAt) notFound();
   let model: string | null = null, readyError: string | null = null;
-  try { model = modelProfile().model; } catch { /* artifact mode does not require AI credentials */ }
+  // Same resolution as the submission and the worker; only the model name reaches the browser.
+  try { model = (await resolveCodingProfile(user.id))?.model ?? null; } catch { /* source-code mode needs no model */ }
   try { await withUser(user.id, (tx) => taskManifest(id, (q.answerKey as { language?: string } | null)?.language ?? "javascript", tx)); }
   catch (e) { readyError = e instanceof Error ? e.message : "此题暂时无法自动评测"; }
   return <div className="mx-auto max-w-3xl space-y-7">

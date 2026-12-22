@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowRight, ClipboardCheck, FileUp, Layers, Mic, NotebookPen, Plus, Sparkles, Star, Timer, WifiOff, Zap } from "lucide-react";
+import { ArrowRight, ClipboardCheck, FileUp, Layers, Mic, NotebookPen, Play, Plus, Sparkles, Star, Timer, WifiOff, Zap } from "lucide-react";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -8,6 +8,7 @@ import { withUser } from "@/lib/db";
 import { describeDue, formatDate, greeting, zonedTime } from "@/lib/time";
 import { SkyGlyph, WatercolorBloom } from "@/components/ui/nature";
 import { getTodayOverview, listPracticePresets, questionTypeCounts } from "@/features/practice/service";
+import { planStatus } from "@/features/practice/plan-status";
 import { listTags, listTopics } from "@/features/taxonomy/service";
 import { ContinueCard, StartPanel } from "@/features/practice/components/start-panel";
 import { Alert } from "@/components/ui/alert";
@@ -122,15 +123,16 @@ export default async function TodayPage({ searchParams }: PageProps<"/today">) {
               <WatercolorBloom tone={e.today >= e.goal ? "dusk" : "morning"} className="-right-20 -bottom-24 size-48" />
               <GoalRing today={e.today} goal={e.goal} size={68} />
               <div className="relative text-sm">
-                <div className="font-medium">{e.today >= e.goal ? "今日目标已完成" : "今日目标"}</div>
-                <div className="text-xs text-ink-3">{e.today >= e.goal ? "保持节奏，明天见" : `还差 ${e.goal - e.today} 次`}</div>
+                <div className="font-medium">{e.today >= e.goal ? "今日学习目标已完成" : "今日学习目标"}</div>
+                <div className="text-xs text-ink-3">{e.today >= e.goal ? "保持节奏，明天见" : `还差 ${e.goal - e.today} 次 · 自评、复习卡片都算`}</div>
               </div>
             </Link>
           )}
         </div>
       </header>
       <GoalCelebration done={o.activeTotal > 0 && e.today >= e.goal} day={e.days.at(-1)!.day} />
-      {/* First-run guides: today's page once there is something to study, the calendar when reached. */}
+      {/* First-run guides: today's page once there is something to study (not after the first
+          practice's guide), the calendar when reached on a later visit. */}
       {o.activeTotal > 0 && (
         <>
           <TourTrigger tour={TODAY_TOUR} />
@@ -201,37 +203,55 @@ export default async function TodayPage({ searchParams }: PageProps<"/today">) {
           )}
 
           {o.activeTotal === 0 && official.length > 0 ? (
-            <FirstRunSetup banks={official} />
+            <FirstRunSetup
+              banks={official}
+              extra={
+                <Link href="/try" className={buttonClass("ghost", "sm")}>
+                  <Play className="size-4" aria-hidden="true" />
+                  试练 1 道示例题
+                </Link>
+              }
+            />
           ) : o.activeTotal === 0 ? (
             <EmptyState
               icon={<Sparkles className="size-5" />}
               title="题库还是空的"
               actions={
                 <>
-                  <Link href="/questions/new" className={buttonClass("primary")}>
+                  <Link href="/try" className={buttonClass("primary")}>
+                    <Play className="size-4" aria-hidden="true" />
+                    试练 1 道示例题
+                  </Link>
+                  <Link href="/questions/new" className={buttonClass("secondary")}>
                     <Plus className="size-4" aria-hidden="true" />
                     新增题目
                   </Link>
                   <Link href="/manage/import" className={buttonClass("secondary")}>
                     <FileUp className="size-4" aria-hidden="true" />
-                    导入模板
+                    批量导入
                   </Link>
                 </>
               }
             >
-              先录入几道自己的面试题，或下载 CSV 模板批量导入。之后这里会显示每天需要复习的内容。
+              先用 1 道示例题走一遍练习（不会存进题库）；准备好后，录入自己的面试题或用模板批量导入。之后这里会显示每天需要复习的内容。
             </EmptyState>
           ) : (
             <section className="relative overflow-hidden rounded-card border border-line bg-surface shadow-[inset_0_1px_0_var(--edge-light),var(--shadow-md)]">
               {/* Behind the start panel, in the lower corner (the figures above stay on clean white). */}
               <WatercolorBloom className="-right-24 -bottom-28 size-80" />
               <div className="relative grid grid-cols-3 gap-px bg-line" data-tour="today-stats">
-                <Stat label="到期待复习" value={o.dueCount} unit="道" emphasis />
+                <Stat
+                  label="到期待复习"
+                  value={o.dueCount}
+                  unit="道"
+                  emphasis
+                  hint={o.laterToday > 0 ? `今天稍后还有 ${o.laterToday} 道` : undefined}
+                />
                 <Stat
                   label="今日可学新题"
                   value={o.newAvailableToday}
                   unit="道"
-                  hint={`每日上限 ${o.dailyNewLimit} · 今日已学 ${o.newLearnedToday}`}
+                  hint={`每日新题上限 ${o.dailyNewLimit} · 已学新题 ${o.newLearnedToday}`}
                 />
                 <Stat label="今日已自评" value={o.reviewedToday} unit="次" hint={`题库共 ${o.activeTotal} 道`} />
               </div>
@@ -240,6 +260,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/today">) {
                   hasOpenSession={!!o.openSession}
                   dueCount={o.dueCount}
                   newAvailable={o.newAvailableToday}
+                  status={planStatus({ available: o.dueCount + o.newAvailableToday, nextDueAt: o.nextDueAt, laterToday: o.laterToday, now: o.now, timezone: o.timezone })}
                   topics={topics.map((t) => ({ id: t.id, name: t.name, parentId: t.parentId, questionCount: t.questionCount }))}
                   tags={tags.map((t) => ({ id: t.id, name: t.name, color: t.color, questionCount: t.questionCount }))}
                   presets={presets}

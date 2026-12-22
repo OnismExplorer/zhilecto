@@ -24,7 +24,7 @@
     <view class="row wrap section">
       <button wx:if="{{!item.archivedAt && (kind === 'question' || item.questions.length)}}" class="button primary" bindtap="practice" disabled="{{busy}}">{{kind === 'question' ? '练这道题' : '练关联题'}}</button>
       <button wx:if="{{kind === 'knowledge' && !item.archivedAt}}" class="button" bindtap="queue" disabled="{{busy}}">加入知识卡片</button>
-      <navigator class="button" url="/pages/editor/index?kind={{kind}}&amp;id={{item.id}}">编辑</navigator>
+      <navigator class="button" url="/pages/editor/index?kind={{kind}}&id={{item.id}}">编辑</navigator>
       <button class="button outline" bindtap="star" disabled="{{busy}}">{{item.starredAt ? '取消收藏' : '收藏'}}</button>
       <button class="button outline" bindtap="archive" disabled="{{busy}}">{{item.archivedAt ? '恢复' : '归档'}}</button>
     </view>
@@ -42,12 +42,12 @@
     </view>
     <view wx:if="{{item.knowledge.length || item.questions.length}}" class="card">
       <view class="subheading">{{kind === 'question' ? '关联知识点' : '关联题目'}}</view>
-      <navigator wx:for="{{item.knowledge}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=knowledge&amp;id={{item.id}}"><text class="clamp grow">{{item.title}}</text><text>›</text></navigator>
-      <navigator wx:for="{{item.questions}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=question&amp;id={{item.id}}"><text class="clamp grow">{{item.prompt}}</text><text>›</text></navigator>
+      <navigator wx:for="{{item.knowledge}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=knowledge&id={{item.id}}"><text class="clamp grow">{{item.title}}</text><text>›</text></navigator>
+      <navigator wx:for="{{item.questions}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=question&id={{item.id}}"><text class="clamp grow">{{item.prompt}}</text><text>›</text></navigator>
     </view>
     <view wx:if="{{backlinks.length}}" class="card">
       <view class="subheading">引用此知识点</view>
-      <navigator wx:for="{{backlinks}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=knowledge&amp;id={{item.id}}">{{item.title}} ›</navigator>
+      <navigator wx:for="{{backlinks}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=knowledge&id={{item.id}}">{{item.title}} ›</navigator>
     </view>
   </block>
 </view>

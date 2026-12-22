@@ -91,7 +91,8 @@ export function TaxonomyMultiPicker({
               className={clsx("zl-press inline-flex h-8 items-center gap-1 rounded-full px-3 text-meta font-medium", open ? "bg-pine text-on-pine" : "bg-wash-2 text-ink-2 hover:bg-wash-3 hover:text-ink")}
             >
               {open ? "完成" : chosen.length ? `调整${kind}` : `选择${kind}`}
-              <span className="tabular opacity-70">{every.length}</span>
+              {/* How many are picked out of how many there are; a bare number read as either. */}
+              <span className="tabular opacity-70">{chosen.length ? `已选 ${chosen.length}/${every.length}` : `共 ${every.length} 个`}</span>
               <ChevronDown className={clsx("size-3.5 transition-transform duration-300", open && "rotate-180")} aria-hidden="true" />
             </button>
           </span>

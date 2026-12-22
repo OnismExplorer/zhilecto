@@ -64,7 +64,7 @@
     </view>
     <view wx:if="{{hardest.length}}" class="card stack">
       <view class="subheading">近期薄弱题目</view>
-      <navigator wx:for="{{hardest}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=question&amp;id={{item.id}}"><text class="grow clamp">{{item.prompt}}</text><text class="muted">不会 {{item.again}} 次</text></navigator>
+      <navigator wx:for="{{hardest}}" wx:key="id" class="list-line" url="/pages/detail/index?kind=question&id={{item.id}}"><text class="grow clamp">{{item.prompt}}</text><text class="muted">不会 {{item.again}} 次</text></navigator>
     </view>
     <view class="card stack">
       <view class="subheading">未来 30 天复习量</view><view class="muted">逾期 {{forecast.overdue}} 道 · 待学新题 {{forecast.newRemaining}} 道</view>

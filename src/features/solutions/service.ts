@@ -351,13 +351,19 @@ export type QueueItem = {
   updatedAt: Date;
 };
 
-/** Held posts and posts hidden by reports, oldest first. */
+/**
+ * What waits for an administrator: held posts, posts hidden by reports, and published posts with
+ * reports not yet handled (one report does not hide a post, but must still reach someone).
+ */
+const NEEDS_REVIEW = "status = 'pending' OR (status IN ('hidden', 'published') AND report_count > 0)";
+
+/** Held posts, posts hidden by reports and reported public posts, oldest first. */
 export async function moderationQueue(admin: Tx, adminId: string): Promise<QueueItem[]> {
   await requireAdminActor(admin, adminId, "community.moderate");
   const rows = await admin<(Omit<QueueItem, "reports"> & { prompt: string })[]>`
     SELECT p.id, p.status, p.review_note, u.email AS author_email, p.anonymous, p.ai_assisted, p.body_md, p.code, p.language, p.updated_at, bq.prompt
     FROM solution_posts p JOIN users u ON u.id = p.author_id JOIN bank_questions bq ON bq.id = p.bank_question_id
-    WHERE p.status = 'pending' OR (p.status = 'hidden' AND p.report_count > 0)
+    WHERE p.status = 'pending' OR (p.status IN ('hidden', 'published') AND p.report_count > 0)
     ORDER BY p.updated_at LIMIT 100`;
   const reports = rows.length
     ? await admin<{ postId: string; reason: string; createdAt: Date }[]>`
@@ -373,11 +379,15 @@ export async function moderationQueue(admin: Tx, adminId: string): Promise<Queue
 }
 
 export async function queueCount(admin: Tx) {
-  const [row] = await admin<{ n: number }[]>`SELECT count(*) AS n FROM solution_posts WHERE status = 'pending' OR (status = 'hidden' AND report_count > 0)`;
+  const [row] = await admin<{ n: number }[]>`SELECT count(*) AS n FROM solution_posts WHERE ${admin.raw(NEEDS_REVIEW)}`;
   return Number(row.n);
 }
 
-/** Publish, or take down with a reason the author is told. A post that stays up loses its reports. */
+/**
+ * Publish, or take down with a reason the author is told. A post that stays up loses its reports;
+ * one that was public all along (reported, not hidden) is simply kept, without telling the author
+ * it was "published".
+ */
 export async function decideSolution(admin: Tx, adminId: string, postId: string, decision: "publish" | "reject", note = "") {
   const actor = await requireAdminActor(admin, adminId, "community.moderate");
   const [p] = await admin<{ authorId: string; bodyMd: string; status: PostStatus }[]>`SELECT author_id, body_md, status FROM solution_posts WHERE id = ${postId}${admin.forUpdate()}`;
@@ -389,8 +399,10 @@ export async function decideSolution(admin: Tx, adminId: string, postId: string,
   } else {
     await admin`UPDATE solution_posts SET status = 'rejected', review_note = ${note.trim().slice(0, 200)} WHERE id = ${postId}`;
   }
-  await log(admin, { userId: adminId, targetId: postId, event: decision === "publish" ? "approved" : "rejected", excerpt: note });
-  await audit(admin, actor, decision === "publish" ? "solution.publish" : "solution.reject", { id: postId, label: p.bodyMd.slice(0, 80) });
+  const kept = decision === "publish" && p.status === "published";
+  await log(admin, { userId: adminId, targetId: postId, event: kept ? "kept" : decision === "publish" ? "approved" : "rejected", excerpt: note });
+  await audit(admin, actor, kept ? "solution.keep" : decision === "publish" ? "solution.publish" : "solution.reject", { id: postId, label: p.bodyMd.slice(0, 80) });
+  if (kept) return;
   await notify(admin, p.authorId, {
     kind: "account",
     title: decision === "publish" ? "你的题解已公开" : "你的题解没有通过审核",

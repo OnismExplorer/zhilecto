@@ -1,10 +1,20 @@
 import { z } from "zod";
 import { CodingFailure, type ModelProfile } from "./schemas";
-import type { ModelConfig } from "@/features/ai/model-settings";
+import { resolveModelConfig, type ModelConfig } from "@/features/ai/model-settings";
 import { requestModel } from "@/features/ai/provider";
 
 export function configuredModelProfile(config: ModelConfig): ModelProfile {
   return { model: config.model, baseURL: config.baseURL || null, provider: config.provider, maxTokens: 8192, sampling: "provider-default", protocol: "prompt-only-v1" };
+}
+
+/**
+ * The model a prompt evaluation will use for this account: the same resolution as the AI
+ * assistant (own model, else the approved shared one), so the page shows what the submission and
+ * the worker actually get. Null when there is none; source-code mode needs no model.
+ */
+export async function resolveCodingProfile(userId: string): Promise<ModelProfile | null> {
+  const config = await resolveModelConfig(userId);
+  return config ? configuredModelProfile(config) : null;
 }
 
 export function modelProfile(): ModelProfile {

@@ -128,6 +128,7 @@ export function CodingPractice({
       questionId={item.questionId}
       coding={coding}
       judge={judge}
+      statusNote={caseCount === 0 ? "没有测试用例 · 提交后对照参考答案自评" : undefined}
       value={value}
       onChange={onChange}
       onSubmit={() => void submit()}

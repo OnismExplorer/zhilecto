@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { formatDateTime } from "@/lib/time";
 import { requireAdminPage } from "@/features/admin/guard";
 import { listAnnouncements } from "@/features/announcements/service";
-import { AnnouncementEditor, DeleteAnnouncement } from "@/features/announcements/components/announcement-editor";
+import { AnnouncementEditor, AnnouncementLive, DeleteAnnouncement } from "@/features/announcements/components/announcement-editor";
 
 export const metadata: Metadata = { title: "公告" };
 
@@ -39,7 +39,8 @@ export default async function AdminAnnouncementsPage() {
                       {formatDateTime(a.startsAt, tz)} 起{a.endsAt ? `，至 ${formatDateTime(a.endsAt, tz)}` : "，不限结束时间"} · {a.dismissible ? `${a.dismissed} 人已关闭` : "不可关闭"} · {a.createdBy ?? "已删除的管理员"}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
+                    <AnnouncementLive id={a.id} title={a.title} live={state.label !== "已结束"} />
                     <AnnouncementEditor
                       initial={{ id: a.id, title: a.title, body: a.body, tone: a.tone, dismissible: a.dismissible, startsAt: a.startsAt.toISOString(), endsAt: a.endsAt ? a.endsAt.toISOString() : null }}
                     />

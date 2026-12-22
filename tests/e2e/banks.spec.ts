@@ -15,8 +15,10 @@ test("shared bank: publish, share read-only, subscribe from another account, syn
   await owner.locator("#bq-a-new").fill("每个宏任务结束后清空微任务队列。");
   await owner.getByRole("button", { name: "保存", exact: true }).click();
   await expect(owner.getByText("事件循环中微任务何时执行？")).toBeVisible();
-  await owner.getByRole("button", { name: "开启" }).first().click();
-  const shareUrl = await owner.getByLabel("公开分享（只读）").inputValue();
+  // The two links say what they make; the read-only one needs no confirmation.
+  await expect(owner.getByRole("button", { name: "生成编辑邀请" })).toBeVisible();
+  await owner.getByRole("button", { name: "生成只读链接" }).click();
+  const shareUrl = await owner.getByLabel("公开分享（只读）", { exact: true }).inputValue();
   expect(shareUrl).toMatch(/\/s\/[\w-]{16,}$/);
 
   // Anyone with the link can read it.
@@ -40,7 +42,7 @@ test("shared bank: publish, share read-only, subscribe from another account, syn
 
   // The owner improves the answer; the subscriber syncs it.
   await owner.getByText("事件循环中微任务何时执行？").click();
-  await owner.getByRole("button", { name: "编辑" }).click();
+  await owner.getByRole("button", { name: "编辑", exact: true }).click();
   await owner.locator('[id^="bq-a-"]').first().fill("每个宏任务结束后、渲染前清空微任务队列。");
   await owner.getByRole("button", { name: "保存", exact: true }).click();
   await go(reader, "/banks");
@@ -50,8 +52,8 @@ test("shared bank: publish, share read-only, subscribe from another account, syn
   await expect(reader.getByText("新增 0 道，更新 1 道")).toBeVisible();
 
   // Closing the link ends anonymous access.
-  await owner.getByRole("button", { name: "关闭" }).first().click();
-  await expect(owner.getByLabel("公开分享（只读）")).toHaveCount(0);
+  await owner.getByRole("button", { name: "关闭只读链接" }).click();
+  await expect(owner.getByLabel("公开分享（只读）", { exact: true })).toHaveCount(0);
   const gone = await go(anon, shareUrl);
   expect(gone?.status()).toBe(404);
   await Promise.all([ownerCtx.close(), anonCtx.close(), readerCtx.close()]);

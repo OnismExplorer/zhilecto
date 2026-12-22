@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireUser } from "@/lib/auth/session";
 import { withAdmin, withUser } from "@/lib/db";
-import { hasPermission } from "@/features/admin/actor";
+import { consoleAccess } from "@/features/admin/actor";
 import { pendingCount } from "@/features/contributions/service";
 import { listTags, listTopics } from "@/features/taxonomy/service";
 
@@ -42,17 +42,24 @@ export default async function ManagePage() {
   const user = await requireUser();
   const { topics, tags } = await withUser(user.id, async (tx) => ({ topics: await listTopics(tx), tags: await listTags(tx) }));
   // Administrators also review contributions to the official banks.
-  const review = await withAdmin(async (tx) => ((await hasPermission(tx, user.id, "contributions.review")) ? pendingCount(tx) : null));
+  // Any console role sees the way into the site console; reviewers also see the queue.
+  const admin = await withAdmin(async (tx) => {
+    const access = await consoleAccess(tx, user.id);
+    if (!access) return null;
+    return { review: access.permissions.includes("contributions.review") ? await pendingCount(tx) : null };
+  });
   const groups = [
     taxonomyGroup(topics.length, tags.length),
     ...GROUPS,
-    ...(review !== null
+    ...(admin
       ? [
           {
-            title: "管理员",
+            title: "站点后台",
             entries: [
-              { href: "/admin", icon: ServerCog, title: "后台管理", desc: "用户、邀请、公告、站点设置与操作日志。" },
-              { href: "/admin/contributions", icon: Inbox, title: review ? `投稿审核 · ${review} 条待审` : "投稿审核", desc: "审核用户投稿到官方题库的题目，收录后为投稿人发放积分。" },
+              { href: "/admin", icon: ServerCog, title: "站点后台", desc: "管理整个站点（用户、邀请、公告、设置与日志），不是你自己的题库。" },
+              ...(admin.review !== null
+                ? [{ href: "/admin/contributions", icon: Inbox, title: admin.review ? `投稿审核 · ${admin.review} 条待审` : "投稿审核", desc: "审核用户投稿到官方题库的题目，收录后为投稿人发放积分。" }]
+                : []),
             ],
           },
         ]

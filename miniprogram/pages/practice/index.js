@@ -13,12 +13,13 @@ function result(items) {
   return items.reduce((stats, item) => {
     if (item.status === "rated") stats.rated++;
     if (item.status === "skipped") stats.skipped++;
+    if (item.status === "pending") stats.pending++;
     if (item.score === 1) stats.right++;
     if (item.score > 0 && item.score < 1) stats.partial++;
     if (item.score === 0) stats.wrong++;
     if (item.isCorrect === false || item.rating === "again") stats.missed.push(item.questionId);
     return stats;
-  }, { rated: 0, skipped: 0, right: 0, partial: 0, wrong: 0, missed: [] });
+  }, { rated: 0, skipped: 0, pending: 0, right: 0, partial: 0, wrong: 0, missed: [] });
 }
 
 Page({
@@ -71,12 +72,15 @@ Page({
     const running = session.status === "active" || session.status === "paused";
     this.elapsedBase = running ? Math.max(this.elapsed(), session.elapsedMs) : session.elapsedMs;
     this.visibleSince = running ? Date.now() : 0;
-    const pending = session.items.findIndex((item) => item.status === "pending");
+    // A finished session (ended early, or completed elsewhere) keeps its unanswered items as
+    // "pending", but they can no longer be answered: like the website, it opens on the summary.
+    const pending = running ? session.items.findIndex((item) => item.status === "pending") : -1;
     const previous = session.items.findIndex((item) => item.id === keepId && item.status !== "unavailable");
     const { items, ...meta } = session;
     this.items = items;
-    this.setData({ session: { ...meta, count: items.length }, stats: result(items), summary: previous < 0 && pending < 0 });
-    if (previous >= 0 || pending >= 0) this.showItem(previous >= 0 ? previous : pending);
+    const summary = previous < 0 && pending < 0;
+    this.setData({ session: { ...meta, count: items.length, running }, stats: result(items), summary });
+    if (!summary) this.showItem(previous >= 0 ? previous : pending);
     this.renderClock();
   },
   showItem(position) {
@@ -192,20 +196,22 @@ Page({
       await this.loadSession(this.data.current.id);
     });
   },
+  /** Items that can be opened: not archived, and once the session has ended, not left unanswered. */
+  viewable(item) {
+    return item.status !== "unavailable" && (this.data.session.running || item.status !== "pending");
+  },
   next() {
     const { position } = this.data;
-    const following = this.items.findIndex((item, index) => index > position && item.status !== "unavailable");
-    if (following >= 0) this.showItem(following);
-    else {
-      const pending = this.items.findIndex((item) => item.status === "pending");
-      if (pending >= 0) this.showItem(pending);
-      else this.setData({ summary: true });
-    }
+    const following = this.items.findIndex((item, index) => index > position && this.viewable(item));
+    if (following >= 0) return this.showItem(following);
+    const pending = this.data.session.running ? this.items.findIndex((item) => item.status === "pending") : -1;
+    if (pending >= 0) this.showItem(pending);
+    else this.setData({ summary: true });
   },
   previous() {
     const { position } = this.data;
     for (let index = position - 1; index >= 0; index--) {
-      if (this.items[index].status !== "unavailable") { this.showItem(index); break; }
+      if (this.viewable(this.items[index])) { this.showItem(index); break; }
     }
   },
   pause() {

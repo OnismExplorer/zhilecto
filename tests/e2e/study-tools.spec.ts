@@ -40,6 +40,9 @@ test("free practice: tag, difficulty and favourites narrow the pool; setups are 
   await expect(page.getByText(/可选范围 3 道/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("#practice-tag")).toContainText("事件循环");
+  // Less used conditions wait under 更多条件.
+  await expect(page.getByRole("group", { name: "难度" })).toHaveCount(0);
+  await page.getByRole("button", { name: /更多条件/ }).click();
   await page.getByRole("group", { name: "难度" }).getByRole("button", { name: "简单" }).click();
   await expect(page.getByText(/可选范围 1 道/)).toBeVisible();
   await page.getByRole("button", { name: "只练收藏" }).click();

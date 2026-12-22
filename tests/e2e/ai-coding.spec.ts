@@ -15,7 +15,8 @@ test("AI Coding: prompt generation, async worker, report, artifact mode and canc
   await login(page, email);
   await go(page, "/manage/ai/models");
   const ownModel = page.locator('section[aria-labelledby="personal-model-heading"]');
-  await ownModel.getByLabel("模型名称").fill("coding-e2e-fixed");
+  // Not the server's AI_CODING_MODEL (coding-e2e-fixed): the page must show the model the account resolves to.
+  await ownModel.getByLabel("模型名称").fill("coding-e2e-personal");
   await ownModel.getByLabel("服务地址").fill("http://localhost:3199/anthropic");
   await ownModel.getByLabel("API 密钥").fill("e2e-coding-key");
   await ownModel.getByRole("button", { name: "保存个人模型" }).click();
@@ -23,6 +24,7 @@ test("AI Coding: prompt generation, async worker, report, artifact mode and canc
   await go(page, `/questions/${q.id}`);
   await page.getByRole("link", { name: "AI 编程评测", exact: true }).click();
   await expect(page.getByRole("heading", { name: "AI 编程评测", exact: true })).toBeVisible();
+  await expect(page.getByText(/固定模型：coding-e2e-personal。/)).toBeVisible();
   await page.getByLabel("你的提示词").fill("Write a Python program that echoes one input line.");
   await page.getByRole("button", { name: "提交评测", exact: true }).click();
   await expect(page.getByRole("heading", { name: /排队中.*提示词.*0\/3/ })).toBeVisible();

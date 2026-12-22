@@ -6,6 +6,7 @@ import { SettingsForm } from "@/features/settings/components/settings-form";
 import { ReminderSettings } from "@/features/engagement/components/reminder-settings";
 import { SchedulerForm } from "@/features/settings/components/scheduler-form";
 import { bothConfigs } from "@/lib/review/config";
+import { vapidPublicKey } from "@/lib/push";
 
 export const metadata: Metadata = { title: "学习设置" };
 
@@ -25,7 +26,7 @@ export default async function StudySettingsPage() {
     // One column of sections; on wide screens two, packed like a masonry wall.
     <div className="zl-masonry">
       <SettingsForm timezone={profile.timezone} dailyNewLimit={profile.dailyNewLimit} dailyGoal={profile.dailyGoal} />
-      <ReminderSettings {...reminders} />
+      <ReminderSettings {...reminders} publicKey={vapidPublicKey()} />
       <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6" aria-labelledby="scheduler-heading">
         <h2 id="scheduler-heading" className="font-semibold">复习算法</h2>
         <p className="mt-1 mb-5 text-sm text-ink-3">决定每次自评后下一次复习的时间。两种算法都只依据你的自评，不代表“已掌握”。</p>

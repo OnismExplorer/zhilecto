@@ -3,7 +3,7 @@
 import { clsx } from "clsx";
 import { ArrowUpRight, BookOpen, ChevronRight, FolderOpen, Hash, Target } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createContext, use, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useInView } from "@/lib/motion/in-view";
 import { Segmented } from "@/components/ui/choice";
 import { buttonClass } from "@/components/ui/button";
@@ -12,6 +12,17 @@ import { masteryTone, type MasteryGroup } from "@/lib/mastery";
 import { mdToPlain } from "@/lib/plain-text";
 import { isHexColor, labelAttrs, PALETTE_HEX, type PaletteColor } from "@/lib/taxonomy";
 import { Tooltip } from "@/components/ui/tooltip";
+
+/**
+ * The words for a group's score. Graded results (and exams) speak of 正确率 and right / wrong; a set
+ * rated only by oneself speaks of 掌握度 and the ratings (熟悉 1 · 模糊 0.5 · 不会 0).
+ */
+const WORDS = {
+  accuracy: { measure: "正确率", correct: "答对", partial: "部分正确", wrong: "答错", short: "错", shortPartial: "部分", all: "全对", wrongList: "本次答错的题" },
+  mastery: { measure: "掌握度", correct: "熟悉", partial: "模糊", wrong: "不会", short: "不会", shortPartial: "模糊", all: "全部熟悉", wrongList: "本次选了「不会」的题" },
+} as const;
+export type MasteryMeasure = keyof typeof WORDS;
+const Words = createContext<(typeof WORDS)[MasteryMeasure]>(WORDS.accuracy);
 
 const SHOWN = 6;
 /** Tags are many and small: ring cards, about two rows of them before 展开. */
@@ -55,7 +66,18 @@ function useCountUp(to: number, delay: number, run = true) {
  * spotlight dialog with the knowledge items behind it (each with 查看) and its wrong questions,
  * which `onOpenWrong` takes back to the review of this session's wrong answers.
  */
-export function MasteryBoard({ topics, tags, onOpenWrong }: { topics: MasteryGroup[]; tags: MasteryGroup[]; onOpenWrong?: (questionId: string) => void }) {
+export function MasteryBoard({
+  topics,
+  tags,
+  onOpenWrong,
+  measure = "accuracy",
+}: {
+  topics: MasteryGroup[];
+  tags: MasteryGroup[];
+  onOpenWrong?: (questionId: string) => void;
+  measure?: MasteryMeasure;
+}) {
+  const w = WORDS[measure];
   const [view, setView] = useState<"topic" | "tag">("topic");
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<{ group: MasteryGroup; origin: DOMRect } | null>(null);
@@ -68,6 +90,7 @@ export function MasteryBoard({ topics, tags, onOpenWrong }: { topics: MasteryGro
   if (!topics.length) return null;
 
   return (
+    <Words value={w}>
     <section className="mt-10" aria-labelledby="mastery-title">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 id="mastery-title" className="flex items-center gap-2 font-semibold">
@@ -106,7 +129,7 @@ export function MasteryBoard({ topics, tags, onOpenWrong }: { topics: MasteryGro
           {all ? "收起" : `展开全部 ${list.length} 个`}
         </button>
       )}
-      <p className="mt-2 text-xs text-ink-3">按本次正确率从低到高排列，点击{asTags ? "卡片" : ""}查看关联的知识点</p>
+      <p className="mt-2 text-xs text-ink-3">按本次{w.measure}从低到高排列，点击{asTags ? "卡片" : ""}查看关联的知识点</p>
       {open && (
         <GroupDialog
           open={shown}
@@ -123,15 +146,17 @@ export function MasteryBoard({ topics, tags, onOpenWrong }: { topics: MasteryGro
         />
       )}
     </section>
+    </Words>
   );
 }
 
 /** The accessible name both layouts give a group (tests and screen readers rely on it). */
-const groupLabel = (g: MasteryGroup) =>
-  `${g.kind === "topic" ? "专题" : "标签"}「${g.name}」：${g.accuracy === null ? "待自评" : `正确率 ${Math.round(g.accuracy * 100)}%`}，${g.total} 道题，查看关联知识点`;
+const groupLabel = (g: MasteryGroup, w: (typeof WORDS)[MasteryMeasure]) =>
+  `${g.kind === "topic" ? "专题" : "标签"}「${g.name}」：${g.accuracy === null ? "待自评" : `${w.measure} ${Math.round(g.accuracy * 100)}%`}，${g.total} 道题，查看关联知识点`;
 
 /** A tag as a small card: its ring fills when it scrolls into view, the name and count below. */
 function MasteryTile({ g, i, onOpen }: { g: MasteryGroup; i: number; onOpen: (origin: DOMRect) => void }) {
+  const w = use(Words);
   const tone = TONE[masteryTone(g.accuracy)];
   const tile = useRef<HTMLLIElement>(null);
   const seen = useInView(tile);
@@ -141,7 +166,7 @@ function MasteryTile({ g, i, onOpen }: { g: MasteryGroup; i: number; onOpen: (or
       <button
         type="button"
         onClick={(e) => onOpen(e.currentTarget.getBoundingClientRect())}
-        aria-label={groupLabel(g)}
+        aria-label={groupLabel(g, w)}
         className="zl-press flex h-full w-full flex-col items-center gap-2.5 rounded-2xl border border-line bg-surface px-2 pt-3.5 pb-3 text-center [--press-shadow:300ms] [--press-tint:300ms] hover:-translate-y-0.5 hover:border-pine/25 hover:shadow-card"
       >
         <MiniRing value={g.accuracy} color={tone.to} delay={Math.min(i, 10) * 60} run={seen} compact />
@@ -152,7 +177,7 @@ function MasteryTile({ g, i, onOpen }: { g: MasteryGroup; i: number; onOpen: (or
           </span>
           {/* Lines break only between the parts, never inside "错 1". */}
           <span className="flex flex-wrap justify-center gap-x-1 text-2xs leading-snug text-ink-3 tabular">
-            {[`${g.total} 题`, ...(g.wrong + g.partial > 0 ? [`错 ${g.wrong}`, ...(g.partial ? [`部分 ${g.partial}`] : [])] : ["全对"])].map((part, k) => (
+            {[`${g.total} 题`, ...outcome(g, w)].map((part, k) => (
               <span key={k} className="whitespace-nowrap">
                 {k > 0 && "· "}
                 {part}
@@ -167,6 +192,7 @@ function MasteryTile({ g, i, onOpen }: { g: MasteryGroup; i: number; onOpen: (or
 }
 
 function MasteryRow({ g, i, onOpen }: { g: MasteryGroup; i: number; onOpen: (origin: DOMRect) => void }) {
+  const w = use(Words);
   const tone = TONE[masteryTone(g.accuracy)];
   const row = useRef<HTMLLIElement>(null);
   // The bar pours in when it scrolls into view (the board is usually below the fold).
@@ -178,7 +204,7 @@ function MasteryRow({ g, i, onOpen }: { g: MasteryGroup; i: number; onOpen: (ori
       <button
         type="button"
         onClick={(e) => onOpen(e.currentTarget.getBoundingClientRect())}
-        aria-label={groupLabel(g)}
+        aria-label={groupLabel(g, w)}
         className="group zl-press grid w-full grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-left [--press-shadow:300ms] [--press-tint:300ms] hover:-translate-y-0.5 hover:border-pine/25 hover:shadow-card sm:grid-cols-[minmax(0,12rem)_1fr_auto]"
       >
         <span className="min-w-0">
@@ -187,7 +213,7 @@ function MasteryRow({ g, i, onOpen }: { g: MasteryGroup; i: number; onOpen: (ori
             <span className="truncate">{g.name}</span>
           </span>
           <span className="mt-1 block text-2xs text-ink-3 tabular">
-            {g.total} 题{g.wrong + g.partial > 0 ? ` · 错 ${g.wrong}${g.partial ? ` · 部分 ${g.partial}` : ""}` : " · 全对"}
+            {[`${g.total} 题`, ...outcome(g, w)].join(" · ")}
           </span>
         </span>
         {g.accuracy === null ? (
@@ -205,6 +231,7 @@ function MasteryRow({ g, i, onOpen }: { g: MasteryGroup; i: number; onOpen: (ori
 }
 
 function GroupDialog({ open, group: g, origin, onClose, onOpenWrong }: { open: boolean; group: MasteryGroup; origin: DOMRect; onClose: () => void; onOpenWrong?: (questionId: string) => void }) {
+  const w = use(Words);
   const tone = TONE[masteryTone(g.accuracy)];
   const accent = g.color ? (isHexColor(g.color) ? g.color : PALETTE_HEX[g.color as PaletteColor]) : g.accuracy === null ? "var(--pine)" : tone.to;
   const kindLabel = g.kind === "topic" ? "专题" : "标签";
@@ -229,7 +256,7 @@ function GroupDialog({ open, group: g, origin, onClose, onOpenWrong }: { open: b
         <div className="min-w-0">
           <div className={clsx("font-semibold", tone.text)}>{g.accuracy === null ? "等你自评后计入" : tone.label}</div>
           <div className="mt-0.5 text-meta text-ink-3 tabular">
-            答对 {g.correct} · 部分正确 {g.partial} · 答错 {g.wrong}
+            {w.correct} {g.correct} · {w.partial} {g.partial} · {w.wrong} {g.wrong}
             {g.total > g.scored ? ` · 未计分 ${g.total - g.scored}` : ""}
           </div>
         </div>
@@ -246,7 +273,7 @@ function GroupDialog({ open, group: g, origin, onClose, onOpenWrong }: { open: b
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{k.title}</span>
                 <span className="block text-2xs text-ink-3 tabular">
-                  关联本次 {k.questions} 道题{k.wrong ? ` · 其中答错 ${k.wrong} 道` : ""}
+                  关联本次 {k.questions} 道题{k.wrong ? ` · 其中${w.wrong} ${k.wrong} 道` : ""}
                 </span>
               </span>
               <Link href={`/knowledge/${k.id}`} className={buttonClass(k.wrong ? "primary" : "secondary", "sm")} aria-label={`查看知识点「${k.title}」`}>
@@ -261,7 +288,7 @@ function GroupDialog({ open, group: g, origin, onClose, onOpenWrong }: { open: b
 
       {g.wrongQuestions.length > 0 && (
         <>
-          <h3 className="mt-5 mb-2 text-meta font-semibold tracking-wide text-ink-3">本次答错的题</h3>
+          <h3 className="mt-5 mb-2 text-meta font-semibold tracking-wide text-ink-3">{w.wrongList}</h3>
           <ul className="space-y-1.5">
             {g.wrongQuestions.map((w, i) => (
               <li key={w.questionId} className="animate-reveal" style={{ ["--i" as string]: g.knowledge.length + i + 2 } as CSSProperties}>
@@ -338,4 +365,11 @@ export function FillBar({ value, index = 0, from = "#7fbe7b", to = "var(--pine)"
       />
     </span>
   );
+}
+
+/** 错 / 部分 / 待自评; 全对 only when every question has a score and none was missed. */
+function outcome(g: MasteryGroup, w: (typeof WORDS)[MasteryMeasure]): string[] {
+  const pending = g.total - g.scored;
+  const parts = [...(g.wrong ? [`${w.short} ${g.wrong}`] : []), ...(g.partial ? [`${w.shortPartial} ${g.partial}`] : []), ...(pending ? [`${pending} 待自评`] : [])];
+  return parts.length ? parts : g.scored ? [w.all] : [];
 }

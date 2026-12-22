@@ -33,7 +33,7 @@ export function DeploymentSettings({ mode: initial, githubSignup }: { mode: Depl
         value={mode}
         onChange={setMode}
         options={[
-          { value: "private", label: "私人部署", description: "不开放注册。账号由管理员通过命令行创建，已有账号可用邮箱或已绑定的 GitHub 登录。" },
+          { value: "private", label: "私人部署", description: "不开放注册。管理员在后台「用户」页发邀请链接（推荐，对方自己注册、设密码），或直接新建账号；已有账号可用邮箱或已绑定的 GitHub 登录。" },
           {
             value: "public",
             label: "公用系统",

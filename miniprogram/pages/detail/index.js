@@ -15,6 +15,8 @@ Page({
   },
   async loadItem() {
     const { kind, id } = this.data;
+    // Without an id the server can only refuse the request; say what to do instead.
+    if (!id) throw new Error(kind === "knowledge" ? "没有找到要打开的知识点，请返回列表重新选择。" : "没有找到要打开的题目，请返回列表重新选择。");
     const data = await send(kind === "knowledge" ? "knowledge-item" : "question", id);
     const item = data.item;
     const history = (data.history || []).map((entry) => ({

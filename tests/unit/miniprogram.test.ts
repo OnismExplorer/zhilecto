@@ -206,3 +206,92 @@ describe("mini program practice", () => {
     expect(buzzes()).toEqual(["light", "heavy"]);
   });
 });
+
+describe("mini program links", () => {
+  // WXML keeps "&amp;" as it is: "?kind=question&amp;id=…" arrives as { kind, "amp;id" } and the id is lost.
+  it("joins query parameters with a plain & in every page link", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const path = await import("node:path");
+    const root = path.resolve(import.meta.dirname, "../../miniprogram");
+    const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".wxml"));
+    const urls = files.flatMap((f) => [...readFileSync(path.join(root, f), "utf8").matchAll(/\burl="([^"]*)"/g)].map((m) => ({ f, url: m[1] })));
+    expect(urls.length).toBeGreaterThan(10);
+    for (const { f, url } of urls) {
+      const query = url.split("?")[1] ?? "";
+      for (const pair of query ? query.split("&") : []) expect(pair, `${f}: ${url}`).toMatch(/^[a-zA-Z]+=/);
+    }
+    const detail = urls.filter(({ url }) => url.startsWith("/pages/detail/index"));
+    expect(detail.length).toBeGreaterThan(5);
+    for (const { f, url } of detail) expect(url, f).toMatch(/[?&]id=\{\{[^}]+\}\}/);
+  });
+});
+
+describe("mini program question detail", () => {
+  const question = { id: "q1", type: "single", prompt: "协商缓存命中时，服务器返回的状态码是？", difficulty: null, topicName: null, tags: [], review: null, options: [{ id: "a", md: "304" }], archivedAt: null };
+
+  it("opens a question from the list with its id", async () => {
+    const mp = miniProgram({ question: (body) => mp.ok({ item: { ...question, id: body }, history: [], note: "" }) });
+    signedIn(mp.storage);
+    const page = (open = mp.instance("pages/detail/index.js"));
+    page.onLoad({ kind: "question", id: "q1" } as never);
+    page.onShow();
+    await until(() => page.data.item);
+    expect(mp.requests).toEqual([{ operation: "question", body: "q1" }]);
+    expect(page.data.error).toBe("");
+  });
+
+  it("says what to do instead of sending no id", async () => {
+    const mp = miniProgram();
+    signedIn(mp.storage);
+    const page = (open = mp.instance("pages/detail/index.js"));
+    page.onLoad({ kind: "question", "amp;id": "q1" } as never);
+    page.onShow();
+    await until(() => page.data.error);
+    expect(page.data.error).toBe("没有找到要打开的题目，请返回列表重新选择。");
+    expect(mp.requests).toEqual([]);
+  });
+});
+
+describe("mini program practice ended early", () => {
+  const item = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
+    id, questionId: "q-" + id, type: "essay", status, prompt: "题目 " + id, response: null, previews: { again: 60, hard: 3600, good: 86400 }, ...extra,
+  });
+  const session = (status: string) => ({
+    id: "s1", kind: "custom", status, elapsedMs: 0, judgeLanguages: [],
+    items: [item("p1", "rated", { rating: "good", revealed: true }), item("p2", "pending"), item("p3", "pending")],
+  });
+
+  it("shows the result once ended, not the unanswered question it was on", async () => {
+    let status = "active";
+    const mp = miniProgram({
+      "practice-session": () => mp.ok(session(status)),
+      "practice-finish": () => { status = "completed"; return mp.ok(null); },
+    });
+    signedIn(mp.storage);
+    const page = (open = mp.instance("pages/practice/index.js"));
+    page.onLoad({ id: "s1" } as never);
+    page.onShow();
+    await until(() => page.data.current);
+    expect(page.data).toMatchObject({ position: 1, summary: false, session: { running: true } });
+
+    await page.finish();
+    expect(mp.requests.map((r) => r.operation)).toEqual(["practice-session", "practice-finish", "practice-session"]);
+    expect(page.data).toMatchObject({ summary: true, session: { running: false, status: "completed" }, stats: { rated: 1, pending: 2 } });
+
+    // Paging from the answered question never lands on one that can no longer be answered.
+    page.showItem(0 as never);
+    page.next();
+    expect(page.data.summary).toBe(true);
+  });
+
+  it("opens a finished session on its result", async () => {
+    const mp = miniProgram({ "practice-session": () => mp.ok(session("completed")) });
+    signedIn(mp.storage);
+    const page = (open = mp.instance("pages/practice/index.js"));
+    page.onLoad({ id: "s1" } as never);
+    page.onShow();
+    await until(() => page.data.session);
+    expect(page.data).toMatchObject({ summary: true, stats: { pending: 2 } });
+    expect(page.data.current).toBeNull();
+  });
+});

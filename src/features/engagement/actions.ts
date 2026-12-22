@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ActionFailure, authed } from "@/lib/action";
 import { withUser } from "@/lib/db";
-import { sendPush, vapidPublicKey } from "@/lib/push";
+import { deliverPush } from "@/lib/push";
 import { setWinback } from "./winback";
 import { setWeeklyNotices } from "./weekly";
 
@@ -40,10 +40,6 @@ export async function weeklyNoticesAction(input: unknown) {
   });
 }
 
-export async function pushKeyAction() {
-  return authed(async () => ({ publicKey: vapidPublicKey() }), { readOnly: true });
-}
-
 export async function subscribePushAction(input: unknown) {
   return authed(async (user) => {
     const d = subscription.parse(input);
@@ -65,7 +61,8 @@ export async function testPushAction() {
   return authed(async (user) => {
     const devices = await withUser(user.id, (tx) => tx<{ endpoint: string }[]>`SELECT endpoint FROM push_subscriptions WHERE ${tx.owner()}`);
     if (!devices.length) throw new ActionFailure("NOT_FOUND", "这个账号还没有开启通知的设备。");
-    const results = await Promise.all(devices.map((d) => sendPush(d.endpoint)));
-    return { sent: results.filter((r) => r === "sent").length, total: devices.length };
+    const results = await Promise.all(devices.map((d) => deliverPush(d.endpoint)));
+    // Only what the push service said (host, status, reason code): never an endpoint or a token.
+    return { sent: results.filter((r) => r.outcome === "sent").length, total: devices.length, problem: results.find((r) => r.problem)?.problem ?? null };
   });
 }

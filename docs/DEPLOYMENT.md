@@ -16,13 +16,24 @@
 
 ## 微信云托管 MySQL
 
-选择 MySQL 5.7 或 8.0，在同一个应用数据库内创建两个专用账号。应用账号仅授予该库的读写权限。管理账号需要该库的读写、建表、建索引和创建触发器权限。若服务启用了二进制日志且拒绝创建触发器，需由数据库管理员开通云平台的触发器创建权限。
+选择 MySQL 5.7 或 8.0（8.4 亦可），在同一个应用数据库内创建两个专用账号。应用账号仅授予该库的读写权限。管理账号需要该库的读写、建表、建索引和创建触发器权限。开启了二进制日志的服务器还有一个前提，见下文「MySQL 与二进制日志」。
 
 用根目录 `Dockerfile` 构建。云托管表单的端口填 `3000`，设置 `DATABASE_DRIVER=mysql`、`DATABASE_URL`、`DATABASE_ADMIN_URL`、`DATABASE_MIGRATE_ON_START=1` 和 `APP_URL`。使用控制台提供的 MySQL 内网地址，连接串里的用户名和密码按 URL 规则编码。首次启动成功后，在服务的云端调试终端执行 `node --import tsx scripts/user.ts create --email <邮箱> --password <密码>` 创建账号。
 
 MySQL 8 默认用 `caching_sha2_password` 登录：不走 TLS 时，服务器没缓存密码（例如重启后）的那次登录需要先取服务器的 RSA 公钥。应用默认允许这样做（适合云托管内网）；不可信网络请改用 TLS，在连接串末尾加 `?ssl={"rejectUnauthorized":true}`，或用 `?allowPublicKeyRetrieval=false` 关闭。
 
 MySQL 的账号数据按归属字段读取，通过写保护触发器和外键约束拦截越权写入。跨设备实时通知在同一应用实例内分发，可将云托管实例数上限设为 1。若需要使用附件上传，将 MySQL 的 `max_allowed_packet` 配置为能覆盖所需的单次上传大小。
+
+### MySQL 与二进制日志
+
+MySQL 8.0 及以后（包括 Docker 官方镜像）默认开启二进制日志（`log_bin=ON`）。这时只要 `log_bin_trust_function_creators` 仍为 `OFF`，只有具备 `SUPER` 权限的账号才能创建触发器；只拥有本库 `ALL` 权限的迁移账号会在第一个 `CREATE TRIGGER` 处被拒绝（错误 1419 `ER_BINLOG_CREATE_ROUTINE_NEED_SUPER`）。`npm run db:migrate` 和启动时的自动迁移遇到这个错误，会报出是哪个迁移、哪个触发器，以及服务器当前的这两个参数，然后停止。这些触发器负责拦截越权写入，不能跳过。
+
+这需要由数据库管理员在目标环境里处理，二选一：
+
+- **预先应用迁移**：管理员用有权创建触发器的账号执行一次迁移，`DATABASE_ADMIN_URL=<管理员连接> npm run db:migrate`。已经建好的表和触发器会跳过，迁移从中断处续上。之后 `DATABASE_ADMIN_URL` 和 `DATABASE_URL` 仍然使用原来的最小权限账号。触发器的 `DEFINER` 是执行迁移的那个账号，删除该账号会让相关写入报错，所以要保留它。以后升级时，凡是新增了触发器的迁移都按同样方式由管理员执行。
+- **在服务器层面放行**：管理员在服务器配置（云数据库在控制台的参数设置）里把 `log_bin_trust_function_creators` 设为 `ON`，然后用原迁移账号重新运行迁移。这是整台实例的设置，请评估它对实例上其他库的影响。
+
+应用不会修改任何全局参数，也不需要用 `root` 作为日常账号。云托管等无法拿到 `SUPER` 的环境，请按平台说明开通触发器创建权限，或者设置上面的参数。
 
 ## 环境变量
 
@@ -39,6 +50,7 @@ MySQL 的账号数据按归属字段读取，通过写保护触发器和外键�
 | `DATABASE_POOL_MAX` / `DATABASE_PREPARE` | 可选：连接池大小；使用事务模式连接池（PgBouncer、Supabase 6543）时 `DATABASE_PREPARE=false` |
 | `APP_URL` | 对外访问地址（如 `https://zhilecto.example.com`），用于 GitHub 回调、分享链接与邮件中的链接 |
 | `SMTP_URL` / `MAIL_FROM` | 可选：发信（如 `smtps://user:pass@smtp.example.com:465` 与 `知拾 <noreply@example.com>`），还需 `APP_URL`。配置后：登录页「忘记密码」通过邮件重置；邮箱注册须先点验证邮件中的链接，账号在验证后才创建（他人抢先填写你的邮箱不会占用它）。在「账号与安全」中更换邮箱（GitHub 隐私地址的账号可绑定真实邮箱）须先确认新邮箱；服务器错误增多时邮件提醒管理员。未配置时注册即登录，忘记密码由管理员重置，邮箱不能自助更换 |
+| `SUPPORT_CONTACT` | 可选：管理员的联系方式（邮箱、网址或任意文字，如微信号）。未配置邮件时显示在「找回密码」页，邮箱和网址可直接点开；不设置时只提示联系管理员 |
 | `ERROR_ALERT_THRESHOLD` | 可选：15 分钟内服务器错误达到这个数量时给所有管理员发邮件汇总（默认 10，`0` 关闭；需要发信配置）。每小时最多一封，多个应用进程只发一次；内容安全策略上报不计入 |
 | `CSP_MODE` | 可选：页面内容安全策略 `enforce`（默认）/ `report-only` / `off`。每个请求生成新的 nonce，脚本只能由带 nonce 的脚本加载；被拦截的内容记录到「管理后台 → 错误日志」 |
 | `BACKUP_DIR` / `BACKUP_KEEP` / `BACKUP_DATABASE_URL` | 可选：`npm run db:backup` 的目录（默认 `./backups`）、保留份数（默认 14），以及 PostgreSQL 的只读备份角色（见下文「数据库级备份」） |
@@ -47,7 +59,8 @@ MySQL 的账号数据按归属字段读取，通过写保护触发器和外键�
 | `AI_API_KEY` | 可选：Anthropic API 密钥，开启 AI 助手（也可用 `ANTHROPIC_API_KEY`）；`AI_MODEL` 默认 `claude-opus-5-5` |
 | `ATTACHMENT_QUOTA_MB` | 可选：每个账号的附件空间，默认 500 |
 | `COOKIE_SECURE` | 可选：生产环境默认 Secure Cookie；仅内网纯 HTTP 部署时设为 `false` |
-| `PUSH_VAPID_PUBLIC_KEY` / `PUSH_VAPID_PRIVATE_KEY` / `PUSH_SUBJECT` | 可选：学习提醒（Web Push）。用 `npx tsx scripts/push-keys.ts` 生成；未设置时单实例会在 `data/vapid-keys.json` 自动创建，**多实例部署必须设置** |
+| `PUSH_VAPID_PUBLIC_KEY` / `PUSH_VAPID_PRIVATE_KEY` | 可选：学习提醒（Web Push）的密钥。用 `npx tsx scripts/push-keys.ts` 生成；未设置时单实例会在 `data/vapid-keys.json` 自动创建，**多实例部署必须设置** |
+| `PUSH_SUBJECT` | 开启学习提醒时应设置：推送服务可以联系到你的地址，`mailto:能收信的邮箱` 或 `https://公网网址`。**Safari（web.push.apple.com）会拒绝 `.local`、`localhost`、内网等无法联系的地址**，表现为订阅成功但发送时 HTTP 403 `BadJwtToken`。未设置时依次尝试 `SUPPORT_CONTACT`（须为公网域名的邮箱）和 `https://` 的 `APP_URL`，都不可用就不发送，并在日志和「发送测试通知」里说明原因；设置了但格式不可用时不会改用推断值。修改后无需重新订阅 |
 | `REMINDERS_DISABLED` / `CRON_SECRET` | 可选：`REMINDERS_DISABLED=1` 关闭进程内的提醒调度（每 5 分钟）；改用外部定时任务时以 `Authorization: Bearer <CRON_SECRET>` 调用 `POST /api/cron/reminders`（同一次调用也检查是否需要发错误提醒，并清理超过保留时间的操作日志） |
 | `JUDGE_PROVIDER` / `JUDGE_URL` / `JUDGE_TOKEN` | 可选：远程编程题判题服务（`http`），可用仓库提供的私有 Judge0 网关；见 [判题部署指南](JUDGE.md) |
 | `JUDGE_LOCAL_URL` / `JUDGE_LOCAL_TOKEN` | 可选：本机独立 Docker 判题服务；远程超时或故障时自动回退，也可仅启用本地判题。两者均未配置时，练习中的 JavaScript / TypeScript / Python 在浏览器中判题，其他语言自评 |

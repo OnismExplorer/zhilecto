@@ -1,6 +1,7 @@
 import { AppShell } from "@/components/shell/app-shell";
 import { requireActiveUser } from "@/lib/auth/session";
-import { withUser } from "@/lib/db";
+import { withAdmin, withUser } from "@/lib/db";
+import { consoleAccess } from "@/features/admin/actor";
 import { localDateKey } from "@/lib/time";
 import { unreadCount } from "@/features/notifications/service";
 
@@ -14,8 +15,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     const [a] = await tx<{ count: number }[]>`SELECT count FROM activity_days WHERE ${tx.owner()} AND day = ${day}`;
     return { p, unread: await unreadCount(tx), today: { day, count: Number(a?.count ?? 0), goal: Number(p?.dailyGoal ?? 10) } };
   });
+  // Any role in the site console (not only super admins) gets a visible way in.
+  const access = await withAdmin((tx) => consoleAccess(tx, user.id));
+  const siteAdmin = access ? { role: access.superAdmin ? "超级管理员" : access.roles.join("、") } : null;
   return (
-    <AppShell user={{ id: user.id, email: user.email, displayName: user.displayName, avatarUrl: user.avatarUrl, avatarFrame: p?.avatarFrame ?? "", glassSkin: p?.glassSkin ?? "", plantKind: p?.plantKind ?? "", toursSeen: p?.toursSeen ?? "" }} unread={unread} today={today}>
+    <AppShell
+      siteAdmin={siteAdmin} user={{ id: user.id, email: user.email, displayName: user.displayName, avatarUrl: user.avatarUrl, avatarFrame: p?.avatarFrame ?? "", glassSkin: p?.glassSkin ?? "", plantKind: p?.plantKind ?? "", toursSeen: p?.toursSeen ?? "" }} unread={unread} today={today}>
       {children}
     </AppShell>
   );

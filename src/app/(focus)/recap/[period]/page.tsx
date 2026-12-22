@@ -10,6 +10,7 @@ import { sharerName } from "@/features/share/service";
 import { buildRecap, parsePeriod, recapPeriods } from "@/features/share/recap";
 import { periodName } from "@/features/share/recap-text";
 import { RecapStory } from "@/features/share/components/recap-story";
+import { RecapMonthNav } from "@/features/share/components/recap-month-nav";
 
 export async function generateMetadata({ params }: PageProps<"/recap/[period]">): Promise<Metadata> {
   const { period } = await params;
@@ -19,12 +20,12 @@ export async function generateMetadata({ params }: PageProps<"/recap/[period]">)
 export default async function RecapPage({ params }: PageProps<"/recap/[period]">) {
   const user = await requireUser();
   const { period } = await params;
-  const { data, periods, thisYear, label } = await withUser(user.id, async (tx) => {
+  const { data, periods, thisYear, label, current } = await withUser(user.id, async (tx) => {
     const today = localDateKey(tx.now, (await sharerName(tx, user.id)).tz);
     const p = parsePeriod(period, today);
     if (!p) notFound();
     const [data, periods] = await Promise.all([buildRecap(tx, user.id, p), recapPeriods(tx)]);
-    return { data, periods, thisYear: today.slice(0, 4), label: periodName(p, today.slice(0, 4)) };
+    return { data, periods, thisYear: today.slice(0, 4), label: periodName(p, today.slice(0, 4)), current: p.end >= today };
   });
   if (data) return <RecapStory data={data} thisYear={thisYear} periods={periods} />;
 
@@ -32,9 +33,12 @@ export default async function RecapPage({ params }: PageProps<"/recap/[period]">
   const others = period.length === 4 ? periods.years : periods.months;
   return (
     <main className="relative mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 py-16">
-      <Link href="/today" aria-label="关闭回顾" className="absolute top-3 right-3 flex size-11 items-center justify-center rounded-xl text-ink-3 hover:bg-paper-2 hover:text-ink">
-        <X className="size-5" aria-hidden="true" />
-      </Link>
+      <div className="absolute top-3 right-3 left-4 flex items-center justify-between gap-2">
+        {period.length === 7 ? <RecapMonthNav month={period} current={current} thisYear={thisYear} /> : <span />}
+        <Link href="/today" aria-label="关闭回顾" className="flex size-11 items-center justify-center rounded-xl text-ink-3 hover:bg-paper-2 hover:text-ink">
+          <X className="size-5" aria-hidden="true" />
+        </Link>
+      </div>
       <p className="animate-reveal text-meta font-medium tracking-[0.14em] text-pine">学习回顾</p>
       <h1 className="animate-reveal mt-3 text-display font-semibold tracking-tight" style={{ ["--i" as string]: 1 }}>
         {label}还没有学习记录

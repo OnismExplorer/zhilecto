@@ -9,6 +9,7 @@ import { buttonClass } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/session";
 import { withUser } from "@/lib/db";
 import { aiConfig } from "@/features/ai/client";
+import { modelSettingsView } from "@/features/ai/model-settings";
 import { AI_HOURLY_LIMIT, listDrafts } from "@/features/ai/service";
 import { AiTools } from "@/features/ai/components/ai-tools";
 import { DraftInbox } from "@/features/ai/components/draft-inbox";
@@ -20,6 +21,10 @@ export const metadata: Metadata = { title: "AI 助手" };
 export default async function AiPage() {
   const user = await requireUser();
   const cfg = await aiConfig(user.id);
+  // Why it is off, when it is: an application waiting, or approved before the shared model is on.
+  const view = cfg ? null : await modelSettingsView(user.id);
+  const request = view?.requests.find((r) => r.status !== "rejected");
+  const waitingForShared = request?.status === "approved" && !view?.sharedAvailable;
   const { drafts, done, unclassified, topics } = await withUser(user.id, async (tx) => {
     const [drafts, done, [{ n }], topics] = await Promise.all([
       listDrafts(tx, "pending"),
@@ -44,7 +49,11 @@ export default async function AiPage() {
       />
       {!cfg ? (
         <Alert tone="info" title="AI 助手未启用" actions={<Link href="/manage/ai/models" className={buttonClass("primary", "sm")}>去设置模型</Link>}>
-          在「模型设置」中填入自己的模型密钥，或申请使用管理员共享模型，即可使用拆题、分类、追问与答案评测。
+          {waitingForShared
+            ? "你的共享模型申请已通过，但管理员还没有启用共享模型；启用后这里会自动可用，无需重新申请。也可以先在「模型设置」中填入自己的模型密钥。"
+            : request?.status === "pending"
+              ? "你的共享模型申请正在等待管理员审批。也可以先在「模型设置」中填入自己的模型密钥。"
+              : "在「模型设置」中填入自己的模型密钥，或申请使用管理员共享模型，即可使用拆题、分类、追问与答案评测。"}
         </Alert>
       ) : (
         <>

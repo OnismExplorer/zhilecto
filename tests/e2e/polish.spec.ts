@@ -89,11 +89,15 @@ test("study plan: topics are chosen in a folded picker", async ({ page }) => {
   await go(page, "/plans");
   await ready(page);
   await page.getByLabel("计划名称").fill("缓存专项");
-  await page.getByRole("button", { name: /^选择专题/ }).click();
+  // The count on the button says what it counts: how many there are, then how many are picked.
+  const picker = page.getByRole("button", { name: /^选择专题\s*共 \d+ 个/ });
+  const total = Number((await picker.textContent())!.match(/共 (\d+) 个/)![1]);
+  await picker.click();
   await page.getByRole("searchbox", { name: "搜索专题" }).fill("网络");
   await page.getByRole("group", { name: "可选的专题" }).getByRole("button", { name: /^计算机网络/ }).click();
   await page.getByRole("button", { name: /^完成/ }).click();
   await expect(page.getByRole("button", { name: "移除专题「计算机网络」" })).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(`^调整专题\\s*已选 1/${total}`) })).toBeVisible();
   await page.getByRole("button", { name: /创建计划|保存/ }).click();
   await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "缓存专项" })).toBeVisible();

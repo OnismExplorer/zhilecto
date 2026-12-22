@@ -32,7 +32,35 @@ export const dockerCommand: Command = (args, input, signal, outputLimit = 160000
   child.stdin.end(input);
 });
 
-type Options = { image?: string; timeoutMs?: number; command?: Command };
+type Cleanup = { attempts: number; timeoutMs: number; delayMs: number; resweepMs: number[] };
+type Options = { image?: string; timeoutMs?: number; command?: Command; caseTimeoutMs?: number; cleanup?: Partial<Cleanup> };
+
+/**
+ * Removing a case's container, by its exact name only. A stalled Docker CLI or daemon gets a few
+ * bounded retries. When the `docker run` CLI had to be killed, the daemon may still be creating
+ * the container ("No such container" now, a Created container later), so that name is removed
+ * again a few times afterwards (timers do not keep the process alive).
+ */
+const CLEANUP: Cleanup = { attempts: 3, timeoutMs: 10_000, delayMs: 1_000, resweepMs: [10_000, 60_000, 300_000] };
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** true once the name is gone (removed, or never there). */
+async function removeExact(command: Command, name: string, c: Cleanup): Promise<boolean> {
+  for (let attempt = 0; attempt < c.attempts; attempt++) {
+    if (attempt) await pause(c.delayMs * attempt);
+    try {
+      const result = await command(["rm", "--force", name], undefined, AbortSignal.timeout(c.timeoutMs));
+      if (result.code === 0 || result.stderr.toString().includes("No such container")) return true;
+    } catch {
+      // The CLI hung past its timeout or could not start: try again.
+    }
+  }
+  return false;
+}
+
+function resweep(command: Command, name: string, c: Cleanup) {
+  for (const ms of c.resweepMs) setTimeout(() => void removeExact(command, name, { ...c, attempts: 1 }), ms).unref?.();
+}
 
 /** Judges submissions in local containers; `execute` returns what the program printed for each input. */
 export function createDockerRunner(options: Options = {}) {
@@ -45,6 +73,7 @@ export function createDockerExecutor(options: Options = {}) {
   const image = options.image ?? "zhilecto-judge-local:1";
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,240}$/.test(image)) throw new Error("Invalid local judge image");
   const command = options.command ?? dockerCommand;
+  const cleanup = { ...CLEANUP, ...options.cleanup };
   return async (req: Submission, problem: Catalog[string], signal?: AbortSignal): Promise<ExecOutcome[]> => {
     if (!LANGUAGES.has(req.language) || !Object.hasOwn(problem.languages, req.language)) throw new JudgeFailure(422, "本地判题不支持此题的编程语言");
     const deadline = AbortSignal.timeout(options.timeoutMs ?? 150_000);
@@ -56,6 +85,9 @@ export function createDockerExecutor(options: Options = {}) {
         const name = `zhilecto-judge-${randomUUID()}`;
         // Each case starts a fresh container. No workspace mounts, Docker socket, host env or answers.
         const memory = String(problem.memoryKb * 1024);
+        // Whether this case failed, and whether the docker CLI itself was cut off (aborted or crashed).
+        let failed = false, interrupted = false;
+        const caseLimit = options.caseTimeoutMs ?? (15 + problem.wallSeconds + 15) * 1000;
         try {
           const args = ["run", "--rm", "--pull=never", "--name", name, "--label", "zhilecto.judge=local",
             "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
@@ -66,18 +98,28 @@ export function createDockerExecutor(options: Options = {}) {
             "--tmpfs=/work:rw,exec,nosuid,nodev,size=192m,uid=10001,gid=10001,mode=700",
             "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=16m,uid=10001,gid=10001,mode=700",
             "-i", image];
-          const perCase = AbortSignal.any([combined, AbortSignal.timeout((15 + problem.wallSeconds + 15) * 1000)]);
+          const perCase = AbortSignal.any([combined, AbortSignal.timeout(caseLimit)]);
           const result = await command(args, JSON.stringify({ code: req.code, language: req.language, stdin: test.stdin,
-            cpuSeconds: problem.cpuSeconds, wallSeconds: problem.wallSeconds }), perCase);
+            cpuSeconds: problem.cpuSeconds, wallSeconds: problem.wallSeconds }), perCase).catch((error: unknown) => {
+            interrupted = true;
+            // This case's own limit (not the whole request's): say so rather than blame the image.
+            if (perCase.aborted && !combined.aborted) throw new JudgeFailure(504, `本地判题容器 ${Math.round(caseLimit / 1000)} 秒内没有运行完，Docker 可能过慢或卡住`);
+            throw error;
+          });
           // A cgroup OOM or submitted program killing its own container is a failed execution.
           if (result.code === 137) { outcomes.push({ verdict: "RE" }); continue; }
           if (result.code !== 0) throw new JudgeFailure(503, "本地执行器异常，请检查 Docker 和判题镜像");
           const out = outputSchema.parse(JSON.parse(result.stdout.toString("utf8")));
           outcomes.push(out.verdict === "OK" ? decodeOutput(out.stdout) : { verdict: out.verdict });
+        } catch (error) {
+          failed = true;
+          throw error;
         } finally {
           // Killing a Docker CLI doesn't kill its container. Always explicitly remove this exact name.
-          const cleanup = await command(["rm", "--force", name], undefined, AbortSignal.timeout(10_000));
-          if (cleanup.code !== 0 && !cleanup.stderr.toString().includes("No such container")) throw new Error("Container cleanup failed");
+          const gone = await removeExact(command, name, cleanup);
+          if (interrupted || !gone) resweep(command, name, cleanup);
+          // A case that already failed keeps its own error; only a clean run reports a failed cleanup.
+          if (!gone && !failed) throw new JudgeFailure(503, "本地判题容器未能清理，请检查 Docker 是否卡住");
         }
       }
       return outcomes;

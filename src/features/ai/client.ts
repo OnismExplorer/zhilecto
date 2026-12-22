@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { ActionFailure } from "@/lib/action-failure";
 import { resolveModelConfig, type ModelConfig } from "./model-settings";
-import { ModelProviderError, requestModel } from "./provider";
+import { ModelProviderError, requestModel, type ModelReply } from "./provider";
 
 /**
  * Resolves the caller's personal model or approved shared model from settings.
@@ -37,8 +37,9 @@ export async function generate<S extends z.ZodType>(system: string, user: string
 }
 
 export async function generateStructured<S extends z.ZodType>(cfg: ModelConfig, system: string, user: string, schema: S): Promise<{ data: z.infer<S>; model: string }> {
+  let res: ModelReply | undefined;
   try {
-    const res = await requestModel(cfg, {
+    res = await requestModel(cfg, {
       system: `${system}\n只返回符合以下 JSON Schema 的 JSON 对象，不要添加 Markdown 围栏或解释：\n${JSON.stringify(z.toJSONSchema(schema))}`,
       user, maxTokens: 16000,
     });
@@ -54,6 +55,23 @@ export async function generateStructured<S extends z.ZodType>(cfg: ModelConfig, 
       if (err.kind === "request") throw new ActionFailure("VALIDATION", "AI 服务拒绝了这次请求，请检查模型名称、接口协议或材料长度。");
       if (err.kind === "connection") throw new ActionFailure("ERROR", "无法连接 AI 服务，请检查配置或稍后重试。");
     }
+    console.warn("AI output rejected", outputDiagnosis(err, cfg, res?.text));
     throw new ActionFailure("ERROR", "AI 返回的内容格式不正确，请重试。");
   }
+}
+
+/**
+ * Why a structured reply was turned down, for the server log: the stage that failed, the shape of
+ * the text and which fields broke the schema. Never the text, the prompt, the key or the address.
+ */
+export function outputDiagnosis(err: unknown, cfg: Pick<ModelConfig, "provider" | "model">, text?: string) {
+  const trimmed = text?.trim() ?? "";
+  return {
+    provider: cfg.provider,
+    model: cfg.model,
+    stage: err instanceof ModelProviderError ? `provider ${err.kind}${err.detail ? ` (${err.detail})` : ""}` : err instanceof SyntaxError ? "json" : err instanceof z.ZodError ? "schema" : "other",
+    chars: text === undefined ? null : text.length,
+    shape: text === undefined ? null : !trimmed ? "empty" : trimmed.startsWith("```") ? "fenced" : trimmed.startsWith("{") ? (trimmed.endsWith("}") ? "object" : "object, unterminated") : "prose first",
+    issues: err instanceof z.ZodError ? err.issues.slice(0, 5).map((i) => `${i.path.join(".") || "(root)"}: ${i.code}`) : undefined,
+  };
 }

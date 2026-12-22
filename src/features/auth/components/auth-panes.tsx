@@ -76,7 +76,7 @@ export function RegisterPane({ d }: { d: AuthStageData }) {
   if (!d.signupOpen) {
     return (
       <>
-        <Heading title={d.refusal ? "邀请链接不可用" : "暂不开放注册"} lead={d.refusal ?? "此站点为私人部署，账号由管理员创建。"} />
+        <Heading title={d.refusal ? "邀请链接不可用" : "暂不开放注册"} lead={d.refusal ?? "此站点为私人部署，账号由管理员创建。收到邀请链接的，请直接打开那条链接注册。"} />
         <SwitchLink href={d.loginHref} className={buttonClass("primary", "lg", "w-full")}>
           返回登录
         </SwitchLink>

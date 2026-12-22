@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { generateStructured } from "@/features/ai/client";
 import { requestModel } from "@/features/ai/provider";
@@ -120,4 +120,37 @@ it("does not reuse a code-evaluation snapshot after a protocol change", async ()
 it("rejects provider model substitutions in coding evaluation", async () => {
   const { config } = await provider("gemini", { model: "a-different-version" });
   await expect(generateCode(configuredModelProfile(config), "x", "python", "", AbortSignal.timeout(5000), config)).rejects.toMatchObject({ status: 503 });
+});
+
+describe("a rejected structured reply", () => {
+  const schema = z.object({ hint_md: z.string().min(1).max(2000) });
+  const rejected = async (options: Options) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { config } = await provider("anthropic", options);
+      await expect(generateStructured(config, "Return JSON", "learner code", schema)).rejects.toMatchObject({ code: "ERROR", message: "AI 返回的内容格式不正确，请重试。" });
+      expect(warn).toHaveBeenCalledTimes(1);
+      const [label, diagnosis] = warn.mock.calls[0];
+      expect(label).toBe("AI output rejected");
+      const logged = JSON.stringify(diagnosis);
+      for (const secret of ["secret-test-key", "127.0.0.1", "learner code", "私密提示"]) expect(logged).not.toContain(secret);
+      return diagnosis;
+    } finally {
+      warn.mockRestore();
+    }
+  };
+
+  it("logs which stage failed and the shape of the text, never the text", async () => {
+    const prose = '好的，提示如下：{"hint_md":"私密提示"}';
+    expect(await rejected({ text: prose })).toEqual({ provider: "anthropic", model: "fixed-model", stage: "json", chars: prose.length, shape: "prose first", issues: undefined });
+    expect(await rejected({ text: '```json\n{"hint_md":"私密提示\n第二行"}\n```' })).toMatchObject({ stage: "json", shape: "fenced" });
+    expect(await rejected({ text: '{"hint":"私密提示"}' })).toMatchObject({ stage: "schema", shape: "object", issues: ["hint_md: invalid_type"] });
+    expect(await rejected({ text: '{"hint_md":"' + "私密提示".repeat(600) + '"}' })).toMatchObject({ stage: "schema", issues: ["hint_md: too_big"] });
+  });
+
+  it("tells an unexpected provider stop apart from the model's text", async () => {
+    const raw = { id: "m", type: "message", role: "assistant", model: "fixed-model", stop_reason: "pause_turn", stop_sequence: null,
+      content: [{ type: "text", text: '{"hint_md":"私密提示"}' }], usage: { input_tokens: 1, output_tokens: 1 } };
+    expect(await rejected({ raw })).toMatchObject({ stage: "provider response (stop_reason=pause_turn)", chars: null, shape: null });
+  });
 });

@@ -29,13 +29,16 @@ type Card = {
 };
 
 /** Recall from the title, reveal, rate. Progress is saved per card; the queue is rebuilt on return. */
-export function CardReview({ cards, timezone }: { cards: Card[]; timezone: string }) {
+export function CardReview({ cards: queue, timezone }: { cards: Card[]; timezone: string }) {
+  // This round's cards, fixed when it starts: rating refreshes the page with the queue as it is
+  // now (rated cards gone), which must not shift the round. The fresh queue says if another is due.
+  const [cards] = useState(queue);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [fullBody, setFullBody] = useState(false);
   const [saving, setSaving] = useState<Rating | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [results, setResults] = useState<{ title: string; rating: Rating; nextDueAt: string }[]>([]);
+  const [results, setResults] = useState<{ id: string; title: string; rating: Rating; nextDueAt: string }[]>([]);
   const requestIds = useRef(new Map<string, string>());
   const card = cards[index];
 
@@ -52,7 +55,7 @@ export function CardReview({ cards, timezone }: { cards: Card[]; timezone: strin
     setSaving(null);
     if (!res.ok) return setError(`${res.message}${res.code === "ERROR" ? " 可以直接重试，不会重复记录。" : ""}`);
     noteStudy();
-    setResults((r) => [...r, { title: card.title, rating, nextDueAt: new Date(res.data.nextDueAt).toISOString() }]);
+    setResults((r) => [...r, { id: card.id, title: card.title, rating, nextDueAt: new Date(res.data.nextDueAt).toISOString() }]);
     setIndex((i) => i + 1);
     setRevealed(false);
     setFullBody(false);
@@ -70,7 +73,8 @@ export function CardReview({ cards, timezone }: { cards: Card[]; timezone: strin
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  if (!cards.length) {
+  // Rating the last card refreshes the page with an empty queue: what was just done comes first.
+  if (!cards.length && !results.length) {
     return (
       <EmptyState
         icon={<Layers className="size-5" />}
@@ -87,12 +91,19 @@ export function CardReview({ cards, timezone }: { cards: Card[]; timezone: strin
   }
 
   if (!card) {
+    const by = (r: Rating) => results.filter((x) => x.rating === r).length;
     return (
-      <div className="space-y-6">
-        <h1 className="text-title font-semibold tracking-tight">完成了 {results.length} 张卡片</h1>
+      <div className="space-y-6" role="status">
+        <div>
+          <p className="text-meta font-medium text-pine">这一组完成了</p>
+          <h1 className="mt-1 text-title font-semibold tracking-tight">复习了 {results.length} 张卡片</h1>
+          <p className="mt-1.5 text-sm text-ink-3">
+            熟悉 {by("good")} · 模糊 {by("hard")} · 不会 {by("again")}。每张卡片会按你的自评在下面的时间再出现。
+          </p>
+        </div>
         <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
           {results.map((r) => (
-            <li key={r.title} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+            <li key={r.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
               <span className="min-w-0 truncate">{r.title}</span>
               <span className="shrink-0 text-ink-3">
                 {RATING_LABEL[r.rating]} · 下次 {describeDue(new Date(r.nextDueAt), new Date(), timezone)}
@@ -101,12 +112,17 @@ export function CardReview({ cards, timezone }: { cards: Card[]; timezone: strin
           ))}
         </ul>
         <div className="flex flex-wrap gap-3">
-          <Link href="/knowledge/review" className={buttonClass("primary")}>
-            再来一组
-          </Link>
-          <Link href="/today" className={buttonClass("secondary")}>
+          <Link href="/today" className={buttonClass("primary")}>
             回到今日
           </Link>
+          <Link href="/knowledge/quick" className={buttonClass("secondary")}>
+            来一次 3 分钟速览
+          </Link>
+          {queue.some((c) => !results.some((r) => r.id === c.id)) && (
+            <Link href="/knowledge/review" className={buttonClass("ghost")}>
+              再来一组
+            </Link>
+          )}
         </div>
       </div>
     );

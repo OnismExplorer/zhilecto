@@ -163,6 +163,12 @@ export function ExamResult({ exam, timezone, aiEnabled, challengeHref }: { exam:
         <>
           已交卷{exam.submittedAt && ` · ${formatDateTime(exam.submittedAt, timezone)}`}
           {exam.autoSubmitted && " · 时间到自动交卷"} · 共 {items.length} 道
+          {weighted.ratio === null && pending.length > 0 && (
+            <>
+              {" · "}
+              <span className="font-semibold text-ink">得分待自评</span>
+            </>
+          )}
           {weighted.ratio !== null && (
             <>
               {" · "}
@@ -181,6 +187,8 @@ export function ExamResult({ exam, timezone, aiEnabled, challengeHref }: { exam:
       mastery={mastery}
       onOpenWrong={openWrong}
       unanswered={items.filter((i) => !isAnswered(i.response)).length}
+      pendingSelf={pending.length}
+      scored
       extra={
         <>
           {pending.length > 0 && (

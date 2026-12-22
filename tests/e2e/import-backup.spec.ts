@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { withAdmin } from "../../src/lib/db/core";
 import { createAccount, go, importSampleCsv, login, PASSWORD, ready } from "./fixtures";
 
 test("CSV preview does not write; errors show line numbers; fixed file imports", async ({ page }) => {
@@ -85,4 +87,35 @@ test("full backup (ZIP) restores into an empty account; accounts stay isolated",
   await go(page, "/manage/topics");
   await ready(page);
   await expect(page.getByText("计算机网络")).toBeVisible();
+});
+
+test("merging the same backup: skipping duplicates still lists the plans, interviews and exams it adds", async ({ page }) => {
+  const email = await createAccount("backup-merge");
+  await login(page, email);
+  await importSampleCsv(page);
+  const [u] = await withAdmin((tx) => tx<{ id: string }[]>`SELECT id FROM users WHERE email = ${email}`);
+  await withAdmin(async (tx) => {
+    await tx`INSERT INTO study_plans (id, owner_id, name) VALUES (${randomUUID()}, ${u.id}, ${"合并测试计划"})`;
+  }, u.id);
+
+  await go(page, "/manage/backup");
+  await ready(page);
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: /完整备份（ZIP）/ }).click();
+  const file = await (await download).path();
+  await page.locator('input[type="file"]').setInputFiles(file);
+  await expect(page.getByRole("button", { name: "确认合并" })).toBeEnabled();
+  await expect(page.getByRole("group", { name: "重复的题目和知识点" })).toContainText("这个选项只处理这些题目和知识点");
+  const adds = page.getByRole("region", { name: "确认后将新增" });
+  await expect(adds.getByRole("listitem").filter({ hasText: "题目" })).toContainText("0 道");
+  await expect(adds.getByRole("listitem").filter({ hasText: "学习计划" })).toContainText("1 个");
+  await expect(adds).toContainText("学习计划不参与重复判断");
+  // Keeping both counts every question again.
+  await page.getByRole("radio", { name: /保留两份/ }).click();
+  await expect(adds.getByRole("listitem").filter({ hasText: "题目" })).toContainText("20 道");
+  await page.getByRole("radio", { name: /^跳过重复的题目和知识点/ }).click();
+  await page.getByRole("button", { name: "确认合并" }).click();
+  await expect(page.getByText("合并完成", { exact: false })).toBeVisible();
+  const [{ n }] = await withAdmin((tx) => tx<{ n: number }[]>`SELECT count(*) AS n FROM study_plans WHERE owner_id = ${u.id}`, u.id);
+  expect(Number(n)).toBe(2);
 });

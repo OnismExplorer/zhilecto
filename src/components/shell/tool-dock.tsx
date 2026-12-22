@@ -374,7 +374,8 @@ export function ToolDock({ tools: extra = [] }: { tools?: DockTool[] }) {
             </li>
           ))}
         </ul>
-        <TourTrigger tour={DOCK_TOUR} when={view === "shown" && !open} delay={700} />
+        {/* Not on the editors (writing a question is no time to learn the dock). */}
+        <TourTrigger tour={DOCK_TOUR} when={view === "shown" && !open && !/\/(new|edit)$/.test(pathname)} delay={700} />
         <button
           ref={core}
           type="button"

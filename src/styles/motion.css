@@ -776,6 +776,12 @@ html.zl-theme-vt::view-transition-new(root) {
 html.zl-theme-vt::view-transition-new(root) {
   z-index: 2;
 }
+/* One layer: nothing on the page is captured on its own (it would switch apart from the circle). */
+html.zl-theme-vt *,
+html.zl-theme-vt *::before,
+html.zl-theme-vt *::after {
+  view-transition-name: none !important;
+}
 
 /* Star (favourite) turned on: a ring and seven sparks fly out of it once. */
 .zl-star-burst {

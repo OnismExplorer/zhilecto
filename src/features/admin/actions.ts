@@ -6,7 +6,7 @@ import { publishChange } from "@/lib/realtime";
 import { adminAction } from "./guard";
 import { createUserByAdmin, deleteUser, resetUserPassword, resetUserTotp, setUserAdmin, setUserDisabled, signOutUser } from "./users";
 import { createInvite, revokeInvite } from "./invites";
-import { deleteAnnouncement, saveAnnouncement } from "@/features/announcements/service";
+import { deleteAnnouncement, saveAnnouncement, setAnnouncementLive } from "@/features/announcements/service";
 import { clearErrorLog } from "./errors";
 import { deleteRole, saveRole, setUserRoles } from "./roles";
 import { saveAuditRetention } from "./audit";
@@ -105,6 +105,14 @@ export async function deleteAnnouncementAction(announcementId: string) {
     revalidatePath("/admin/announcements");
     revalidatePath("/today");
   });
+}
+
+export async function setAnnouncementLiveAction(announcementId: string, live: boolean) {
+  return adminAction(async (admin) => {
+    await setAnnouncementLive(admin.id, id.parse(announcementId), live === true);
+    revalidatePath("/admin/announcements");
+    revalidatePath("/today");
+  }, "announcements.manage");
 }
 
 /** Empties the error log (recorded in the audit log with the number of entries removed). */

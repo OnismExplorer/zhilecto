@@ -133,6 +133,8 @@ test("roles: a super administrator makes a role and gives it; its holder sees on
   const ctx = await browser.newContext();
   const staff = await ctx.newPage();
   await login(staff, staffEmail);
+  // A partial role also gets the way in from the first screen, named by its role.
+  await expect(staff.getByRole("link", { name: /站点后台/ })).toContainText(name);
   await go(staff, "/admin");
   const nav = staff.getByRole("navigation", { name: "后台导航" }).first();
   await expect(nav.getByRole("link", { name: "用户" })).toBeVisible();
@@ -161,6 +163,7 @@ test("roles: a super administrator makes a role and gives it; its holder sees on
   const again = await browser.newContext();
   const s2 = await again.newPage();
   await login(s2, staffEmail);
+  await expect(s2.getByRole("link", { name: /站点后台/ })).toHaveCount(0);
   expect((await s2.goto("/admin"))?.status()).toBe(404);
   await again.close();
 });
@@ -188,6 +191,64 @@ test("announcements that cannot be closed stay up without a close button", async
   await expect(banner).toBeVisible();
   await expect(banner.getByRole("button", { name: /关闭公告/ })).toHaveCount(0);
   await ctx.close();
+  await withAdmin((tx) => tx`DELETE FROM announcements WHERE title = ${title}`);
+});
+
+test("announcements: previewed before publishing, taken down and back up; closing one can be undone, on every device", async ({ page, browser }) => {
+  const rootEmail = await createAccount("announcer2", { admin: true });
+  const readerEmail = await createAccount("reader2");
+  await login(page, rootEmail);
+  await go(page, "/admin/announcements");
+  await ready(page);
+  await page.getByRole("button", { name: "发布公告" }).click();
+  const dialog = page.getByRole("dialog", { name: "发布公告" });
+  const title = `新功能上线 ${Date.now() % 100000}`;
+  await dialog.getByLabel("标题").fill(title);
+  await dialog.getByLabel("正文").fill("每周挑战开放了");
+  // The preview follows what is typed, styled as on 今日.
+  const preview = dialog.getByRole("region", { name: "首页显示效果" });
+  await expect(preview).toContainText(title);
+  await expect(preview).toContainText("每周挑战开放了");
+  await expect(preview).toContainText("发布后立即显示");
+  await dialog.getByRole("button", { name: "发布" }).click();
+  const item = page.locator("li").filter({ hasText: title });
+  await expect(item.getByText("显示中")).toBeVisible();
+
+  // Two devices of the same reader.
+  const ctxA = await browser.newContext();
+  const a = await ctxA.newPage();
+  await login(a, readerEmail);
+  const ctxB = await browser.newContext();
+  const b = await ctxB.newPage();
+  await login(b, readerEmail);
+  const closeLabel = `关闭公告「${title}」`;
+  const bannerA = a.getByRole("button", { name: closeLabel, exact: true });
+  const bannerB = b.getByRole("button", { name: closeLabel, exact: true });
+  await expect(bannerA).toBeVisible();
+  await ready(a);
+  await bannerA.click();
+  await expect(bannerA).toHaveCount(0);
+  // Undo: back here, and never gone on the other device.
+  await a.getByRole("button", { name: "撤销" }).click();
+  await expect(bannerA).toBeVisible();
+  await go(b, "/today");
+  await expect(bannerB).toBeVisible();
+  // Closed for good: gone on the other device too.
+  await bannerA.click();
+  await expect(a.getByRole("button", { name: "撤销" })).toBeVisible();
+  await a.waitForTimeout(500);
+  await go(b, "/today");
+  await expect(bannerB).toHaveCount(0);
+
+  // 下线 is reversible (unlike 删除) and logged.
+  await item.getByRole("button", { name: `下线「${title}」` }).click();
+  await expect(item.getByText("已结束")).toBeVisible();
+  await item.getByRole("button", { name: `重新上线「${title}」` }).click();
+  await expect(item.getByText("显示中")).toBeVisible();
+  const [{ n }] = await withAdmin((tx) => tx<{ n: number }[]>`SELECT count(*) AS n FROM admin_audit_log WHERE action IN ('announcement.unpublish', 'announcement.republish')`);
+  expect(Number(n)).toBeGreaterThanOrEqual(2);
+  await ctxA.close();
+  await ctxB.close();
   await withAdmin((tx) => tx`DELETE FROM announcements WHERE title = ${title}`);
 });
 

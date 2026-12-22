@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui/page-header";
 import { withAdmin } from "@/lib/db";
 import { requireAdminPage } from "@/features/admin/guard";
-import { communitySettings, listTerms, moderationLog, moderationQueue } from "@/features/solutions/service";
+import { communitySettings, listTerms, moderationLog, moderationQueue, REPORT_HIDE } from "@/features/solutions/service";
 import { CommunitySettings, ModerationQueue, TermsEditor } from "@/features/solutions/components/community-console";
 import { CATEGORIES, isCategory } from "@/lib/moderation/lexicon";
 
@@ -15,6 +15,7 @@ const EVENT: Record<string, string> = {
   reported: "被举报",
   hidden: "举报后隐藏",
   approved: "审核公开",
+  kept: "维持公开（清除举报）",
   rejected: "下架",
   deleted: "作者删除",
 };
@@ -39,6 +40,7 @@ export default async function AdminCommunityPage() {
       </section>
       <section className="space-y-4">
         <h2 className="zl-section-title font-semibold">待处理（{queue.length}）</h2>
+        <p className="text-sm text-ink-3">包括待审核的题解、被举报后仍公开的题解（举报满 {REPORT_HIDE} 次才会自动隐藏），以及已自动隐藏、等你复核的题解。</p>
         <ModerationQueue items={queue.map((q) => ({ ...q, reports: q.reports.map((r) => ({ ...r, createdAt: new Date(r.createdAt).toISOString() })), updatedAt: undefined }))} />
       </section>
       <section className="space-y-4">
