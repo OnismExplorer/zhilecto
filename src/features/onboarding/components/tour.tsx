@@ -181,6 +181,8 @@ export function TourTrigger({ tour, when = true, delay = 900, inView }: { tour: 
 type Layout = { hole: { x: number; y: number; w: number; h: number; r: number }; vw: number; vh: number };
 const PAD = 8;
 const GAP = 14;
+/** Width of the desktop sidebar (w-60 in app-shell). */
+const SIDEBAR = 240;
 const EDGE = 16;
 
 function TourOverlay({ steps, onDone }: { steps: TourStep[]; onDone: () => void }) {
@@ -257,18 +259,21 @@ function TourOverlay({ steps, onDone }: { steps: TourStep[]; onDone: () => void 
     return () => document.removeEventListener("keydown", onKey, true);
   });
 
-  // Where the card goes: below the target, or above it, else pinned to the far half of the screen.
-  let place: { top: number; left: number; width: number; side: "above" | "below" | "pinned"; arrow: number } | null = null;
+  // Where the card goes: beside something in the sidebar (so the entries under it stay in reach),
+  // else below the target, or above it, else pinned to the far half of the screen.
+  let place: { top: number; left: number; width: number; side: "right" | "above" | "below" | "pinned"; arrow: number } | null = null;
   if (layout) {
     const { hole, vw, vh } = layout;
     const phone = vw < 640;
     const width = phone ? vw - EDGE * 2 : Math.min(352, vw - EDGE * 2);
-    const left = phone ? EDGE : Math.max(EDGE, Math.min(hole.x + hole.w / 2 - width / 2, vw - width - EDGE));
+    const right = hole.x + hole.w + GAP;
+    const beside = vw >= 1024 && right <= SIDEBAR + GAP + PAD;
+    const left = phone ? EDGE : beside ? right : Math.max(EDGE, Math.min(hole.x + hole.w / 2 - width / 2, vw - width - EDGE));
     const below = vh - (hole.y + hole.h) - GAP - EDGE;
     const above = hole.y - GAP - EDGE;
-    const side = below >= cardH ? "below" : above >= cardH ? "above" : "pinned";
-    const top = side === "below" ? hole.y + hole.h + GAP : side === "above" ? hole.y - GAP - cardH : hole.y + hole.h / 2 > vh / 2 ? EDGE + 8 : vh - cardH - EDGE - 8;
-    place = { top, left, width, side, arrow: Math.max(22, Math.min(hole.x + hole.w / 2 - left, width - 22)) };
+    const side = beside ? "right" : below >= cardH ? "below" : above >= cardH ? "above" : "pinned";
+    const top = side === "right" ? Math.max(EDGE, Math.min(hole.y + hole.h / 2 - 32, vh - cardH - EDGE)) : side === "below" ? hole.y + hole.h + GAP : side === "above" ? hole.y - GAP - cardH : hole.y + hole.h / 2 > vh / 2 ? EDGE + 8 : vh - cardH - EDGE - 8;
+    place = { top, left, width, side, arrow: side === "right" ? Math.max(22, Math.min(hole.y + hole.h / 2 - top, cardH - 22)) : Math.max(22, Math.min(hole.x + hole.w / 2 - left, width - 22)) };
   }
 
   return (
@@ -290,7 +295,7 @@ function TourOverlay({ steps, onDone }: { steps: TourStep[]; onDone: () => void 
         data-moved={i > 0 || undefined}
         hidden={covered}
         className={clsx("zl-tour-card fixed z-[101] rounded-2xl border border-line bg-surface p-4 shadow-float", !place && "invisible")}
-        style={place ? { top: place.top, left: place.left, width: place.width, ["--arrow-x" as string]: `${place.arrow}px` } : { top: 0, left: 0 }}
+        style={place ? { top: place.top, left: place.left, width: place.width, ["--arrow-at" as string]: `${place.arrow}px` } : { top: 0, left: 0 }}
       >
         <div key={i} className="zl-tour-step">
           <p className="flex items-center gap-2 text-2xs font-medium tracking-wide text-pine">

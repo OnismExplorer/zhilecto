@@ -122,7 +122,7 @@ function Shell({ user, unread, today, siteAdmin, children }: { user: ClientUser;
       <OfflineSync user={{ id: user.id, displayName: user.displayName }} />
       <div className="min-h-dvh">
         {/* Desktop sidebar */}
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col overflow-hidden border-r border-line bg-[color-mix(in_oklab,var(--paper-2)_45%,transparent)] px-4 py-6 lg:flex print:hidden">
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col overflow-hidden border-r border-line bg-[color-mix(in_oklab,var(--paper-2)_45%,transparent)] px-4 py-6 short:py-4 lg:flex print:hidden">
           <div className="relative px-2">
             <Brand />
             <p className="mt-2 text-xs tracking-wide text-ink-3">拾起点滴，积累成知</p>
@@ -142,13 +142,13 @@ function Shell({ user, unread, today, siteAdmin, children }: { user: ClientUser;
             type="button"
             onClick={openSearch}
             data-tour="search"
-            className="zl-press relative mt-6 flex h-9 shrink-0 items-center gap-2.5 rounded-tile border border-line-strong bg-surface px-3 text-sm text-ink-3 shadow-[0_1px_2px_rgb(var(--shade)/0.04)] hover:border-[color-mix(in_oklab,var(--ink)_22%,var(--line-strong))] hover:text-ink-2"
+            className="zl-press relative mt-6 flex h-9 shrink-0 items-center gap-2.5 short:mt-4 rounded-tile border border-line-strong bg-surface px-3 text-sm text-ink-3 shadow-[0_1px_2px_rgb(var(--shade)/0.04)] hover:border-[color-mix(in_oklab,var(--ink)_22%,var(--line-strong))] hover:text-ink-2"
           >
             <Search className="size-4" aria-hidden="true" />
             <span className="flex-1 text-left">搜索…</span>
             <Keys keys={[modKey, "K"]} />
           </button>
-          <nav ref={sideNav} className={clsx("relative mt-5 flex min-h-0 flex-col gap-0.5", scrollArea())} aria-label="主导航">
+          <nav ref={sideNav} className={clsx("relative mt-5 flex min-h-0 flex-col gap-0.5 short:mt-3 short:gap-0", scrollArea())} aria-label="主导航">
             <Glide hover className="rounded-tile bg-wash-2" />
             <span
               ref={sidePill}
@@ -157,7 +157,7 @@ function Shell({ user, unread, today, siteAdmin, children }: { user: ClientUser;
               style={PILL_STYLE}
             />
             {GROUPS.map((g, gi) => (
-              <div key={gi} className={clsx("flex flex-col gap-0.5", gi > 0 && "mt-4")}>
+              <div key={gi} className={clsx("flex flex-col gap-0.5 short:gap-0", gi > 0 && "mt-4 short:mt-2")}>
                 {g.label && <div className="px-3 pb-1 text-2xs font-medium tracking-[0.14em] text-ink-3">{g.label}</div>}
                 {g.items.map(({ href, label, icon: Icon }) => {
                   const active = href === sideActive;
@@ -173,7 +173,7 @@ function Shell({ user, unread, today, siteAdmin, children }: { user: ClientUser;
                       aria-current={active ? "page" : undefined}
                       aria-label={isToday ? `今日，已学 ${today.count} / ${today.goal} 次` : undefined}
                       className={clsx(
-                        "group relative z-10 flex h-9 shrink-0 items-center gap-3 rounded-tile px-3 text-sm transition-colors duration-200",
+                        "group relative z-10 flex h-9 shrink-0 items-center gap-3 rounded-tile px-3 text-sm transition-colors duration-200 short:h-8",
                         active ? "font-medium text-ink" : "text-ink-2 hover:text-ink",
                       )}
                     >
@@ -194,7 +194,7 @@ function Shell({ user, unread, today, siteAdmin, children }: { user: ClientUser;
               </div>
             ))}
           </nav>
-          <div className="relative mt-auto border-t border-line pt-4">
+          <div className="relative mt-auto border-t border-line pt-4 short:pt-2">
             {siteAdmin && (
               // The whole site's console, apart from one's own library and settings (管理) above.
               <Link
@@ -218,7 +218,7 @@ function Shell({ user, unread, today, siteAdmin, children }: { user: ClientUser;
               </Link>
               <NotificationBell unread={unread} className="size-10 shrink-0" />
             </div>
-            <LogoutButton className="mt-1 w-full" />
+            <LogoutButton className="mt-1 w-full short:mt-0" />
           </div>
         </aside>
 

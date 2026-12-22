@@ -48,13 +48,13 @@ export default async function CapturePage({ searchParams }: PageProps<"/capture"
       </header>
       <main className="relative mx-auto max-w-2xl px-4 pt-6 pb-16 sm:px-6">
         <p className="text-meta font-medium text-pine">随手收题</p>
-        <h1 className="mt-1.5 text-title font-semibold tracking-tight">收到一段内容，要怎么收起来？</h1>
+        <h1 className="mt-1.5 text-title font-semibold tracking-tight">{body || source ? "收到一段内容，要怎么收起来？" : "想收点什么？"}</h1>
         <section className="mt-6 animate-reveal rounded-card border border-line bg-surface p-5 shadow-[inset_0_1px_0_var(--edge-light),var(--shadow-md)] sm:p-6">
           {title && title !== body && <h2 className="text-lead font-semibold">{title}</h2>}
           {body ? (
             <p className="mt-1 line-clamp-[12] text-body leading-relaxed whitespace-pre-wrap text-ink-2">{body}</p>
           ) : (
-            <p className="text-body text-ink-3">没有收到文字，只有一个链接。</p>
+            <p className="text-body text-ink-3">{source ? "没有收到文字，只有一个链接。" : "还没有收到内容。可以直接新建，或在其他应用里用系统分享菜单发到知拾。"}</p>
           )}
           {source && (
             <a href={source} target="_blank" rel="noopener noreferrer nofollow" className="mt-4 flex items-center gap-1.5 text-sm break-all text-pine hover:underline">
@@ -73,7 +73,7 @@ export default async function CapturePage({ searchParams }: PageProps<"/capture"
             记成知识点
           </Link>
         </div>
-        <p className="mt-4 text-sm text-ink-3">打开的表单已经填好这段内容和来源链接，补上答案或整理一下再保存。</p>
+        {(body || source) && <p className="mt-4 text-sm text-ink-3">打开的表单已经填好这段内容和来源链接，补上答案或整理一下再保存。</p>}
       </main>
     </div>
   );

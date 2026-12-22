@@ -96,14 +96,15 @@ export async function hardestQuestions(tx: Tx, limit = 8): Promise<HardQuestion[
 export type TypeAccuracy = { type: QuestionType; answered: number; accuracy: number };
 
 /** Automatically graded answers (practice and submitted exams) of the last `days` days, by type. */
+/** Open questions (问答题) are self-assessed; one left blank in an exam scores 0 there but is no graded answer. */
 export async function accuracyByType(tx: Tx, days = 30): Promise<TypeAccuracy[]> {
   const since = new Date(tx.now.getTime() - days * 86400_000);
   const rows = await tx<{ type: QuestionType; score: number }[]>`
     SELECT q.type, i.score FROM practice_session_items i JOIN questions q ON q.id = i.question_id
-    WHERE ${tx.owner("i")} AND i.score IS NOT NULL AND i.is_correct IS NOT NULL AND i.updated_at >= ${since}
+    WHERE ${tx.owner("i")} AND q.type <> 'essay' AND i.score IS NOT NULL AND i.is_correct IS NOT NULL AND i.updated_at >= ${since}
     UNION ALL
     SELECT q.type, i.score FROM exam_items i JOIN exams e ON e.id = i.exam_id JOIN questions q ON q.id = i.question_id
-    WHERE ${tx.owner("i")} AND e.status = 'submitted' AND e.submitted_at >= ${since} AND i.score IS NOT NULL AND i.is_correct IS NOT NULL`;
+    WHERE ${tx.owner("i")} AND e.status = 'submitted' AND e.submitted_at >= ${since} AND q.type <> 'essay' AND i.score IS NOT NULL AND i.is_correct IS NOT NULL`;
   const by = new Map<QuestionType, { n: number; sum: number }>();
   for (const r of rows) {
     const b = by.get(r.type) ?? { n: 0, sum: 0 };

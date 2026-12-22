@@ -76,7 +76,7 @@ export function OfflineRunner({ pack: initial, userId, onExit }: { pack: StoredP
             <X className="size-5" aria-hidden="true" />
           </Button>
           <div
-            className="h-1.5 flex-1 overflow-hidden rounded-full bg-paper-2"
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-wash-3"
             role="progressbar"
             aria-label="题包进度"
             aria-valuemin={0}

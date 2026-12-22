@@ -145,13 +145,29 @@ test("topics nest, fold and change in bulk; unused ones are cleaned up", async (
 });
 
 test("review forecast on the overview; a study plan drafted from a job description", async ({ page }) => {
-  await login(page, await createAccount("jd-plan", { sharedModel: true }));
+  const email = await createAccount("jd-plan", { sharedModel: true });
+  await login(page, email);
   await importTypedCsv(page);
   await go(page, "/insights");
   const forecast = page.getByRole("region", { name: "未来 30 天复习量" });
   await expect(forecast).toContainText("未学的新题");
   await expect(forecast).toContainText("8 道");
+  // Nothing planned yet: a sentence says so instead of empty axes.
+  await expect(forecast).toContainText("还没有安排复习");
+  await expect(forecast.getByRole("listitem")).toHaveCount(0);
+  // One review due in three days: 30 columns, that day's with its count.
+  const owner = await ownerId(email);
+  const due = new Date(Date.now() + 3 * 86400_000);
+  await withAdmin(
+    (tx) => tx`
+      INSERT INTO review_states (question_id, owner_id, last_rating, familiar_streak, review_count, last_reviewed_at, due_at)
+      SELECT id, owner_id, 'good', 1, 1, ${new Date()}, ${due} FROM questions WHERE owner_id = ${owner} ORDER BY id LIMIT 1`,
+    owner,
+  );
+  await reload(page);
   await expect(forecast.getByRole("listitem")).toHaveCount(30);
+  await forecast.getByRole("listitem").nth(3).hover();
+  await expect(forecast).toContainText("题目 1 道");
   await forecast.getByRole("listitem").nth(29).hover();
   await expect(forecast).toContainText("题目 0 道");
 

@@ -27,3 +27,12 @@ export function EmptyState({ icon, title, children, actions }: { icon?: ReactNod
     </div>
   );
 }
+
+/** In place of a chart that has nothing to draw yet: what will appear here, instead of bare axes. */
+export function ChartEmpty({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-line-strong bg-wash-1 px-6 py-8 text-center text-sm leading-relaxed text-ink-3">
+      <p className="max-w-xs">{children}</p>
+    </div>
+  );
+}

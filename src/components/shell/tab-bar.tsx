@@ -189,7 +189,7 @@ export function TabBar({ today }: { today: TodayProgress }) {
             aria-current={active === TODAY ? "page" : undefined}
             aria-label={`今日，已学 ${today.count} / ${today.goal} 次`}
             aria-description="长按速览今天"
-            className={clsx("zl-lens-link flex h-16 flex-col items-center justify-end pb-2.5 text-2xs font-semibold transition-colors", onToday ? "text-pine" : "text-ink-2", peek && "zl-lens-held")}
+            className={clsx("zl-lens-link flex h-16 flex-col items-center justify-end pb-2.5 text-2xs transition-colors", onToday ? "font-semibold text-pine" : "font-medium text-ink-3", peek && "zl-lens-held")}
           >
             <span className="absolute -top-[30px] left-1/2 -translate-x-1/2 rounded-full" data-reward-target="" data-tour="today-glass">
               <span className="zl-lens-halo absolute rounded-full" aria-hidden="true" />

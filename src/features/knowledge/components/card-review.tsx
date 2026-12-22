@@ -132,7 +132,7 @@ export function CardReview({ cards: queue, timezone }: { cards: Card[]; timezone
   return (
     <div>
       <div className="mb-6 flex items-center gap-3">
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-paper-2" role="progressbar" aria-valuemin={0} aria-valuemax={cards.length} aria-valuenow={index} aria-label="卡片进度">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-wash-3" role="progressbar" aria-valuemin={0} aria-valuemax={cards.length} aria-valuenow={index} aria-label="卡片进度">
           <div className="h-full rounded-full bg-pine transition-[width]" style={{ width: `${(index / cards.length) * 100}%` }} />
         </div>
         <span className="tabular text-sm text-ink-2">

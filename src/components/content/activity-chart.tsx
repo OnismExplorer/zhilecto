@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import { RATING_LABEL } from "@/lib/review/scheduler";
 import { Disclosure } from "@/components/ui/disclosure";
 import { scrollArea } from "@/components/ui/scroll-area";
+import { ChartEmpty } from "@/components/ui/empty-state";
 
 type Day = { day: string; again: number; hard: number; good: number };
 
@@ -19,6 +20,7 @@ export function ActivityChart({ days }: { days: Day[] }) {
   const max = Math.max(1, ...days.map((d) => d.again + d.hard + d.good));
   const tick = max <= 5 ? max : Math.ceil(max / 5) * 5;
   const label = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  if (days.every((d) => d.again + d.hard + d.good === 0)) return <ChartEmpty>近 {days.length} 天还没有自评，练几道题后这里会显示每天的掌握情况。</ChartEmpty>;
   return (
     <figure>
       <div className="mb-3 flex flex-wrap items-center gap-4 text-xs text-ink-2" aria-hidden="true">
@@ -33,7 +35,7 @@ export function ActivityChart({ days }: { days: Day[] }) {
         <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-line" aria-hidden="true">
           <span className="absolute -top-2.5 right-0 bg-surface pl-1 text-2xs text-ink-3 tabular">{tick}</span>
         </div>
-        <div className="flex h-40 items-end gap-1 border-b border-line-strong pt-1 sm:gap-2" role="img" aria-label={`近 ${days.length} 天每日自评数量`}>
+        <div className="flex h-40 items-end gap-1 border-b border-line-strong pt-1 pr-7 sm:gap-2" role="img" aria-label={`近 ${days.length} 天每日自评数量`}>
           {days.map((d) => {
             const total = d.again + d.hard + d.good;
             return (
@@ -58,7 +60,7 @@ export function ActivityChart({ days }: { days: Day[] }) {
             );
           })}
         </div>
-        <div className="mt-1.5 flex gap-1 text-2xs text-ink-3 sm:gap-2" aria-hidden="true">
+        <div className="mt-1.5 flex gap-1 pr-7 text-2xs text-ink-3 sm:gap-2" aria-hidden="true">
           {days.map((d, i) => (
             <span key={d.day} className="flex-1 text-center tabular">
               {i % 2 === days.length % 2 ? label(d.day) : ""}

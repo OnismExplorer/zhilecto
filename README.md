@@ -120,7 +120,7 @@ npm run dev                     # http://localhost:3000
 | [AI 编程评测](docs/AI-CODING-SETUP.md) | AI 编程评测队列的配置 |
 | [Markdown 导入](docs/MARKDOWN-IMPORT.md) | 批量导入 Markdown 笔记 |
 | [微信小程序](docs/MINIPROGRAM.md) | 小程序的开发与上线 |
-| [产品目标](GOAL.md) · [验收记录](docs/VERIFICATION.md) · [可靠性](docs/RELIABILITY.md) | 设计基线与测试记录 |
+| [产品目标](GOAL.md) · [验收记录](docs/VERIFICATION.md) · [可靠性](docs/RELIABILITY.md) · [体验走查](docs/UX-REVIEW.md) | 设计基线与测试记录 |
 
 ## 参与贡献
 

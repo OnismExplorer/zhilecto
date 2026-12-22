@@ -417,7 +417,7 @@ export function ExamRunner({ exam, judge }: Props) {
       )}
 
       <div className="mx-auto grid max-w-5xl gap-8 px-4 pt-6 pb-36 sm:px-6 lg:grid-cols-[minmax(0,1fr)_260px] lg:pb-16">
-        <main key={current.id} className="zl-swap min-w-0" style={{ ["--dir" as string]: stepDir } as React.CSSProperties}>
+        <main key={current.id} className={clsx("min-w-0", stepDir && "zl-swap")} style={{ ["--dir" as string]: stepDir } as React.CSSProperties}>
           <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
             <span className="tabular font-semibold text-pine">
               第 {index + 1} / {items.length} 题

@@ -262,12 +262,20 @@
 }
 .zl-tour-arrow {
   position: absolute;
-  left: calc(var(--arrow-x) - 6px);
   width: 12px;
   height: 12px;
   rotate: 45deg;
   background: var(--surface);
   border: 0 solid var(--line);
+}
+.zl-tour-card:not([data-side="right"]) .zl-tour-arrow {
+  left: calc(var(--arrow-at) - 6px);
+}
+.zl-tour-card[data-side="right"] .zl-tour-arrow {
+  top: calc(var(--arrow-at) - 6px);
+  left: -7px;
+  border-bottom-width: 1px;
+  border-left-width: 1px;
 }
 .zl-tour-card[data-side="below"] .zl-tour-arrow {
   top: -7px;

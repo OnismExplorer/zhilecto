@@ -3,7 +3,7 @@
 import { NotebookPen, SlidersHorizontal, Star, X } from "lucide-react";
 import { ToggleChip } from "@/components/ui/choice";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Select } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,9 @@ function ChipGroup({ label, options, value, onChange }: { label: string; options
     </fieldset>
   );
 }
+
+/** Pause in typing before the list searches. */
+const SEARCH_DELAY_MS = 350;
 
 /** URL-synchronised filters: refresh and back/forward keep the current view. */
 export function FilterBar({
@@ -81,6 +84,26 @@ export function FilterBar({
     startTransition(() => router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false }));
   }
 
+  // The box follows the URL when something else changes it (back / forward, the search palette).
+  const urlQ = params.get("q") ?? "";
+  const [seenQ, setSeenQ] = useState(urlQ);
+  if (seenQ !== urlQ) {
+    setSeenQ(urlQ);
+    if (pendingQs === null) setQ(urlQ);
+  }
+  // Typing searches by itself after a short pause; not while an input method is still composing
+  // (拼音 letters are not the query yet).
+  const [composing, setComposing] = useState(false);
+  const typed = q.trim();
+  const waiting = !composing && typed !== (current.get("q") ?? "");
+  const currentQs = current.toString();
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setTimeout(() => update({ q: typed || null }), SEARCH_DELAY_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- update is new on every render; what it builds on is currentQs
+  }, [waiting, typed, currentQs]);
+
   const status = current.get("status") ?? "active";
   const hasFilters = ["q", "topic", "tag", "mastery", "sort", "starred", "types", "wrong", "knowledge"].some((k) => current.get(k));
   const starred = current.get("starred") === "1";
@@ -104,6 +127,8 @@ export function FilterBar({
       )}
     </>
   );
+  // With nothing but the toggles to offer, a phone shows them in place instead of behind a sheet.
+  const inSheet = topics.length > 0 || !!tags?.length || showType || showMastery || showSort;
   const sortSelect = showSort && (
     <Select
       aria-label="排序"
@@ -131,6 +156,8 @@ export function FilterBar({
           e.preventDefault();
           update({ q: q.trim() || null });
         }}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={() => setComposing(false)}
         className="relative"
       >
         <SearchField
@@ -148,11 +175,15 @@ export function FilterBar({
       </form>
       {compact ? (
         <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setSheet(true)} aria-haspopup="dialog">
-            <SlidersHorizontal className="size-4" aria-hidden="true" />
-            筛选与排序
-            {activeCount > 0 && <span className="tabular flex size-5 items-center justify-center rounded-full bg-pine text-2xs text-on-pine">{activeCount}</span>}
-          </Button>
+          {inSheet ? (
+            <Button variant="secondary" size="sm" onClick={() => setSheet(true)} aria-haspopup="dialog">
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+              筛选与排序
+              {activeCount > 0 && <span className="tabular flex size-5 items-center justify-center rounded-full bg-pine text-2xs text-on-pine">{activeCount}</span>}
+            </Button>
+          ) : (
+            toggles
+          )}
         <Segmented
           size="sm"
           aria-label="归档状态"

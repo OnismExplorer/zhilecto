@@ -47,7 +47,7 @@ export default async function KnowledgePage({ searchParams }: PageProps<"/knowle
             <Link href="/knowledge/quick" className={buttonClass("secondary")}>
               <Timer className="size-4" aria-hidden="true" />3 分钟速览
             </Link>
-            <Link href="/manage/import?type=batch" className={buttonClass("ghost")}>
+            <Link href="/manage/import?type=batch" className={buttonClass("ghost", "md", "max-sm:hidden")}>
               <FileUp className="size-4" aria-hidden="true" />
               导入
             </Link>

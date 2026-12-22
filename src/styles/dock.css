@@ -485,7 +485,7 @@
 }
 /* A sticky action bar (bulk actions, forms) takes the bottom: the dock steps up above it. */
 :root:has([data-action-bar]) .zl-dock {
-  bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 5.25rem);
+  bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 6.75rem);
 }
 .zl-dock[data-state="hidden"] {
   visibility: hidden;

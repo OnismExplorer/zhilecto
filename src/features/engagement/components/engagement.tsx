@@ -291,10 +291,11 @@ export function Heatmap({ days, goal: rawGoal }: { days: { day: string; count: n
   return (
     <div>
       <div ref={wrap} className={clsx("relative -mx-1 px-1 pt-0.5 pb-1.5", scrollArea("x"))} onPointerLeave={() => setHover(null)} onScroll={() => setHover(null)}>
-        <div className="inline-flex gap-[3px]">
-          <div className="mt-4 mr-1 grid grid-rows-7 gap-[3px] text-3xs text-ink-3">
+        {/* Cells are 13px where the year scrolls and grow (to 20px) where the card has room. */}
+        <div className="flex w-max min-w-full gap-[3px]">
+          <div className="mt-[19px] mr-1 mb-1.5 grid shrink-0 grid-rows-7 gap-[3px] text-3xs text-ink-3">
             {WEEKDAY.map((w, i) => (
-              <span key={i} className="h-[13px] leading-[13px]">
+              <span key={i} className="flex items-center leading-none">
                 {w}
               </span>
             ))}
@@ -302,16 +303,16 @@ export function Heatmap({ days, goal: rawGoal }: { days: { day: string; count: n
           {weeks.map((w, i) => {
             const sunnyWeek = w.length === 7 && w.every((c) => c && c.count > 0);
             return (
-              <div key={i} className="flex flex-col gap-[3px]">
-                <span className="h-4 text-3xs whitespace-nowrap text-ink-3">{monthLabel(w, i)}</span>
+              <div key={i} className="flex max-w-5 min-w-[13px] flex-1 flex-col gap-[3px]">
+                <span className="h-4 w-0 text-3xs whitespace-nowrap text-ink-3">{monthLabel(w, i)}</span>
                 {w.map((c, j) => {
-                  if (!c) return <span key={`pad-${j}`} className="size-[13px]" />;
+                  if (!c) return <span key={`pad-${j}`} className="aspect-square w-full" />;
                   const stage = stageOf(c, today, goal);
-                  if (stage === "future") return <span key={c.day} className="size-[13px]" />;
+                  if (stage === "future") return <span key={c.day} className="aspect-square w-full" />;
                   return (
                     <span
                       key={c.day}
-                      className="size-[13px] rounded-sm transition-transform duration-150 hover:scale-125"
+                      className="aspect-square w-full rounded-sm transition-transform duration-150 hover:scale-125"
                       style={{ ...CELL[stage], animation: `zl-fade 300ms ease-out ${Math.min(i * 12, 600)}ms both` }}
                       onPointerEnter={(e) => show(c, e.currentTarget)}
                     />

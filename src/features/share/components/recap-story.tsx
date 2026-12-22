@@ -211,7 +211,7 @@ function pages(d: RecapCard, thisYear: string, share: () => void, periods: { mon
                   </span>
                   <span className="tabular shrink-0 text-ink-3">{t.count} 次</span>
                 </div>
-                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-paper-2">
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-wash-3">
                   <div className="zl-recap-grow h-full rounded-full bg-gradient-to-r from-pine to-jade" style={{ width: `${(t.count / max) * 100}%`, animationDelay: `${260 + i * 90}ms` }} />
                 </div>
               </li>

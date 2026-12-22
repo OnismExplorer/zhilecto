@@ -107,7 +107,7 @@ export function StartPanel({
                   options={PRESETS.map((p) => ({ value: String(p.minutes), label: `${p.minutes} 分钟`, hint: `${Math.min(p.count, available)} 道` }))}
                 />
               </fieldset>
-              <div className="order-3 sm:order-none sm:justify-self-end">
+              <div className="sm:justify-self-end">
                 <Button variant="primary" size="lg" loading={pending} onClick={() => start(false)} className="w-full sm:w-auto sm:min-w-44">
                   {!pending && <Play className="size-4 fill-current" aria-hidden="true" />}
                   开始复习 · {reviewCount} 道

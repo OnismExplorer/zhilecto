@@ -1213,7 +1213,7 @@ export function KnowledgeGraph({ data }: { data: GraphData }) {
             value={query}
             onValueChange={setQuery}
             onKeyDown={(e) => e.key === "Enter" && results[0] && goTo(results[0].id)}
-            placeholder="搜索节点"
+            placeholder="搜索"
             aria-label="搜索节点"
             inputClassName="rounded-2xl text-sm"
           />
@@ -1266,7 +1266,7 @@ export function KnowledgeGraph({ data }: { data: GraphData }) {
           );
         })}
         <span className="mx-1 hidden h-4 w-px bg-line sm:block" aria-hidden="true" />
-        <span className="inline-flex h-7 items-center gap-2.5 px-1.5 text-ink-2" title="放大后题目是一株植物：熟悉是松树、模糊是新芽、不会和未学是种子；到期未复习的变成金褐色。知识点圆环表示其题目最近一次自评">
+        <span className="inline-flex min-h-7 flex-wrap items-center gap-x-2.5 gap-y-1 px-1.5 whitespace-nowrap text-ink-2" title="放大后题目是一株植物：熟悉是松树、模糊是新芽、不会和未学是种子；到期未复习的变成金褐色。知识点圆环表示其题目最近一次自评">
           {MASTERY_KEYS.map(([key, label]) => (
             <span key={key} className="inline-flex items-center gap-1">
               <PlantGlyph rating={key === "none" ? null : key} />

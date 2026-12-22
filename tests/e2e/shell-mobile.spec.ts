@@ -118,3 +118,20 @@ test("phones: 今日 sits in the middle of the tab bar, held it peeks at today, 
   // Another tab: 今日 is no longer the current page.
   await expect(today).not.toHaveAttribute("aria-current", "page");
 });
+
+test("phones: page transitions never snapshot the whole page, so the bars stay; the theme switch does", async ({ page }) => {
+  const email = await createAccount("bars");
+  await login(page, email);
+  await go(page, "/today");
+  const read = () =>
+    page.evaluate(() => {
+      const root = document.documentElement;
+      const now = () => ({ name: getComputedStyle(root).viewTransitionName, clip: getComputedStyle(root, "::view-transition").clipPath });
+      const plain = now();
+      root.classList.add("zl-theme-vt");
+      const theme = now();
+      root.classList.remove("zl-theme-vt");
+      return { plain: plain.name, theme: theme.name, themeClip: theme.clip };
+    });
+  expect(await read()).toEqual({ plain: "none", theme: "root", themeClip: "none" });
+});

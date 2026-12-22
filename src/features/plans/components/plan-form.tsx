@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Field, FieldError, Input, Textarea } from "@/components/ui/field";
 import { callAction } from "@/lib/result";
 import { createPlanAction, updatePlanAction } from "../actions";
 import { TaxonomyMultiPicker } from "@/components/content/taxonomy-picker";
@@ -55,7 +55,7 @@ export function PlanForm({
       }}
     >
       <div className="grid gap-4 @lg:grid-cols-2">
-        <Field label="计划名称" htmlFor="plan-name" error={errors.name}>
+        <Field label="计划名称" htmlFor="plan-name" required error={errors.name}>
           <Input id="plan-name" value={v.name} maxLength={60} placeholder="例如：秋招前端冲刺" onChange={(e) => setV({ ...v, name: e.target.value })} />
         </Field>
         <Field label="目标岗位（可选）" htmlFor="plan-role" error={errors.targetRole}>
@@ -85,7 +85,7 @@ export function PlanForm({
             hint="选中上级专题时，计划也包含它的子专题"
           />
         )}
-        {errors.topicIds && <p className="mt-2 text-sm text-again">{errors.topicIds}</p>}
+        {errors.topicIds && <FieldError>{errors.topicIds}</FieldError>}
       </div>
       <Field label="备注（可选）" htmlFor="plan-notes" error={errors.notes}>
         <Textarea id="plan-notes" rows={3} maxLength={2000} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} />

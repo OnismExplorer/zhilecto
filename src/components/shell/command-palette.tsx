@@ -2,7 +2,7 @@
 
 import { clsx } from "clsx";
 import { Glide } from "@/components/ui/glide";
-import { ArrowRight, BookOpen, ClipboardCheck, CornerDownLeft, FolderOpen, Hash, Library, Plus, Search, Settings, Sparkles, SunMedium } from "lucide-react";
+import { ArrowRight, BarChart3, Bell, BookOpen, ClipboardCheck, Coins, CornerDownLeft, DatabaseBackup, FileUp, FolderOpen, Hash, Library, Mic, Network, NotebookPen, Plus, Search, Send, Settings, Sparkles, SunMedium, Target, Trophy, Users, UsersRound, WifiOff, X, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePresence } from "@/lib/motion/presence";
@@ -30,20 +30,32 @@ const COMMANDS: Result[] = [
   { key: "c-new-q", group: "快捷操作", label: "新增题目", href: "/questions/new", icon: Plus },
   { key: "c-new-k", group: "快捷操作", label: "新增知识点", href: "/knowledge/new", icon: Plus },
   { key: "c-exam", group: "快捷操作", label: "新建考试", href: "/exams/new", icon: ClipboardCheck },
-  { key: "c-wrong", group: "快捷操作", label: "练习错题", href: "/wrong", icon: ClipboardCheck },
+  { key: "c-wrong", group: "快捷操作", label: "练习错题", href: "/wrong", icon: NotebookPen },
   { key: "p-questions", group: "页面", label: "题库", href: "/questions", icon: Library },
   { key: "p-knowledge", group: "页面", label: "知识库", href: "/knowledge", icon: BookOpen },
-  { key: "p-graph", group: "页面", label: "知识图谱", href: "/graph", icon: Sparkles },
-  { key: "p-insights", group: "页面", label: "学习概览", href: "/insights", icon: Sparkles },
-  { key: "p-import", group: "页面", label: "导入资料", href: "/manage/import", icon: Plus },
+  { key: "p-exams", group: "页面", label: "考试", href: "/exams", icon: ClipboardCheck },
+  { key: "p-wrong", group: "页面", label: "错题本", href: "/wrong", icon: NotebookPen },
+  { key: "p-graph", group: "页面", label: "知识图谱", href: "/graph", icon: Network },
+  { key: "p-plans", group: "页面", label: "学习计划", href: "/plans", icon: Target },
+  { key: "p-insights", group: "页面", label: "学习概览", href: "/insights", icon: BarChart3 },
+  { key: "p-interview", group: "页面", label: "模拟面试", href: "/interview", icon: Mic },
+  { key: "p-challenge", group: "页面", label: "每周挑战", href: "/challenge", icon: Zap },
+  { key: "p-banks", group: "页面", label: "共享题库", href: "/banks", icon: Users },
+  { key: "p-groups", group: "页面", label: "学习小组", href: "/groups", icon: UsersRound },
+  { key: "p-ai", group: "页面", label: "AI 助手", href: "/manage/ai", icon: Sparkles },
+  { key: "p-achievements", group: "页面", label: "成就", href: "/achievements", icon: Trophy },
+  { key: "p-notifications", group: "页面", label: "通知", href: "/notifications", icon: Bell },
+  { key: "p-offline", group: "页面", label: "离线练习", href: "/offline", icon: WifiOff },
+  { key: "p-import", group: "页面", label: "导入资料", href: "/manage/import", icon: FileUp },
+  { key: "p-backup", group: "页面", label: "备份与导出", href: "/manage/backup", icon: DatabaseBackup },
   { key: "p-topics", group: "页面", label: "专题管理", href: "/manage/topics", icon: FolderOpen },
   { key: "p-tags", group: "页面", label: "标签管理", href: "/manage/tags", icon: Hash },
   { key: "p-settings", group: "页面", label: "学习设置", href: "/manage/settings", icon: Settings },
   { key: "p-appearance", group: "页面", label: "外观与阅读", href: "/manage/settings/appearance", icon: Settings },
   { key: "p-account", group: "页面", label: "账号与安全", href: "/manage/settings/account", icon: Settings },
   { key: "p-ai-models", group: "页面", label: "AI 模型", href: "/manage/ai/models", icon: Sparkles },
-  { key: "p-points", group: "页面", label: "积分与商城", href: "/points", icon: Sparkles },
-  { key: "p-contributions", group: "页面", label: "我的投稿", href: "/contributions", icon: Library },
+  { key: "p-points", group: "页面", label: "积分与商城", href: "/points", icon: Coins },
+  { key: "p-contributions", group: "页面", label: "我的投稿", href: "/contributions", icon: Send },
 ];
 
 const Ctx = createContext<() => void>(() => {});
@@ -171,10 +183,18 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
                 setActive(0);
                 if (!v.trim()) setData(null);
               }}
-              placeholder="搜索题目、知识点、专题，或输入要去的页面"
+              placeholder="搜索题目、知识点或页面"
               aria-label="搜索"
               inputClassName="pr-14"
-              trailing={loading ? <Spinner className="mr-1.5 size-4 text-pine" /> : q ? undefined : <Kbd className="mr-1 hidden sm:inline-flex">Esc</Kbd>}
+              trailing={loading ? <Spinner className="mr-1.5 size-4 text-pine" /> : q ? undefined : (
+                  <>
+                    <Kbd className="mr-1 max-sm:hidden">Esc</Kbd>
+                    {/* No Esc key on a phone: a button closes the panel. */}
+                    <button type="button" onClick={onClose} aria-label="关闭" className="zl-press zl-hit flex size-8 items-center justify-center rounded-full text-ink-3 hover:bg-wash-2 sm:hidden">
+                      <X className="size-4" aria-hidden="true" />
+                    </button>
+                  </>
+                )}
             />
           </div>
           <ul role="listbox" aria-label="结果" className={clsx("relative min-h-0 flex-1 overscroll-contain p-2", scrollArea())}>

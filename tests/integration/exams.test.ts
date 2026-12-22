@@ -8,6 +8,7 @@ import { createKnowledge } from "@/features/knowledge/service";
 import { answerItem, buildDailyQueue, buildPracticeQueue, createSession, endOpenSession, openSessionView } from "@/features/practice/service";
 import { examConfigSchema } from "@/features/exams/schemas";
 import { createExam, examPool, getExamView, listExams, rateExamItem, saveExamAnswer, submitExam } from "@/features/exams/service";
+import { accuracyByType } from "@/features/insights/service";
 import { listWrongBook, recordAttempt, wrongBookCount } from "@/features/wrongbook/service";
 import { createUser, KNOWLEDGE, QUESTION, setupCleanDatabase } from "./helpers";
 
@@ -212,7 +213,7 @@ describe("exams", () => {
     const book = await withUser(u, (tx) => listWrongBook(tx));
     expect(book.map((b) => b.questionId).sort()).toEqual([ids.single, ids.judge].sort());
     expect(book.find((b) => b.questionId === ids.judge)).toMatchObject({ correctStreak: 1, wrongCount: 1 });
-    expect(done.title).toMatch(/^综合 测验 · \d+ 道$/);
+    expect(done.title).toMatch(/^综合测验 · \d+ 道$/);
   });
 
   it("shuffles choice options per exam and keeps the order stable", async () => {
@@ -263,5 +264,15 @@ describe("exams", () => {
     expect(v.items[0]).toMatchObject({ questionId: ids.blank, blankCount: 2 });
     expect(await withUser(other, (tx) => getExamView(tx, other, examId))).toBeNull();
     await expect(withUser(other, (tx) => submitExam(tx, other, examId))).rejects.toThrow("不存在");
+  });
+});
+
+describe("accuracy by type", () => {
+  it("counts automatically graded types only, not an open question left blank in an exam", async () => {
+    const u = await createUser();
+    await seed(u);
+    const { examId } = await withUser(u, (tx) => createExam(tx, u, config({ types: ["single", "essay"] })));
+    await withUser(u, (tx) => submitExam(tx, u, examId));
+    expect(await withUser(u, (tx) => accuracyByType(tx))).toEqual([{ type: "single", answered: 1, accuracy: 0 }]);
   });
 });

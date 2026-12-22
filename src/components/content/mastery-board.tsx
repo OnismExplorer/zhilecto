@@ -357,10 +357,11 @@ export function FillBar({ value, index = 0, from = "#7fbe7b", to = "var(--pine)"
     return () => (cancelAnimationFrame(raf), clearTimeout(t));
   }, [seen, index]);
   return (
-    <span ref={track} className={clsx("relative block overflow-hidden rounded-full bg-paper-2", className)} aria-hidden="true">
+    <span ref={track} className={clsx("relative block overflow-hidden rounded-full bg-wash-3", className)} aria-hidden="true">
+      {/* Nothing to fill at 0: the glowing end of the liquid would read as a little progress. */}
       <span
         data-filled={done || undefined}
-        className="zl-liquid absolute inset-y-0 left-0 rounded-full"
+        className={clsx("zl-liquid absolute inset-y-0 left-0 rounded-full", share === 0 && "invisible")}
         style={{ transform: `translateX(${filled ? share - 100 : -100}%)`, ["--fill" as string]: `${share}%`, ["--from" as string]: from, ["--to" as string]: to, ["--i" as string]: index } as CSSProperties}
       />
     </span>

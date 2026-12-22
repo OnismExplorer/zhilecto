@@ -257,7 +257,7 @@ export function InterviewRunner({ interview }: { interview: Interview }) {
         <span className="tabular font-medium">
           第 {index + 1} / {answers.length} 题
         </span>
-        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-paper-2" aria-hidden="true">
+        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-wash-3" aria-hidden="true">
           <span className="block h-full rounded-full bg-pine" style={{ width: `${(index / answers.length) * 100}%` }} />
         </span>
         <span className={`tabular inline-flex items-center gap-1 ${remaining !== null && remaining <= 0 ? "text-again" : ""}`} aria-live="off">

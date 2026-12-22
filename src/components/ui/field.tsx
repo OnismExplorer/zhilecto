@@ -53,18 +53,25 @@ export function Field({
       </div>
       {control}
       {error ? (
-        <p className="flex animate-reveal items-start gap-1.5 text-meta text-again" role="alert" id={messageId}>
-          <span className="mt-[3px] flex size-3.5 shrink-0 items-center justify-center rounded-full bg-again text-3xs font-bold leading-none text-surface" aria-hidden="true">
-            !
-          </span>
-          {error}
-        </p>
+        <FieldError id={messageId}>{error}</FieldError>
       ) : hint ? (
         <p className="text-meta text-ink-3" id={messageId}>
           {hint}
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** The message under a control that needs fixing (Field shows it; groups without a Field use it directly). */
+export function FieldError({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <p className="mt-0.5 flex animate-reveal items-start gap-1.5 text-meta text-again" role="alert" id={id}>
+      <span className="mt-[3px] flex size-3.5 shrink-0 items-center justify-center rounded-full bg-again text-3xs font-bold leading-none text-surface" aria-hidden="true">
+        !
+      </span>
+      {children}
+    </p>
   );
 }
 

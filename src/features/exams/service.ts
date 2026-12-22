@@ -69,11 +69,12 @@ export async function examPool(tx: Tx, c: ExamConfig): Promise<Record<QuestionTy
   return out;
 }
 
-/** e.g. "JavaScript 测验 · 单选题 · 10 道"; types are named only when one or two are chosen. */
+/** e.g. "JavaScript 测验 · 单选题 · 10 道" or "综合测验 · 10 道"; types are named only when one or two are chosen. */
 function defaultTitle(c: ExamConfig, topicNames: string[], count: number) {
   const scope = c.source === "wrong" ? "错题" : c.source === "starred" ? "收藏" : topicNames.length ? topicNames.slice(0, 2).join("、") + (topicNames.length > 2 ? " 等" : "") : "综合";
   const types = c.types.length <= 2 ? ` · ${c.types.map((t) => TYPE_LABEL[t]).join("、")}` : "";
-  return `${scope} 测验${types} · ${count} 道`.slice(0, 100);
+  // A space only after Latin letters or digits, as elsewhere in the interface.
+  return `${scope}${/[\w)]$/.test(scope) ? " " : ""}测验${types} · ${count} 道`.slice(0, 100);
 }
 
 /** Questions are drawn at random, then grouped by type like a paper (choice first, coding last). */
