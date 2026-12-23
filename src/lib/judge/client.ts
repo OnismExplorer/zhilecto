@@ -2,7 +2,7 @@ import { NETWORK_ERROR_MESSAGE, type ActionResult } from "@/lib/result";
 import type { JudgeProgress } from "./progress";
 import { judgeLines } from "./stream";
 
-type Task = "practice-run" | "practice-submit" | "exam-submit";
+type Task = "practice-run" | "practice-submit";
 
 /**
  * Calls an action that waits for the judge service (see src/app/api/judge) and tells how far it is.

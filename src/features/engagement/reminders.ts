@@ -99,6 +99,9 @@ export async function reminderSummary(tx: Tx, ownerId: string): Promise<Reminder
   // Right after a teammate's 拍一拍 (the push it sent asks for this summary).
   const nudge = e.today === 0 ? await recentNudge(tx) : null;
   if (nudge) return { title: `${nudge.from} 拍了拍你`, body: `「${nudge.groupName}」的队友在等你今天的一次学习，做几道题就好。`, url: `/groups/${nudge.groupId}` };
+  // Right after the judge finished an exam's coding answers (exams/judging).
+  const judged = await recentUnread(tx, "exam");
+  if (judged) return { title: judged.title, body: judged.body, url: judged.href ?? "/exams" };
   // Right after a 每周挑战 reminder (engagement/weekly).
   const challenge = await recentUnread(tx, "challenge");
   if (challenge) return { title: challenge.title, body: challenge.body, url: challenge.href ?? "/challenge" };

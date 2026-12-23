@@ -30,7 +30,8 @@ import { AiPanel } from "@/features/ai/components/ai-grade-panel";
 import type { AiFeedback } from "@/features/ai/schemas";
 import { aiGradeExamItemAction, createExamAction, rateExamItemAction } from "../actions";
 import { weightedScore, type ExamConfig } from "../schemas";
-import type { ExamResultItem } from "../service";
+import type { ExamJudging, ExamResultItem } from "../service";
+import { ExamJudgingNotice } from "./exam-judging";
 import { noteStudy } from "@/features/rewards/signal";
 
 type Exam = {
@@ -41,6 +42,8 @@ type Exam = {
   autoSubmitted: boolean;
   elapsedMs: number | null;
   items: ExamResultItem[];
+  /** The judge service is going over the coding answers. */
+  judging: ExamJudging | null;
 };
 
 type Filter = "all" | "wrong" | "pending";
@@ -79,7 +82,7 @@ function Breakdown({ title, rows }: { title: string; rows: { key: string; label:
   );
 }
 
-export function ExamResult({ exam, timezone, aiEnabled, challengeHref }: { exam: Exam; timezone: string; aiEnabled: boolean; /** A 每周挑战 attempt: back to it instead of a retake. */ challengeHref?: string }) {
+export function ExamResult({ exam, timezone, aiEnabled, challengeHref, judgeable = [] }: { exam: Exam; timezone: string; aiEnabled: boolean; /** A 每周挑战 attempt: back to it instead of a retake. */ challengeHref?: string; /** Items without a grade that the judge service can go over. */ judgeable?: string[] }) {
   const router = useRouter();
   const [ratings, setRatings] = useState<Record<string, Rating | null>>(() => Object.fromEntries(exam.items.map((i) => [i.id, i.selfRating])));
   const [ai, setAi] = useState<Record<string, AiFeedback | null>>(() => Object.fromEntries(exam.items.map((i) => [i.id, i.aiFeedback])));
@@ -88,10 +91,12 @@ export function ExamResult({ exam, timezone, aiEnabled, challengeHref }: { exam:
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [retaking, startRetake] = useTransition();
-  const items = useMemo(() => exam.items.map((i) => ({ ...i, selfRating: ratings[i.id] ?? null, score: isObjective(i.type) || i.isCorrect === false ? i.score : ratings[i.id] ? { again: 0, hard: 0.5, good: 1 }[ratings[i.id]!] : null })), [exam.items, ratings]);
+  const items = useMemo(() => exam.items.map((i) => ({ ...i, selfRating: ratings[i.id] ?? null, score: isObjective(i.type) || i.isCorrect !== null ? i.score : ratings[i.id] ? { again: 0, hard: 0.5, good: 1 }[ratings[i.id]!] : null })), [exam.items, ratings]);
   const accuracy = computeAccuracy(items.map((i) => ({ type: i.type, isCorrect: i.isCorrect, score: i.score, rating: i.selfRating, counted: true })));
   const weighted = weightedScore(exam.config, items);
-  const pending = items.filter((i) => i.isCorrect === null && !i.selfRating);
+  // While the judge is at work its answers wait for it, not for a self-rating.
+  const judging = new Set(exam.judging && !exam.judging.stopped ? judgeable : []);
+  const pending = items.filter((i) => i.isCorrect === null && !i.selfRating && !judging.has(i.id));
   const wrong: ReviewItem[] = items.filter(isWrong).map((i) => ({
     questionId: i.questionId,
     type: i.type,
@@ -154,7 +159,7 @@ export function ExamResult({ exam, timezone, aiEnabled, challengeHref }: { exam:
     else setError(res.message);
   }
 
-  const shown = items.filter((i) => (filter === "wrong" ? isWrong(i) : filter === "pending" ? i.isCorrect === null && !i.selfRating : true));
+  const shown = items.filter((i) => (filter === "wrong" ? isWrong(i) : filter === "pending" ? i.isCorrect === null && !i.selfRating && !judging.has(i.id) : true));
 
   return (
     <ResultReport
@@ -163,13 +168,19 @@ export function ExamResult({ exam, timezone, aiEnabled, challengeHref }: { exam:
         <>
           已交卷{exam.submittedAt && ` · ${formatDateTime(exam.submittedAt, timezone)}`}
           {exam.autoSubmitted && " · 时间到自动交卷"} · 共 {items.length} 道
-          {weighted.ratio === null && pending.length > 0 && (
+          {judging.size > 0 && (
+            <>
+              {" · "}
+              <span className="whitespace-nowrap font-semibold text-pine">判完出分</span>
+            </>
+          )}
+          {weighted.ratio === null && pending.length > 0 && !judging.size && (
             <>
               {" · "}
               <span className="font-semibold text-ink">得分待自评</span>
             </>
           )}
-          {weighted.ratio !== null && (
+          {weighted.ratio !== null && !judging.size && (
             <>
               {" · "}
               <span className="font-semibold text-ink">
@@ -188,9 +199,11 @@ export function ExamResult({ exam, timezone, aiEnabled, challengeHref }: { exam:
       onOpenWrong={openWrong}
       unanswered={items.filter((i) => !isAnswered(i.response)).length}
       pendingSelf={pending.length}
+      judging={judging.size}
       scored
       extra={
         <>
+          <ExamJudgingNotice examId={exam.id} judging={exam.judging} judgeable={judgeable.filter((id) => !ratings[id]).length} />
           {pending.length > 0 && (
             <button
               type="button"
@@ -264,7 +277,7 @@ export function ExamResult({ exam, timezone, aiEnabled, challengeHref }: { exam:
         {error && <p className="mb-3 rounded-xl bg-again-soft px-3 py-2 text-sm text-again" role="alert">{error}</p>}
         <ol className="space-y-4">
           {shown.map((i) => {
-            const st = status(i);
+            const st = judging.has(i.id) ? { label: "判题中", tone: "pending" as const } : status(i);
             const objective = isObjective(i.type);
             const r = i.response;
             return (
@@ -322,7 +335,7 @@ export function ExamResult({ exam, timezone, aiEnabled, challengeHref }: { exam:
                     )}
                   </div>
                 </Disclosure>
-                {!objective && isAnswered(r) && i.isCorrect === null && (
+                {!objective && isAnswered(r) && i.isCorrect === null && !judging.has(i.id) && (
                   <div className="mt-5">
                     <p className="mb-3 text-sm text-ink-2">
                       对照参考答案，你的掌握程度？{i.selfRating && <span className="text-ink-3">（已选「{RATING_LABEL[i.selfRating]}」，可修改）</span>}

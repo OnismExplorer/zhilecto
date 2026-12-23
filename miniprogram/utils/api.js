@@ -100,7 +100,7 @@ function decode(response, sentToken) {
   throw Object.assign(new Error(errors.join("；") || result?.message || "服务暂时无法完成操作，请重试。"), result || {});
 }
 
-const JUDGED = ["practice-code-run", "practice-code-submit", "exam-submit"];
+const JUDGED = ["practice-code-run", "practice-code-submit"];
 
 function send(operation, body = null, extra = {}) {
   return new Promise((resolve, reject) => {

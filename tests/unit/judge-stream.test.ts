@@ -43,7 +43,7 @@ describe("judge stream", () => {
   });
   it("passes on a refusal, and turns a lost connection into an error result", async () => {
     respond(Response.json({ ok: false, code: "FORBIDDEN", message: "请求来源无效" }, { status: 403 }));
-    expect(await callJudge("exam-submit", {})).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    expect(await callJudge("practice-submit", {})).toMatchObject({ ok: false, code: "FORBIDDEN" });
     respond(new Response(body(encodeLine(lines[0]), 5, true), ndjson));
     expect(await callJudge("practice-run", {})).toMatchObject({ ok: false, code: "ERROR" });
     respond(new Response(body(encodeLine(lines[0]), 5), ndjson));

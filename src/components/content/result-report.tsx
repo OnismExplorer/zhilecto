@@ -140,6 +140,7 @@ export function ResultReport({
   mastery,
   nextReview,
   pendingSelf = 0,
+  judging = 0,
   scored = false,
   onOpenWrong,
 }: {
@@ -163,22 +164,28 @@ export function ResultReport({
   nextReview?: ReactNode;
   /** Answered open questions not rated yet (exams): they count once rated. */
   pendingSelf?: number;
+  /** Coding answers the judge service is still going over (exams). */
+  judging?: number;
   /** An exam is scored: a self-rated-only one still shows a score, not mastery. */
   scored?: boolean;
 }) {
-  const blank = unanswered > 0 && unanswered >= accuracy.answered && !pendingSelf;
+  const blank = unanswered > 0 && unanswered >= accuracy.answered && !pendingSelf && !judging;
   // Rated only by oneself: a measure of how well it is held, not right and wrong.
-  const selfOnly = accuracy.answered > 0 && accuracy.selfAssessed === accuracy.answered && !pendingSelf && !scored;
+  const selfOnly = accuracy.answered > 0 && accuracy.selfAssessed === accuracy.answered && !pendingSelf && !judging && !scored;
   const mixed = accuracy.graded > 0 && accuracy.selfAssessed > 0;
   const waiting = !!pendingSelf && accuracy.answered === 0;
-  const msg = blank
+  // No score or remark before every answer has its result.
+  const atJudge = judging > 0;
+  const msg = atJudge
+    ? { title: "已交卷，正在判题", text: `还有 ${judging} 道编程题要跑完全部测试用例，判完这里会自动更新得分` }
+    : blank
     ? { title: "这次没有作答", text: "交卷时所有题目都是空白的，所以不计入错题本，也不代表你不会，准备好了再来一次" }
     : waiting
       ? { title: `还有 ${pendingSelf} 道等你自评`, text: "这些是问答 / 编程题，对照参考答案自评后才计分。在下面逐题自评，得分会随之更新" }
       : selfOnly
         ? masteryMessage(accuracy)
         : resultMessage(accuracy.accuracy, seed);
-  const great = (accuracy.accuracy ?? 0) >= 0.9 && accuracy.answered >= 3;
+  const great = (accuracy.accuracy ?? 0) >= 0.9 && accuracy.answered >= 3 && !judging;
   const time = elapsedMs === null ? "—" : describeDuration(elapsedMs);
   const graded: [string, ReactNode][] = [
     ["答对", accuracy.correct - (mixed ? accuracy.self.good : 0)],
@@ -205,9 +212,9 @@ export function ResultReport({
       <div className="mx-auto w-full max-w-2xl">
         <div className="flex flex-col items-center text-center animate-reveal">
           <Ring
-            value={blank || waiting ? null : accuracy.accuracy}
+            value={blank || waiting || atJudge ? null : accuracy.accuracy}
             label={selfOnly ? "掌握度 %" : mixed ? "综合得分 %" : "正确率 %"}
-            empty={blank ? "未作答" : waiting ? "待自评" : "无计分题"}
+            empty={atJudge ? "判题中" : blank ? "未作答" : waiting ? "待自评" : "无计分题"}
           />
           <h1 className="mt-6 text-title font-semibold tracking-tight">{title}</h1>
           <p className="mt-1.5 text-body text-ink-3">{subtitle}</p>

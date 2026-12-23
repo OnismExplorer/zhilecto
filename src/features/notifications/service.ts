@@ -7,7 +7,7 @@ import type { Tx } from "@/lib/db";
  * transaction of the change — an administrator's (schema owner) or the account's own — and read
  * only by their owner. Old read ones are pruned as new ones arrive.
  */
-export type NotificationKind = "contribution" | "ai_access" | "achievement" | "account" | "group" | "challenge";
+export type NotificationKind = "contribution" | "ai_access" | "achievement" | "account" | "group" | "challenge" | "exam";
 
 export type Notification = {
   id: string;
