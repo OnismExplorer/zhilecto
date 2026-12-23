@@ -54,6 +54,7 @@ MySQL 8.0 及以后（包括 Docker 官方镜像）默认开启二进制日志�
 | `ERROR_ALERT_THRESHOLD` | 可选：15 分钟内服务器错误达到这个数量时给所有管理员发邮件汇总（默认 10，`0` 关闭；需要发信配置）。每小时最多一封，多个应用进程只发一次；内容安全策略上报不计入 |
 | `CSP_MODE` | 可选：页面内容安全策略 `enforce`（默认）/ `report-only` / `off`。每个请求生成新的 nonce，脚本只能由带 nonce 的脚本加载；被拦截的内容记录到「管理后台 → 错误日志」 |
 | `BACKUP_DIR` / `BACKUP_KEEP` / `BACKUP_DATABASE_URL` | 可选：`npm run db:backup` 的目录（默认 `./backups`）、保留份数（默认 14），以及 PostgreSQL 的只读备份角色（见下文「数据库级备份」） |
+| `BACKUP_S3_ENDPOINT` / `BACKUP_S3_BUCKET` / `BACKUP_S3_ACCESS_KEY_ID` / `BACKUP_S3_SECRET_ACCESS_KEY` | 可选：把每份数据库备份上传到 S3 兼容的云存储，四项都要设置。另有 `BACKUP_S3_REGION`、`BACKUP_S3_PREFIX`、`BACKUP_S3_KEEP`、`BACKUP_S3_PATH_STYLE`（见下文「上传到云存储」） |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 可选：开启 GitHub 登录。回调地址 `<APP_URL>/api/auth/github/callback` |
 | `GITHUB_SIGNUP` | `open`（默认，首次登录自动注册）/ `allowlist`（只允许 `GITHUB_ALLOWED_LOGINS` 列出的账号）/ `off` |
 | `AI_API_KEY` | 可选：Anthropic API 密钥，开启 AI 助手（也可用 `ANTHROPIC_API_KEY`）；`AI_MODEL` 默认 `claude-opus-5-5` |
@@ -79,5 +80,10 @@ MySQL 8.0 及以后（包括 Docker 官方镜像）默认开启二进制日志�
 - **维护模式**：升级、迁移或更换数据库前，在「管理后台 → 站点设置 → 维护模式」开启，网站变成只读，避免期间的修改丢失；完成后在同一处关闭。登录、退出和找回密码不受影响（会写入会话等少量数据），浏览页面也可能更新「最近查看」这类记录，所以需要完全静止的数据时仍要停止应用。后台打不开时可以直接改数据库：`UPDATE system_settings SET maintenance = false, maintenance_at = NULL WHERE id = 1;`（这样关闭不会给进行中的考试补回时间）。
 - **数据库级备份**：`npm run db:backup`（`--dir`、`--keep` 可覆盖 `BACKUP_DIR` / `BACKUP_KEEP`）。SQLite 用 `VACUUM INTO` 在运行中取一致快照并 gzip；PostgreSQL 用 `pg_dump --format=custom`；MySQL 用 `mysqldump --single-transaction` 并 gzip。每份备份先校验（`integrity_check` / `pg_restore --list` / 结束标记）、以临时文件名写入、完成后再改名，最后只保留最新的若干份。密码经环境变量传给 `pg_dump` / `mysqldump`，不出现在进程列表里。
   - PostgreSQL 的所有业务表都强制行级安全（连表的所有者也受限），所以 `pg_dump` 需要一个可以绕过它的**只读**角色：`CREATE ROLE zhilecto_backup LOGIN PASSWORD '…' BYPASSRLS; GRANT pg_read_all_data TO zhilecto_backup;`（PostgreSQL 14+，`db/bootstrap-local.sql` 已包含），并设置 `BACKUP_DATABASE_URL`。
-  - 定时执行：例如 cron `15 3 * * * cd /srv/zhilecto && npm run db:backup >> backups/backup.log 2>&1`。把备份目录同步到另一台机器或对象存储，才算真正的异地备份。
+  - 定时执行：例如 cron `15 3 * * * cd /srv/zhilecto && npm run db:backup >> backups/backup.log 2>&1`。只放在同一台服务器上的备份防不住硬盘损坏，建议同时上传到云存储。
+  - **上传到云存储**：设置 `BACKUP_S3_*` 后，每次 `db:backup` 都会把备份上传到 S3 兼容的存储（AWS S3、Cloudflare R2、MinIO、阿里云 OSS、腾讯云 COS 等），核对大小，再删掉那里超出份数的旧备份（`BACKUP_S3_KEEP`，默认 30，`0` 表示全部保留；只删除本脚本命名的文件）。大于 32 MB 的备份分段上传，网络或服务暂时出错会重试两次。
+    - `BACKUP_S3_ENDPOINT` 填服务地址，不含存储桶名：AWS `https://s3.<区域>.amazonaws.com`，R2 `https://<账号 ID>.r2.cloudflarestorage.com`（`BACKUP_S3_REGION=auto`），阿里云 `https://oss-<区域>.aliyuncs.com`（区域填 `oss-<区域>`），腾讯云 `https://cos.<区域>.myqcloud.com`，MinIO `http://minio:9000`。公网地址必须是 `https://`。
+    - 备份包含全站数据：请用单独的**私有**存储桶，密钥只授予这个桶的读、写、删除和列出权限。多个站点共用一个桶时，每个站点设置不同的 `BACKUP_S3_PREFIX`，否则会互相清理。
+    - 上传失败时，本机的备份仍然保留，命令以失败结束，「系统状态」显示原因，并按「备份监控」的设置发邮件。
+    - 验证范围：签名与 AWS 官方库（botocore）的结果一致，并在开启签名校验的 S3 模拟服务上实际上传过；没有连接过上述各家的真实服务，首次设置后请运行一次并在云存储控制台确认。
   - 恢复：PostgreSQL `createdb -O zhilecto_owner zhilecto && pg_restore -d zhilecto <文件>.dump`；SQLite 停止应用后 `gunzip -c <文件>.db.gz > data/zhilecto.db`（删掉旧的 `-wal` / `-shm`）；MySQL `gunzip -c <文件>.sql.gz | mysql <库名>`。

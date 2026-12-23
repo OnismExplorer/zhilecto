@@ -52,7 +52,7 @@ export default async function AdminSystemPage() {
   const s = await systemStatus(admin.id);
   const { database: db, backup: b } = s;
   const full = db.disk && db.disk.free / db.disk.total < 0.1;
-  const file = b.last?.detail as { file?: string; size?: number; kept?: number } | null | undefined;
+  const file = b.last?.detail as { file?: string; size?: number; kept?: number; remote?: { bucket: string; key: string; kept: number } } | null | undefined;
   return (
     <div className="space-y-6">
       <PageHeader title="系统状态" description="版本、数据库、定时任务、备份与外部服务的当前情况。" actions={<RefreshButton />} />
@@ -104,6 +104,21 @@ export default async function AdminSystemPage() {
                       {typeof file.size === "number" && formatBytes(file.size)}
                       {typeof file.kept === "number" && ` · 共保留 ${file.kept} 份`}
                     </span>
+                  </dd>
+                </div>
+              )}
+              {file?.file && (
+                <div className="col-span-2">
+                  <dt className="text-xs text-ink-3">云存储</dt>
+                  <dd className="mt-0.5 break-all">
+                    {file.remote ? (
+                      <>
+                        {file.remote.bucket}/{file.remote.key}
+                        <span className="ml-2 text-ink-3">共保留 {file.remote.kept} 份</span>
+                      </>
+                    ) : (
+                      <span className="text-ink-3">没有上传，备份只在服务器本机。设置 BACKUP_S3_* 后会自动上传。</span>
+                    )}
                   </dd>
                 </div>
               )}
