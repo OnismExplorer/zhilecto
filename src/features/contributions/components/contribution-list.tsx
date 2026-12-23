@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { mdToPlain } from "@/lib/plain-text";
 import { callAction } from "@/lib/result";
 import { withdrawContributionAction } from "../actions";
 
@@ -26,7 +27,7 @@ export function ContributionList({ items }: { items: Item[] }) {
       {items.map((c) => (
         <li key={c.id} className="px-5 py-4">
           <div className="flex items-start justify-between gap-3">
-            <p className="line-clamp-2 min-w-0 font-medium">{c.prompt}</p>
+            <p className="line-clamp-2 min-w-0 font-medium">{mdToPlain(c.prompt, 300)}</p>
             <span className={clsx("shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium", STATUS[c.status].tone)}>{STATUS[c.status].label}</span>
           </div>
           <p className="mt-1.5 text-xs text-ink-3">

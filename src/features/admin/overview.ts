@@ -1,9 +1,10 @@
 import "server-only";
-import { withAdmin, type Tx } from "@/lib/db";
+import { withSiteCounts, type Tx } from "@/lib/db";
 import { localDateKey, localMidnight } from "@/lib/time";
 import { shiftDay } from "@/features/engagement/streak";
 import { listAudit, type AuditEntry } from "./audit";
 import { requireAdminActor } from "./actor";
+import { systemProblems } from "@/features/system/status";
 
 /** The site at a glance, for administrators (counts only; nobody's content). */
 export type Overview = {
@@ -13,7 +14,7 @@ export type Overview = {
   storageBytes: number;
   aiCalls30: number;
   sessions: number;
-  pending: { contributions: number; aiRequests: number };
+  pending: { contributions: number; aiRequests: number; problems: number };
   /** The last 14 days (site time): learners who reviewed, and new accounts. */
   series: { day: string; active: number; signups: number }[];
   recent: AuditEntry[];
@@ -31,7 +32,7 @@ async function storageBytes(tx: Tx) {
 }
 
 export async function siteOverview(adminId: string): Promise<Overview> {
-  return withAdmin(async (tx) => {
+  return withSiteCounts(async (tx) => {
     const actor = await requireAdminActor(tx, adminId);
     const today = localDateKey(tx.now, SITE_TZ);
     const ago = (days: number) => new Date(tx.now.getTime() - days * 86400_000);
@@ -79,6 +80,7 @@ export async function siteOverview(adminId: string): Promise<Overview> {
       pending: {
         contributions: await n(tx<{ n: number }[]>`SELECT count(*) AS n FROM bank_contributions WHERE status = 'pending'`),
         aiRequests: await n(tx<{ n: number }[]>`SELECT count(*) AS n FROM ai_access_requests WHERE status = 'pending'`),
+        problems: actor.permissions.has("system.view") ? (await systemProblems(tx)).length : 0,
       },
       series: Array.from({ length: 14 }, (_, i) => {
         const day = shiftDay(first, i);

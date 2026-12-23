@@ -4,14 +4,16 @@ import { codingHint, MAX_HINT_LEVEL, reviewCode } from "./coding-help";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ActionFailure, authed } from "@/lib/action";
+import { assertWritable } from "@/lib/maintenance";
 import { withUser } from "@/lib/db";
 import { getQuestion } from "@/features/questions/service";
 import { listTags, listTopics } from "@/features/taxonomy/service";
-import { aiEnabled, generate } from "./client";
+import { generate, requireAi, reserveCall } from "./client";
+import type { AiFeature } from "./usage";
 import { CODING_LIMITS } from "@/lib/coding-task";
 import { CODING_LANGUAGES } from "@/lib/question-types";
 import { classifyOutput, codingCasesOutput, draftQuestion, followupOutput, splitOutput } from "./schemas";
-import { acceptDraft, reserveAiUsage, createDraft, discardDraft } from "./service";
+import { acceptDraft, createDraft, discardDraft } from "./service";
 import { draftSimilarQuestions, reviewWrongAnswer } from "./review";
 import { analyseJobDescription, createPlanFromJd } from "./jd-plan";
 import { planInput } from "@/features/plans/service";
@@ -24,9 +26,9 @@ const RULES = `你在帮助用户整理自己的面试复习题库。用简体�
 const existingTaxonomy = (topics: string[], tags: string[]) =>
   `已有专题：${topics.join("、") || "（无）"}\n已有标签：${tags.slice(0, 80).join("、") || "（无）"}\n优先复用已有专题和标签。`;
 
-async function reserveCall(userId: string) {
-  if (!await aiEnabled(userId)) throw new ActionFailure("VALIDATION", "请先配置自己的模型，或申请共享模型并等待审批。");
-  await withUser(userId, reserveAiUsage);
+async function newCall(userId: string, feature: AiFeature) {
+  const access = await requireAi(userId);
+  return withUser(userId, (tx) => reserveCall(tx, access, feature));
 }
 
 const TYPE_RULES: Record<string, string> = {
@@ -52,12 +54,12 @@ export async function aiSplitAction(input: unknown) {
     const ctx = await withUser(user.id, async (tx) => {
       return { topics: (await listTopics(tx)).map((t) => t.name), tags: (await listTags(tx)).map((t) => t.name) };
     });
-    await reserveCall(user.id);
+    const call = await newCall(user.id, "split");
     const { data, model } = await generate(
+      call,
       `${RULES}\n任务：从材料中拆出适合复习的面试题（最多 30 道），每题给出核心要点与完整答案，并建议专题、标签和难度（easy/medium/hard）。\n${typeRules(types)}\n${existingTaxonomy(ctx.topics, ctx.tags)}${topic ? `\n用户指定专题：${topic}` : ""}`,
       `<material>\n${text}\n</material>`,
       splitOutput,
-      user.id,
     );
     if (!data.questions.length) throw new ActionFailure("VALIDATION", "没有从这段材料中拆出题目。");
     const first = text.split("\n").find((l) => l.trim()) ?? "材料";
@@ -83,12 +85,12 @@ export async function aiClassifyAction(input: unknown) {
       return { rows, topics: (await listTopics(tx)).map((t) => t.name), tags: (await listTags(tx)).map((t) => t.name) };
     });
     if (!ctx.rows.length) throw new ActionFailure("VALIDATION", "没有需要分类的题目（所有题目都已有专题）。");
-    await reserveCall(user.id);
+    const call = await newCall(user.id, "classify");
     const { data, model } = await generate(
+      call,
       `${RULES}\n任务：为每道题建议一个专题和 1–3 个标签，按原 id 返回，不要改写题目。\n${existingTaxonomy(ctx.topics, ctx.tags)}`,
       JSON.stringify(ctx.rows.map((r) => ({ id: r.id, prompt: r.prompt }))),
       classifyOutput,
-      user.id,
     );
     const known = new Map(ctx.rows.map((r) => [r.id, r.prompt.slice(0, 120)]));
     const items = data.items.filter((i) => known.has(i.id));
@@ -114,12 +116,12 @@ export async function aiFollowupAction(questionId: string) {
       return getQuestion(tx, id);
     });
     if (!q) throw new ActionFailure("NOT_FOUND", "题目不存在。");
-    await reserveCall(user.id);
+    const call = await newCall(user.id, "followup");
     const { data, model } = await generate(
+      call,
       `${RULES}\n任务：作为面试官，针对这道题和参考答案提出 3–5 个由浅入深的追问，每个追问附简洁的参考答案。`,
       `<question>\n${q.prompt}\n</question>\n<key_points>\n${q.keyPointsMd}\n</key_points>\n<answer>\n${q.answerMd.slice(0, 12_000)}\n</answer>`,
       followupOutput,
-      user.id,
     );
     const draft = await withUser(user.id, (tx) =>
       createDraft(tx, user.id, {
@@ -145,6 +147,7 @@ const CASE_RULES = `你在帮助出题人为一道标准输入输出的编程题
 export async function aiCodingCasesAction(input: unknown) {
   return authed(
     async (user) => {
+      await assertWritable(user.id);
       const data = z
         .object({
           title: z.string().trim().max(200).default(""),
@@ -156,11 +159,12 @@ export async function aiCodingCasesAction(input: unknown) {
           notes: z.string().trim().max(500).default(""),
         })
         .parse(input);
-      await reserveCall(user.id);
+      const call = await newCall(user.id, "coding_cases");
       // Inputs share an output budget: more cases means shorter ones.
       const perCase = Math.min(2000, Math.floor(20_000 / data.count));
       const clip = (s: string) => (s.length > 2000 ? `${s.slice(0, 2000)}\n…（已截断）` : s);
       const { data: out, model } = await generate(
+        call,
         `${CASE_RULES}\n- 每个输入不超过 ${perCase} 字符；需要大规模数据时，在这个长度内取尽量大的规模。\n${data.withOutputs ? "- expected 给出正确程序对该输入的精确标准输出，逐步计算并核对。" : "- 不需要给出 expected，期望输出会由参考解答运行得到。"}\n任务：生成 ${data.count} 个测试用例。`,
         [
           `<problem>\n${data.title ? `${data.title}\n\n` : ""}${data.prompt}\n</problem>`,
@@ -169,7 +173,6 @@ export async function aiCodingCasesAction(input: unknown) {
           data.notes ? `<author_notes>\n${data.notes}\n</author_notes>` : "",
         ].filter(Boolean).join("\n"),
         codingCasesOutput,
-        user.id,
       );
       const text = (s: string) => {
         const t = s.replace(/\r\n?/g, "\n");

@@ -304,7 +304,7 @@ export function QuestionForm({
         )}
       </div>
 
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper/95 px-4 pt-3 pb-9 backdrop-blur lg:pb-3 sm:mx-0 sm:rounded-2xl sm:border sm:bg-surface/95 sm:px-5 lg:bottom-4">
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper/95 px-4 pt-3 pb-9 backdrop-blur md:pb-3 sm:mx-0 sm:rounded-2xl sm:border sm:bg-surface/95 sm:px-5 md:bottom-4">
         <SaveStatus status={form.status} />
         <div className="ml-auto flex gap-2">
           <Button variant="ghost" onClick={() => router.back()}>

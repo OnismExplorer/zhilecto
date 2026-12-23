@@ -1,7 +1,7 @@
 "use client";
 
 import { clsx } from "clsx";
-import { ArrowLeft, Bot, Bug, ChevronDown, Inbox, LayoutDashboard, Megaphone, MessageSquareWarning, ScrollText, ServerCog, ShieldCheck, Ticket, Users } from "lucide-react";
+import { Activity, ArrowLeft, Bot, Bug, ChevronDown, Inbox, LayoutDashboard, Megaphone, MessageSquareWarning, ScrollText, ServerCog, ShieldCheck, Ticket, Users } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -21,6 +21,7 @@ const NAV = [
   { href: "/admin/community", label: "社区审核", icon: MessageSquareWarning, badge: "community" as const },
   { href: "/admin/ai", label: "AI 模型", icon: Bot, badge: "aiRequests" as const },
   { href: "/admin/settings", label: "站点设置", icon: ServerCog },
+  { href: "/admin/system", label: "系统状态", icon: Activity },
   { href: "/admin/audit", label: "操作日志", icon: ScrollText },
   { href: "/admin/errors", label: "错误日志", icon: Bug },
 ];
@@ -125,7 +126,7 @@ export function AdminShell({
         </div>
         <div className="flex items-center gap-1 pb-2 pl-3 pr-2">
           <nav aria-label="后台导航" className="min-w-0 flex-1 overflow-x-auto [mask-image:linear-gradient(90deg,black_85%,transparent)] [scrollbar-width:none]">
-            <ul ref={row} className="flex gap-1 pr-6">
+            <ul ref={row} className="flex w-max gap-1 pr-12">
               {nav.map(({ href, label, exact, badge }) => {
                 const on = active(href, exact);
                 const n = count(badge);

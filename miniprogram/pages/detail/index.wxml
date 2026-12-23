@@ -2,7 +2,7 @@
   <view wx:if="{{error}}" class="error" aria-live="polite">{{error}} <text bindtap="reload">重试</text></view>
   <view wx:if="{{!item && busy}}" class="empty">正在加载…</view>
   <block wx:if="{{item}}">
-    <view class="hero"><view class="heading">{{item.title || '题目详情'}}</view><view class="muted">{{meta}}{{item.archivedAt ? ' · 已归档' : ''}}</view></view>
+    <view class="hero"><view class="heading">{{item.title || '题目详情'}}</view><view class="muted">{{meta}}{{item.deletedAt ? ' · 在回收站中' : item.archivedAt ? ' · 已归档' : ''}}</view></view>
     <view class="card stack">
       <block wx:if="{{kind === 'question'}}">
         <md-view source="{{item.prompt}}" />
@@ -21,12 +21,16 @@
       </block>
       <view wx:if="{{item.sourceUrl || item.sourceNote}}" class="rule muted pre">{{item.sourceNote}} {{item.sourceUrl}}</view>
     </view>
-    <view class="row wrap section">
+    <view wx:if="{{item.deletedAt}}" class="row wrap section">
+      <button class="button primary" bindtap="restore" disabled="{{busy}}">恢复</button>
+    </view>
+    <view wx:else class="row wrap section">
       <button wx:if="{{!item.archivedAt && (kind === 'question' || item.questions.length)}}" class="button primary" bindtap="practice" disabled="{{busy}}">{{kind === 'question' ? '练这道题' : '练关联题'}}</button>
       <button wx:if="{{kind === 'knowledge' && !item.archivedAt}}" class="button" bindtap="queue" disabled="{{busy}}">加入知识卡片</button>
       <navigator class="button" url="/pages/editor/index?kind={{kind}}&id={{item.id}}">编辑</navigator>
       <button class="button outline" bindtap="star" disabled="{{busy}}">{{item.starredAt ? '取消收藏' : '收藏'}}</button>
       <button class="button outline" bindtap="archive" disabled="{{busy}}">{{item.archivedAt ? '恢复' : '归档'}}</button>
+      <button class="button outline" bindtap="remove" disabled="{{busy}}">删除</button>
     </view>
     <view wx:if="{{kind === 'question'}}" class="card stack section">
       <view class="row spread"><view class="subheading">复习记录</view><button wx:if="{{item.review}}" class="chip outline" bindtap="reset" disabled="{{busy}}">重置进度</button></view>

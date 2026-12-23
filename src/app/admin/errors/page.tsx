@@ -26,8 +26,8 @@ export default async function AdminErrorsPage({ searchParams }: PageProps<"/admi
       <PageHeader
         title="错误日志"
         description="服务器处理请求时出的错，以及浏览器按内容安全策略拦下的内容，保留 30 天。用户报告的「错误编号」可以直接搜索。"
-        actions={<ErrorFilter q={q} kind={kind ?? ""} canClear={access.permissions.includes("errors.clear")} />}
       />
+      <ErrorFilter q={q} kind={kind ?? ""} canClear={access.permissions.includes("errors.clear")} />
       <p className="text-meta text-ink-3" data-testid="error-alert-status">
         {alerts.enabled
           ? `15 分钟内出现 ${alerts.threshold} 个及以上服务器错误时，会给能查看错误日志的管理员发邮件提醒（每小时最多一封）。${

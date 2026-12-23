@@ -112,7 +112,7 @@ export function CaseGenerator({
       if (!res.ok) throw new Error(res.message);
       res.data.results.forEach((r, j) => {
         const shown = programOutput(r.stdout ?? "", style);
-        out.push(r.verdict === "OK" && shown.returned ? outcome(chunk[j], true, shown.output, "") : outcome(chunk[j], false, "", r.verdict === "OK" ? VERDICT_LABEL.RE : EXEC_LABEL[r.verdict], r.verdict === "OK" ? "函数没有返回结果" : EXEC_LABEL[r.verdict]));
+        out.push(r.verdict === "OK" && shown.returned ? outcome(chunk[j], true, shown.output, "") : outcome(chunk[j], false, "", r.verdict === "OK" ? VERDICT_LABEL.RE : EXEC_LABEL[r.verdict], r.verdict === "OK" ? "函数没有返回结果" : r.message || EXEC_LABEL[r.verdict]));
       });
       setProgress({ done: out.length, total: targets.length, loading: false });
     }
@@ -133,7 +133,7 @@ export function CaseGenerator({
   };
 
   const changes = (outcomes ?? []).filter((o) => o.ok && o.output !== o.row.c.expected);
-  const compileError = outcomes?.[0] && outcomes.every((o) => !o.ok) && outcomes[0].label === VERDICT_LABEL.CE ? (runtime === "server" ? "判题服务没有返回编译信息，可以在本地编译检查。" : outcomes[0].message) : null;
+  const compileError = outcomes?.[0] && outcomes.every((o) => !o.ok) && outcomes[0].label === VERDICT_LABEL.CE ? (outcomes[0].message === EXEC_LABEL.CE ? "判题服务没有返回编译信息，可以在本地编译检查。" : outcomes[0].message) : null;
   const failed = (outcomes ?? []).filter((o) => !o.ok).length;
   const busy = !!progress;
 
@@ -172,7 +172,7 @@ export function CaseGenerator({
                 const fromAnswer = referenceCode(answerMd, next, [next]);
                 set({ language: next, code: fromAnswer.language === next ? fromAnswer.code : LANGUAGE_TEMPLATE[next] });
               }}
-              className="h-8! w-36! rounded-lg! border-white/10! bg-white/6! px-2.5! text-meta! text-white/85! shadow-none! hover:bg-white/10!"
+              className="zl-field-code h-8! w-36! rounded-lg! px-2.5! text-meta!"
             >
               {languages.map((l) => (
                 <option key={l} value={l}>

@@ -56,31 +56,34 @@ export function StopwatchDisplay({ ms, className }: { ms: number; className?: st
 
 /**
  * Remaining time until `deadline`, on the server's clock: `serverNow` (when the page was
- * rendered) corrects for a device clock that is off. Calls `onExpire` once at zero.
+ * rendered) corrects for a device clock that is off. Calls `onExpire` once at zero
+ * (again when the deadline has moved). `paused`: the clock stands still at `serverNow`.
  */
-export function useCountdown(deadline: Date | null, serverNow: Date, onExpire?: () => void) {
-  const offset = useRef<number | null>(null);
-  const fired = useRef(false);
+export function useCountdown(deadline: Date | null, serverNow: Date, onExpire?: () => void, paused = false) {
+  const offset = useRef<{ from: Date; ms: number } | null>(null);
+  const fired = useRef<number | null>(null);
   const expire = useRef(onExpire);
   useEffect(() => {
     expire.current = onExpire;
   });
   const [now, setNow] = useState(() => serverNow.getTime());
   useEffect(() => {
-    if (offset.current === null) offset.current = serverNow.getTime() - Date.now();
+    if (paused) return;
+    // Once for each time the server told: the effect also runs again for the same one.
+    if (offset.current?.from !== serverNow) offset.current = { from: serverNow, ms: serverNow.getTime() - Date.now() };
     const tick = () => {
-      const t = Date.now() + offset.current!;
+      const t = Date.now() + offset.current!.ms;
       setNow(t);
-      if (deadline && t >= deadline.getTime() && !fired.current) {
-        fired.current = true;
+      if (deadline && t >= deadline.getTime() && fired.current !== deadline.getTime()) {
+        fired.current = deadline.getTime();
         expire.current?.();
       }
     };
     tick();
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [deadline, serverNow]);
-  return deadline ? Math.max(0, deadline.getTime() - now) : null;
+  }, [deadline, serverNow, paused]);
+  return deadline ? Math.max(0, deadline.getTime() - (paused ? serverNow.getTime() : now)) : null;
 }
 
 /** Countdown badge; the last minute pulses (static highlight with reduced motion). */

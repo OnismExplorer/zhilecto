@@ -16,12 +16,13 @@
  * cron or a systemd timer (see docs/DEPLOYMENT.md → 备份与恢复).
  */
 import { spawn } from "node:child_process";
-import { createReadStream, createWriteStream, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
 import { createGzip, gunzipSync } from "node:zlib";
-import { configuredDialect } from "../src/lib/db/core";
+import { closeDb, configuredDialect } from "../src/lib/db/core";
+import { BACKUP_JOB, recordJob } from "../src/features/system/jobs";
 
 const NAME = /^zhilecto-(sqlite|postgres|mysql)-\d{8}-\d{6}-\d{3}\.(db\.gz|dump|sql\.gz)$/;
 
@@ -122,7 +123,24 @@ export function rotate(dir: string, keep: number) {
   return removed;
 }
 
+/**
+ * Notes the run for 后台 → 系统状态 (and its overdue alert). A courtesy: a backup that was written
+ * stays a success when this fails, e.g. when only BACKUP_DATABASE_URL is set.
+ */
+async function note(startedAt: Date, run: { error?: unknown; detail?: Record<string, unknown> }) {
+  // Never create an empty database at a mistyped SQLITE_PATH.
+  if (configuredDialect() === "sqlite" && !existsSync(process.env.SQLITE_PATH || path.join("data", "zhilecto.db"))) return;
+  try {
+    await recordJob(BACKUP_JOB, { startedAt, durationMs: Date.now() - startedAt.getTime(), ...run });
+  } catch (err) {
+    console.warn(`the run could not be recorded for the status page: ${err instanceof Error ? err.message : err}`);
+  } finally {
+    await closeDb().catch(() => {});
+  }
+}
+
 async function main() {
+  const startedAt = new Date();
   const { values } = parseArgs({ options: { dir: { type: "string" }, keep: { type: "string" } } });
   const dir = path.resolve(values.dir ?? process.env.BACKUP_DIR ?? "backups");
   const keep = Number(values.keep ?? process.env.BACKUP_KEEP ?? 14);
@@ -139,12 +157,14 @@ async function main() {
   } catch (err) {
     rmSync(`${target}.partial`, { force: true });
     rmSync(`${target}.partial.db`, { force: true });
+    await note(startedAt, { error: err });
     throw err;
   }
   const size = statSync(target).size;
   console.log(`backup written: ${target} (${(size / 1024 / 1024).toFixed(2)} MB)`);
   const removed = rotate(dir, keep);
   if (removed.length) console.log(`removed ${removed.length} older backup(s), keeping ${keep}`);
+  await note(startedAt, { detail: { file: path.basename(target), size, kept: readdirSync(dir).filter((f) => NAME.test(f)).length } });
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("db-backup.ts")) {

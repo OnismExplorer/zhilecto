@@ -231,7 +231,7 @@
 }
 /* Snapshots are drawn above the whole page; on a phone they must not cover the top bar and the
    tab bar, which stay where they are (and remain tappable) while the page between them changes. */
-@media not (width >= 64rem) {
+@media not (width >= 48rem) {
   /* The whole page is never a snapshot here: React leaves it in whenever something outside the
      page changes too (a toast), and it would hide the live bars the clip below lets through. */
   :root:not(.zl-theme-vt) {

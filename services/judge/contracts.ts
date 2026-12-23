@@ -26,7 +26,11 @@ export type Verdict = "AC" | "WA" | "TLE" | "CE" | "RE" | "OLE";
 export type RunResult = { passed: number; total: number; verdict: Verdict; message: string };
 /** What one run printed, before any comparison. NOT_UTF8: the output is not valid UTF-8 text. */
 export type ExecVerdict = "OK" | "CE" | "RE" | "TLE" | "OLE" | "NOT_UTF8";
-export type ExecOutcome = { verdict: ExecVerdict; stdout?: string };
+/**
+ * `message`: what the compiler, or the program on standard error, said (its last part); shown to the
+ * learner, never compared. `timeMs`: how long it ran, when the executor says.
+ */
+export type ExecOutcome = { verdict: ExecVerdict; stdout?: string; message?: string; timeMs?: number };
 export type Execute = (request: Submission, problem: Catalog[string], signal?: AbortSignal) => Promise<ExecOutcome[]>;
 
 export class JudgeFailure extends Error {
@@ -48,6 +52,26 @@ export function judgeOutcomes(outcomes: ExecOutcome[], problem: Catalog[string],
   const passed = verdicts.filter((v) => v === "AC").length;
   const verdict = verdicts.find((v) => v !== "AC") ?? "AC";
   return { passed, total: verdicts.length, verdict, message: `${label}${verdict} · 通过 ${passed}/${verdicts.length}` };
+}
+
+/** The parts of an outcome an executor may leave out. When long, a compiler's first errors matter most, and a program's last words. */
+export function said(message?: string | null, timeMs?: number, keep: "start" | "end" = "end"): Pick<ExecOutcome, "message" | "timeMs"> {
+  const text = message?.trim() ?? "";
+  const shown = text.length <= 4200 ? text : keep === "start" ? `${text.slice(0, 4000)}…` : `…${text.slice(-4000)}`;
+  return { ...(shown ? { message: shown } : {}), ...(timeMs === undefined ? {} : { timeMs }) };
+}
+
+/** Once the first cases all run out of time the answer is not going to finish: the rest are not run. */
+export const TIMEOUTS_TO_STOP = 3;
+export const NOT_RUN = `前 ${TIMEOUTS_TO_STOP} 个用例都超时，没有再运行这个用例`;
+
+/**
+ * Executors that run cases one after another stop early when the rest cannot differ: the code does
+ * not compile, or the first cases all timed out. Null: go on; otherwise the outcome of the rest.
+ */
+export function restOfCases(done: ExecOutcome[]): ExecOutcome | null {
+  if (done[0]?.verdict === "CE") return done[0];
+  return done.length === TIMEOUTS_TO_STOP && done.every((o) => o.verdict === "TLE") ? { verdict: "TLE", message: NOT_RUN } : null;
 }
 
 /** Decodes base64 program output: OLE beyond the case size limit, NOT_UTF8 for binary output. */

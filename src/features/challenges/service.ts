@@ -1,4 +1,5 @@
 import "server-only";
+import { restoreFromTrash } from "@/features/trash/service";
 import { createHash } from "node:crypto";
 import { withUser, type Tx } from "@/lib/db";
 import { ActionFailure } from "@/lib/action-failure";
@@ -207,7 +208,8 @@ export async function challengePage(userId: string, wanted: string): Promise<Cha
 
 /** A copy of the bank question in the participant's library (an existing one is reused). */
 async function libraryCopy(tx: Tx, ownerId: string, bq: BankQuestion) {
-  const [mine] = await tx<{ id: string }[]>`SELECT id FROM questions WHERE ${tx.owner()} AND origin_bank_question_id = ${bq.id}`;
+  const [mine] = await tx<{ id: string; deletedAt: Date | null }[]>`SELECT id, deleted_at FROM questions WHERE ${tx.owner()} AND origin_bank_question_id = ${bq.id}`;
+  if (mine?.deletedAt) await restoreFromTrash(tx, "question", [mine.id]);
   if (mine) return mine.id;
   const topicId = await ensureTopic(tx, ownerId, bq.topicName);
   const [q] = await tx<{ id: string }[]>`

@@ -37,7 +37,8 @@ export type TourDef = {
   skipIf?: string;
 };
 
-const DESKTOP = "(min-width: 1024px)";
+/** The sidebar is there (a narrow rail on tablets). */
+const DESKTOP = "(min-width: 768px)";
 const DONE_EVENT = "zl:tour-done";
 /** The guide on screen (one at a time). */
 let active: string | null = null;
@@ -267,7 +268,7 @@ function TourOverlay({ steps, onDone }: { steps: TourStep[]; onDone: () => void 
     const phone = vw < 640;
     const width = phone ? vw - EDGE * 2 : Math.min(352, vw - EDGE * 2);
     const right = hole.x + hole.w + GAP;
-    const beside = vw >= 1024 && right <= SIDEBAR + GAP + PAD;
+    const beside = vw >= 768 && right <= SIDEBAR + GAP + PAD;
     const left = phone ? EDGE : beside ? right : Math.max(EDGE, Math.min(hole.x + hole.w / 2 - width / 2, vw - width - EDGE));
     const below = vh - (hole.y + hole.h) - GAP - EDGE;
     const above = hole.y - GAP - EDGE;

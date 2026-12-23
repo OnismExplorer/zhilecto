@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { withAdmin } from "../../src/lib/db/core";
-import { createAccount, go, login, ready } from "./fixtures";
+import { createAccount, go, login, ready, userId } from "./fixtures";
 
 /** Must match CRON_SECRET in playwright.config.ts. */
 const E2E_CRON_SECRET = "e2e-cron-secret-0123456789";
@@ -36,8 +36,12 @@ test("pages carry a per-request nonce policy and still work; the health check an
   // Plain HTTP here: no HSTS, no upgrade (a private-network deployment keeps working).
   expect(first.headers()["strict-transport-security"]).toBeUndefined();
   expect(policy).not.toContain("upgrade-insecure-requests");
-  // Static files and API routes are outside the page policy (the code runners evaluate code in their own worker).
-  expect((await page.request.get("/runners/js-runner.js")).headers()["content-security-policy"]).toBeUndefined();
+  // The code runners evaluate code others may have written: a policy of their own, with nothing to load or connect to.
+  const runner = await page.request.get("/runners/js-runner.js?v=1");
+  expect(runner.headers()["content-security-policy"]).toBe("default-src 'none'; script-src 'unsafe-eval'");
+  expect(runner.headers()["cache-control"]).toContain("immutable");
+  expect((await page.request.get("/runners/js-runner.js")).headers()["cache-control"]).not.toContain("immutable");
+  expect((await page.request.get("/runners/sql-runner.js")).headers()["content-security-policy"]).toContain("connect-src 'self'");
 
   // Unknown public links are real 404s (not a streamed page that says "not found" with a 200).
   expect((await page.request.get("/c/aaaaaaaaaaaaaaaaaaaaaaaa")).status()).toBe(404);
@@ -146,4 +150,67 @@ test("a burst of server errors emails the administrators once, and the log says 
   await login(page, email);
   await go(page, "/admin/errors");
   await expect(page.getByTestId("error-alert-status")).toContainText("上次提醒：");
+});
+
+test("系统状态 follows the scheduler and backups; roles without it do not see it", async ({ page }) => {
+  await login(page, await createAccount("sys-status", { admin: true }));
+  expect((await page.request.post("/api/cron/reminders", { headers: { authorization: `Bearer ${E2E_CRON_SECRET}` } })).status()).toBe(200);
+  await withAdmin(async (tx) => {
+    await tx`DELETE FROM system_jobs WHERE name = 'backup'`;
+    await tx`INSERT INTO system_jobs (name, started_at, duration_ms, ok, ok_at, error, detail)
+      VALUES ('backup', ${tx.now}, 1200, ${false}, ${new Date(tx.now.getTime() - 5 * 86400_000)}, '磁盘已满', ${tx.json({ file: "zhilecto-e2e.db.gz", size: 2048, kept: 3 })})`;
+  });
+  try {
+    await go(page, "/admin");
+    await page.getByRole("link", { name: /项系统状态需要处理/ }).click();
+    await expect(page).toHaveURL(/\/admin\/system$/);
+    await expect(page.getByText("最近一次数据库备份失败")).toBeVisible();
+    const backup = page.getByRole("region", { name: "数据库备份" });
+    await expect(backup).toContainText("磁盘已满");
+    await expect(backup).toContainText("zhilecto-e2e.db.gz");
+    await expect(page.getByRole("region", { name: "定时任务" }).getByRole("listitem").filter({ hasText: "清理回收站" })).toContainText("成功");
+    await ready(page);
+    await backup.getByLabel("没有新备份时发邮件提醒").click();
+    await page.getByRole("option", { name: "超过 7 天" }).click();
+    await expect(page.getByText("已更新提醒时间")).toBeVisible();
+    await go(page, "/admin/audit");
+    await expect(page.getByText("修改备份提醒").first()).toBeVisible();
+  } finally {
+    await withAdmin(async (tx) => {
+      await tx`DELETE FROM system_jobs WHERE name = 'backup'`;
+      await tx`UPDATE system_settings SET backup_alert_hours = 48 WHERE id = 1`;
+    });
+  }
+});
+
+test("AI usage is listed by account, and one account can have its own limits", async ({ page }) => {
+  await login(page, await createAccount("ai-usage", { admin: true }));
+  const learner = await createAccount("ai-learner");
+  const id = await userId(learner);
+  await withAdmin(async (tx) => {
+    for (let i = 0; i < 3; i++) {
+      await tx`INSERT INTO ai_usage (id, owner_id, kind, feature, model, shared, input_tokens, output_tokens, succeeded, created_at)
+        VALUES (${randomUUID()}, ${id}, 'grade', 'grade', 'e2e-model', ${true}, 1000, 200, ${i > 0}, ${tx.now})`;
+    }
+  }, id);
+  await go(page, "/admin/ai");
+  await page.getByRole("link", { name: "用量与限额" }).click();
+  await ready(page);
+  // The heat map counts calls or tokens; its table lists the same days.
+  const heat = page.getByRole("region", { name: "近半年每日用量" });
+  await heat.getByText("以表格查看").click();
+  await expect(heat.getByRole("row").nth(1)).toContainText("3");
+  await heat.getByRole("radio", { name: "Token" }).or(heat.getByRole("button", { name: "Token" })).first().click();
+  await expect(heat).toContainText("半年 token");
+  const row = page.getByRole("region", { name: "按用户" }).getByRole("listitem").filter({ hasText: learner });
+  await expect(row).toContainText("3 次");
+  await expect(row).toContainText("失败 1");
+  await row.getByRole("button", { name: /设置限额/ }).click();
+  const dialog = page.getByRole("dialog", { name: "单独设置 AI 限额" });
+  await dialog.getByRole("switch", { name: /共享模型每天上限/ }).click();
+  await dialog.getByRole("textbox", { name: /共享模型每天上限/ }).or(dialog.getByRole("spinbutton", { name: /共享模型每天上限/ })).fill("5");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(row).toContainText("单独限额：共享每天 5 次");
+  await go(page, `/admin/users/${id}`);
+  await expect(page.getByRole("region", { name: "AI 限额" })).toContainText("共享模型每天 5 次（单独设置）");
 });

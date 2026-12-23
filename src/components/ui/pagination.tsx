@@ -154,10 +154,12 @@ export function Pagination({
             ))}
           </Select>
         )}
+        {/* Not a form: the pager is also used inside forms (the test cases of a question). */}
         {(showJumper ?? pages > 5) && (
-          <form
+          <div
             className="hidden items-center gap-1.5 text-sm text-ink-3 sm:flex"
-            onSubmit={(e) => {
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
               e.preventDefault();
               const n = Number(jump);
               if (!Number.isInteger(n) || n < 1 || n > pages) {
@@ -190,7 +192,7 @@ export function Pagination({
                 1–{pages}
               </span>
             )}
-          </form>
+          </div>
         )}
       </div>
     </nav>

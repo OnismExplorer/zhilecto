@@ -5,7 +5,7 @@ import { useStepDirection } from "@/components/ui/swap";
 import { ToggleChip } from "@/components/ui/choice";
 import { Dialog } from "@/components/ui/dialog";
 import { clsx } from "clsx";
-import { AlarmClock, ArrowLeft, ArrowRight, Check, CloudOff, Flag, LayoutGrid, Send, Sparkles, X } from "lucide-react";
+import { AlarmClock, ArrowLeft, ArrowRight, Check, CirclePause, CloudOff, Flag, LayoutGrid, Send, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -29,7 +29,7 @@ import { scrollArea } from "@/components/ui/scroll-area";
 import { noteStudy } from "@/features/rewards/signal";
 
 type Props = {
-  exam: { id: string; title: string; startedAt: Date; deadlineAt: Date | null; now: Date; items: ExamQuestionView[] };
+  exam: { id: string; title: string; startedAt: Date; deadlineAt: Date | null; now: Date; paused: boolean; items: ExamQuestionView[] };
   /** How coding answers can be run (public samples only during the exam). */
   judge?: JudgeSetup;
 };
@@ -71,18 +71,19 @@ type Backup = { responses: Record<string, Response | null>; flagged: Record<stri
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 /** Elapsed time since the start on the server clock (exams without a time limit). */
-function useElapsed(startedAt: Date, serverNow: Date) {
+function useElapsed(startedAt: Date, serverNow: Date, paused: boolean) {
   const [ms, setMs] = useState(serverNow.getTime() - startedAt.getTime());
   useEffect(() => {
+    if (paused) return;
     const offset = serverNow.getTime() - Date.now();
     const id = setInterval(() => setMs(Date.now() + offset - startedAt.getTime()), 1000);
     return () => clearInterval(id);
-  }, [startedAt, serverNow]);
-  return ms;
+  }, [startedAt, serverNow, paused]);
+  return paused ? serverNow.getTime() - startedAt.getTime() : ms;
 }
 
-function ElapsedBadge({ startedAt, now }: { startedAt: Date; now: Date }) {
-  const ms = useElapsed(startedAt, now);
+function ElapsedBadge({ startedAt, now, paused }: { startedAt: Date; now: Date; paused: boolean }) {
+  const ms = useElapsed(startedAt, now, paused);
   return (
     <span className="tabular inline-flex h-9 items-center gap-1.5 rounded-full bg-paper-2 px-3 text-body font-medium" aria-label={`已用时 ${formatDuration(ms)}`}>
       <AlarmClock className="size-4" aria-hidden="true" />
@@ -207,7 +208,11 @@ export function ExamRunner({ exam, judge }: Props) {
           clearDraft(backupKey);
           noteStudy();
           router.refresh();
-        } else setSubmitError(res.message);
+        } else {
+          // Time went by during maintenance: it comes back, and answering goes on.
+          if (res.code === "MAINTENANCE") setTimeUp(false);
+          setSubmitError(res.message);
+        }
       });
     },
     [backupKey, exam.id, flush, items, router],
@@ -216,7 +221,7 @@ export function ExamRunner({ exam, judge }: Props) {
   const remaining = useCountdown(exam.deadlineAt, exam.now, () => {
     setTimeUp(true);
     submit(true);
-  });
+  }, exam.paused);
 
   // One-minute warning (once).
   useEffect(() => {
@@ -238,6 +243,15 @@ export function ExamRunner({ exam, judge }: Props) {
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, [send]);
+  // Answers given while the site was under maintenance are sent once it is over.
+  useEffect(() => {
+    if (exam.paused) return;
+    const t = setTimeout(() => {
+      setSubmitError(null);
+      for (const id of [...queued.current.keys()]) send(id);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [exam.paused, send]);
 
   const current = items[index];
   const answeredCount = items.filter((i) => isAnswered(responses[i.id])).length;
@@ -256,7 +270,8 @@ export function ExamRunner({ exam, judge }: Props) {
       setPopped((p) => ({ id: current.id, n: p.n + 1 }));
       const count = answeredCount + 1;
       const half = Math.ceil(items.length / 2);
-      if (count === items.length) setCheer({ text: "全部作答完成，检查一下就能交卷啦", n: Date.now() });
+      if (exam.paused) setCheer(null); // Under maintenance there is nothing to hand in yet.
+      else if (count === items.length) setCheer({ text: "全部作答完成，检查一下就能交卷啦", n: Date.now() });
       else if (count === half && items.length >= 4) setCheer({ text: "已经过半，保持这个节奏", n: Date.now() });
     }
     const typing = r.kind === "text" || r.kind === "code" || r.kind === "blank";
@@ -361,14 +376,18 @@ export function ExamRunner({ exam, judge }: Props) {
     <div className="min-h-dvh bg-paper">
       <header className="sticky top-0 z-20 border-b border-line/70 bg-paper/90 backdrop-blur-md print:hidden">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 sm:px-6">
-          <Link href="/exams" className="-ml-2 inline-flex h-11 items-center gap-1.5 rounded-xl px-2.5 text-sm text-ink-2 hover:bg-wash-2 hover:text-ink" aria-label="暂时离开（答案已保存，计时继续）">
+          <Link href="/exams" className="-ml-2 inline-flex h-11 items-center gap-1.5 rounded-xl px-2.5 text-sm text-ink-2 hover:bg-wash-2 hover:text-ink" aria-label={exam.paused ? "暂时离开（计时已暂停）" : "暂时离开（答案已保存，计时继续）"}>
             <X className="size-5" aria-hidden="true" />
             <span className="hidden sm:inline">离开</span>
           </Link>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium text-ink-2">{exam.title}</div>
             <div className="text-2xs text-ink-3" aria-live="polite">
-              {saveState === "saving" ? (
+              {exam.paused ? (
+                <span className="inline-flex items-center gap-1 text-hard">
+                  <CirclePause className="size-3 shrink-0" aria-hidden="true" /> 计时已暂停，答案先存在本机
+                </span>
+              ) : saveState === "saving" ? (
                 <span className="inline-flex items-center gap-1">
                   <Spinner className="size-3" /> 保存中
                 </span>
@@ -385,7 +404,7 @@ export function ExamRunner({ exam, judge }: Props) {
               )}
             </div>
           </div>
-          {remaining !== null ? <CountdownDisplay ms={remaining} /> : <ElapsedBadge startedAt={exam.startedAt} now={exam.now} />}
+          {remaining !== null ? <CountdownDisplay ms={remaining} /> : <ElapsedBadge startedAt={exam.startedAt} now={exam.now} paused={exam.paused} />}
           {/* One primary 交卷 per screen: below lg the bottom bar has it, so this one is hidden there. */}
           <Button variant="secondary" size="sm" onClick={() => setConfirmOpen(true)} disabled={submitting || timeUp} className="hidden lg:inline-flex">
             <Send className="size-4" aria-hidden="true" />

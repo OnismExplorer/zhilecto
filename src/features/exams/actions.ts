@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ActionFailure, authed } from "@/lib/action";
+import { assertWritable } from "@/lib/maintenance";
 import { withUser } from "@/lib/db";
 import { responseSchema } from "@/lib/question-types";
 import { RATINGS } from "@/lib/review/scheduler";
@@ -34,6 +35,7 @@ export async function createExamAction(config: unknown) {
 export async function saveExamAnswerAction(input: unknown) {
   return authed(
     async (user) => {
+      await assertWritable(user.id);
       const data = z.object({ examId: id, itemId: id, response: responseSchema.nullable().optional(), flagged: z.boolean().optional() }).parse(input);
       return withUser(user.id, (tx) => saveExamAnswer(tx, user.id, data));
     },

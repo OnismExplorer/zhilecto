@@ -1,6 +1,7 @@
 import "server-only";
 import { dbErrorKind, withSystem, type Tx } from "@/lib/db";
 import { signupAllowed, type GithubConfig, type GithubProfile } from "@/lib/auth/github";
+import { writesClosed } from "@/lib/maintenance";
 import { deploymentMode } from "@/features/system/service";
 
 export type GithubOutcome =
@@ -12,7 +13,8 @@ export type GithubErrorCode =
   | "email_taken"
   | "already_linked_elsewhere"
   | "account_has_github"
-  | "disabled";
+  | "disabled"
+  | "maintenance";
 
 /** Messages for /login?error= and /manage/settings/account?github= (no account details leak). */
 export const GITHUB_ERRORS: Record<GithubErrorCode | "denied" | "state" | "failed" | "not_configured", string> = {
@@ -21,6 +23,7 @@ export const GITHUB_ERRORS: Record<GithubErrorCode | "denied" | "state" | "faile
   already_linked_elsewhere: "这个 GitHub 账号已绑定到另一个知拾账号。",
   account_has_github: "当前账号已经绑定了另一个 GitHub 账号，请先解绑。",
   disabled: "该账号已停用。",
+  maintenance: "站点维护中，暂时不能注册或绑定 GitHub。已绑定的账号可以照常登录。",
   denied: "你取消了 GitHub 授权。",
   state: "授权请求已过期或来源无效，请重新点击「使用 GitHub 登录」。",
   failed: "暂时无法连接 GitHub，请稍后重试。",
@@ -53,6 +56,7 @@ export async function resolveGithubIdentity(
   currentUserId: string | null,
 ): Promise<GithubOutcome> {
   const publicSignup = await deploymentMode() === "public";
+  const closed = !!(await writesClosed(currentUserId));
   try {
     return await withSystem(async (tx): Promise<GithubOutcome> => {
       const [linked] = await tx<{ userId: string; disabledAt: Date | null }[]>`
@@ -65,6 +69,7 @@ export async function resolveGithubIdentity(
         return { ok: true, userId: linked.userId, created: false, linked: false };
       }
 
+      if (closed) return { ok: false, error: "maintenance" };
       if (intent === "link" && currentUserId) {
         const [has] = await tx`SELECT 1 FROM oauth_accounts WHERE user_id = ${currentUserId} AND provider = 'github'`;
         if (has) return { ok: false, error: "account_has_github" };

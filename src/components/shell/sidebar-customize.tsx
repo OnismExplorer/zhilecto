@@ -14,10 +14,35 @@ import { useToast } from "@/components/ui/toast";
 import { SIDEBAR_GROUPS, type SidebarGroup } from "./sidebar-items";
 
 /**
+ * A change on its way to the server, kept in the browser until it arrives: reloading the page right
+ * after a change cancels the request, and the next page sends it again. Only for a minute, so an
+ * old leftover never undoes a change made elsewhere since.
+ */
+const UNSENT_MS = 60_000;
+const unsentKey = (userId: string) => `zl-sidebar:${userId}`;
+function readUnsent(userId: string): SidebarLayout | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(unsentKey(userId)) ?? "null") as { at?: number; layout?: unknown } | null;
+    if (!v || typeof v.at !== "number" || Date.now() - v.at > UNSENT_MS) return null;
+    return parseSidebar(JSON.stringify(v.layout));
+  } catch {
+    return null;
+  }
+}
+function writeUnsent(userId: string, layout: SidebarLayout | null) {
+  try {
+    if (layout) localStorage.setItem(unsentKey(userId), JSON.stringify({ at: Date.now(), layout }));
+    else localStorage.removeItem(unsentKey(userId));
+  } catch {
+    /* storage unavailable: a change is then only as safe as its request */
+  }
+}
+
+/**
  * The sidebar's arrangement: changes show at once and are saved behind them, one save at a time
  * (the latest wins); a failed save goes back to what the server last had.
  */
-export function useSidebarLayout(server: SidebarLayout) {
+export function useSidebarLayout(server: SidebarLayout, userId: string) {
   const toast = useToast();
   const [layout, setLayout] = useState(server);
   const [busy, setBusy] = useState(false);
@@ -40,27 +65,39 @@ export function useSidebarLayout(server: SidebarLayout) {
   const change = useCallback(
     async (next: SidebarLayout) => {
       setLayout(next);
+      writeUnsent(userId, next);
       const q = queue.current;
       q.next = next;
       if (q.running) return;
       q.running = true;
       setBusy(true);
+      // Leaving the page makes the request fail: that is not a refusal, the change stays unsent.
+      let leaving = false;
+      const leave = () => (leaving = true);
+      window.addEventListener("beforeunload", leave);
       while (q.next) {
         const sending: SidebarLayout = q.next;
         q.next = null;
         setSent((l) => [...l, JSON.stringify(sending)]);
         const res = await callAction(() => saveSidebarAction(sending));
         if (res.ok) q.saved = sending;
-        else if (!q.next) {
+        else if (!q.next && !leaving) {
           setLayout(q.saved);
           toast({ tone: "error", title: "侧边栏没有保存", description: res.message, key: "sidebar" });
         }
       }
+      window.removeEventListener("beforeunload", leave);
+      if (!leaving) writeUnsent(userId, null);
       q.running = false;
       setBusy(false);
     },
-    [toast],
+    [toast, userId],
   );
+  useEffect(() => {
+    const unsent = readUnsent(userId);
+    if (unsent && JSON.stringify(unsent) !== JSON.stringify(queue.current.saved)) void change(unsent);
+    else writeUnsent(userId, null);
+  }, [change, userId]);
   return [layout, change] as const;
 }
 

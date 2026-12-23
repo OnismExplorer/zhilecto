@@ -40,6 +40,8 @@ export type KnowledgeDetail = {
   sourceUrl: string | null;
   sourceNote: string | null;
   archivedAt: Date | null;
+  /** In the trash (src/features/trash). */
+  deletedAt: Date | null;
   starredAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -66,7 +68,7 @@ async function attachMatches(tx: Tx, rows: KnowledgeListItem[], terms: string[])
 export async function listKnowledge(tx: Tx, f: KnowledgeFilters) {
   const plan = f.q ? await planSearch(tx, f.q) : null;
   const where = () => {
-    const conds = [tx.owner("k"), f.status === "archived" ? tx`k.archived_at IS NOT NULL` : tx`k.archived_at IS NULL`];
+    const conds = [tx.owner("k"), f.status === "archived" ? tx`(k.archived_at IS NOT NULL AND k.deleted_at IS NULL)` : tx`k.archived_at IS NULL`];
     if (f.starred) conds.push(tx`k.starred_at IS NOT NULL`);
     if (f.topic === "none") conds.push(tx`k.topic_id IS NULL`);
     else if (f.topic) conds.push(inTopicTree(tx, "k.topic_id", [f.topic]));
@@ -103,7 +105,7 @@ export async function listKnowledge(tx: Tx, f: KnowledgeFilters) {
 export async function getKnowledge(tx: Tx, id: string): Promise<KnowledgeDetail | null> {
   const [k] = await tx<Omit<KnowledgeDetail, "tags" | "questions">[]>`
     SELECT k.id, k.title, k.summary, k.body_md, k.topic_id, t.name AS topic_name, t.color AS topic_color, k.source_url, k.source_note,
-      k.archived_at, k.starred_at, k.created_at, k.updated_at, k.version
+      k.archived_at, k.deleted_at, k.starred_at, k.created_at, k.updated_at, k.version
     FROM knowledge_items k LEFT JOIN topics t ON t.id = k.topic_id
     WHERE ${tx.owner("k")} AND k.id = ${id}`;
   if (!k) return null;
@@ -114,7 +116,7 @@ export async function getKnowledge(tx: Tx, id: string): Promise<KnowledgeDetail 
     tx<LinkedQuestion[]>`
       SELECT q.id, substr(q.prompt, 1, 200) AS prompt, (q.archived_at IS NOT NULL) AS archived
       FROM question_knowledge qk JOIN questions q ON q.id = qk.question_id
-      WHERE ${tx.owner("qk")} AND qk.knowledge_id = ${id} ORDER BY qk.created_at`,
+      WHERE ${tx.owner("qk")} AND qk.knowledge_id = ${id} AND q.deleted_at IS NULL ORDER BY qk.created_at`,
   ]);
   return { ...k, tags, questions };
 }
@@ -132,7 +134,9 @@ async function replaceTags(tx: Tx, ownerId: string, knowledgeId: string, names: 
 }
 
 async function replaceQuestionLinks(tx: Tx, ownerId: string, knowledgeId: string, questionIds: string[]) {
-  await tx`DELETE FROM question_knowledge WHERE ${tx.owner()} AND knowledge_id = ${knowledgeId}`;
+  // Links to deleted questions are not shown in the form, and are kept in case those are put back.
+  await tx`DELETE FROM question_knowledge WHERE ${tx.owner()} AND knowledge_id = ${knowledgeId}
+    AND question_id NOT IN (SELECT id FROM questions WHERE ${tx.owner()} AND deleted_at IS NOT NULL)`;
   const unique = [...new Set(questionIds)];
   if (unique.length) {
     await tx`INSERT INTO question_knowledge ${tx.values(unique.map((questionId) => ({ ownerId, questionId, knowledgeId })))}`;
@@ -197,7 +201,7 @@ export async function setKnowledgeArchived(tx: Tx, id: string, archived: boolean
     ? await tx`UPDATE knowledge_items SET archived_at = ${tx.now}, updated_at = ${tx.now}, version = version + 1
         WHERE ${tx.owner()} AND id = ${id}`
     : await tx`UPDATE knowledge_items SET archived_at = NULL, updated_at = ${tx.now}, version = version + 1
-        WHERE ${tx.owner()} AND id = ${id}`;
+        WHERE ${tx.owner()} AND id = ${id} AND deleted_at IS NULL`;
   if (res.count === 0) throw new ActionFailure("NOT_FOUND", "知识点不存在。");
 }
 
@@ -212,7 +216,7 @@ export async function searchKnowledgeForPicker(tx: Tx, q: string) {
 /** Knowledge with the same title (case-insensitive), for duplicate hints on import. */
 export async function findKnowledgeByTitle(tx: Tx, title: string) {
   return tx<{ id: string; title: string }[]>`
-    SELECT id, title FROM knowledge_items WHERE ${tx.owner()} AND lower(trim(title)) = lower(trim(${title})) LIMIT 5`;
+    SELECT id, title FROM knowledge_items WHERE ${tx.owner()} AND deleted_at IS NULL AND lower(trim(title)) = lower(trim(${title})) LIMIT 5`;
 }
 
 export async function setKnowledgeStarred(tx: Tx, id: string, starred: boolean) {
@@ -232,7 +236,7 @@ export async function resolveWikiLinks(tx: Tx, md: string): Promise<string> {
   });
   if (!titles.size) return md;
   const rows = await tx<{ id: string; key: string; title: string }[]>`
-    SELECT id, lower(trim(title)) AS key, title FROM knowledge_items WHERE ${tx.owner()} AND lower(trim(title)) IN ${tx.in([...titles])}`;
+    SELECT id, lower(trim(title)) AS key, title FROM knowledge_items WHERE ${tx.owner()} AND deleted_at IS NULL AND lower(trim(title)) IN ${tx.in([...titles])}`;
   const byKey = new Map<string, { id: string; title: string }[]>();
   for (const r of rows) byKey.set(r.key, [...(byKey.get(r.key) ?? []), r]);
   return parts

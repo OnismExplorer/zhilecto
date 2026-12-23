@@ -44,6 +44,23 @@ Page({
       await this.loadItem();
     });
   },
+  remove() {
+    return act(this, async () => {
+      const { item, kind } = this.data;
+      if (!await confirm("内容会移到回收站，30 天内可以恢复，之后自动彻底删除。", "删除")) return;
+      await send("trash", { kind, ids: [item.id] });
+      wx.showToast({ title: "已移到回收站" });
+      await this.loadItem();
+    });
+  },
+  restore() {
+    return act(this, async () => {
+      const { item, kind } = this.data;
+      await send("trash-restore", { kind, ids: [item.id] });
+      wx.showToast({ title: "已恢复" });
+      await this.loadItem();
+    });
+  },
   star() {
     return act(this, async () => {
       const { item, kind } = this.data;

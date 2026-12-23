@@ -11,6 +11,7 @@ import { Alert } from "@/components/ui/alert";
 import { buttonClass } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/session";
 import { withUser } from "@/lib/db";
+import { TrashButton, TrashedNotice } from "@/features/trash/components/trash-actions";
 import { countRevisions } from "@/features/revisions/service";
 import { formatDateTime } from "@/lib/time";
 import { KnowledgeArchiveButton } from "@/features/knowledge/components/knowledge-actions";
@@ -33,10 +34,10 @@ export default async function KnowledgeDetailPage({ params, searchParams }: Page
     // Reading records "recently viewed" only; it never creates a review record.
     await markKnowledgeViewed(tx, id);
     const [profile, backlinks, revisions] = await Promise.all([getProfile(tx, user.id), knowledgeBacklinks(tx, id), countRevisions(tx, "knowledge", id)]);
-    return { k, tz: profile.timezone, backlinks, revisions };
+    return { k, now: tx.now, tz: profile.timezone, backlinks, revisions };
   });
   if (!data) notFound();
-  const { k, tz, backlinks, revisions } = data;
+  const { k, now, tz, backlinks, revisions } = data;
   const toc = extractHeadings(k.bodyMd);
 
   return (
@@ -47,7 +48,8 @@ export default async function KnowledgeDetailPage({ params, searchParams }: Page
       </Link>
       {sp.created === "1" && <Alert tone="success" className="mb-6">知识点已保存。</Alert>}
       {sp.saved === "1" && <Alert tone="success" className="mb-6">修改已保存并同步。</Alert>}
-      {k.archivedAt && (
+      {k.deletedAt && <TrashedNotice kind="knowledge" id={k.id} deletedAt={k.deletedAt} now={now} />}
+      {k.archivedAt && !k.deletedAt && (
         <Alert tone="warning" className="mb-6" title="这条知识点已归档">
           已从知识库列表中隐藏；关联题目的历史不受影响。
         </Alert>
@@ -67,7 +69,7 @@ export default async function KnowledgeDetailPage({ params, searchParams }: Page
           {k.summary && (
             <p className="mt-4 border-l-[3px] border-jade pl-4 text-lead leading-relaxed text-ink-2">{k.summary}</p>
           )}
-          <div className="mt-5 flex flex-wrap gap-2">
+          {!k.deletedAt && <div className="mt-5 flex flex-wrap gap-2">
             {k.questions.length > 0 && !k.archivedAt && (
               <>
                 <PracticeTheseButton questionIds={k.questions.map((q) => q.id).slice(0, 100)} label={`练习关联题目 ${k.questions.length}`} variant="primary" />
@@ -83,7 +85,8 @@ export default async function KnowledgeDetailPage({ params, searchParams }: Page
             </Link>
             <StarButton kind="knowledge" id={k.id} starred={!!k.starredAt} />
             <KnowledgeArchiveButton knowledgeId={k.id} archived={!!k.archivedAt} />
-          </div>
+            <TrashButton kind="knowledge" id={k.id} back="/knowledge" />
+          </div>}
 
           <div className="reading-measure mt-10">
             <Markdown>{k.bodyMd}</Markdown>

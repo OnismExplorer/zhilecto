@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ActionFailure } from "@/lib/action";
 import { withUser } from "@/lib/db";
 import { publishChange } from "@/lib/realtime";
-import { jsonError, PRIVATE_HEADERS, routeUser, sameOrigin } from "@/lib/http";
+import { jsonError, PRIVATE_HEADERS, refuseWrite, routeUser, sameOrigin } from "@/lib/http";
 import { LIMITS } from "@/lib/validation/limits";
 import { tagList, topicName } from "@/lib/validation/schemas";
 import { normalizePath, type BatchFile } from "@/features/import-export/markdown-batch";
@@ -28,6 +28,8 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return jsonError(403, "FORBIDDEN", "请求来源无效。");
   const user = await routeUser();
   if (!user) return jsonError(401, "UNAUTHENTICATED", "登录已过期，请重新登录。");
+  const closed = new URL(request.url).searchParams.get("mode") === "preview" ? null : await refuseWrite(user.id);
+  if (closed) return closed;
   if (Number(request.headers.get("content-length") ?? 0) > LIMITS.zipImportMaxBytes + 1024 * 1024) {
     return jsonError(413, "LIMIT", "上传内容超过 50 MB，请拆分后导入。");
   }

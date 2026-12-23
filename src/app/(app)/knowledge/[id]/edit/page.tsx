@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireUser } from "@/lib/auth/session";
@@ -20,6 +20,8 @@ export default async function EditKnowledgePage({ params }: PageProps<"/knowledg
     return k ? { k, topics: await listTopics(tx), tags: await listTags(tx) } : null;
   });
   if (!data) notFound();
+  // In the trash: put it back first (the page says how).
+  if (data.k.deletedAt) redirect(`/knowledge/${id}`);
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="编辑知识点" description="编辑内容会先保存为本机草稿，点击保存后同步。" />

@@ -1,10 +1,8 @@
 import "server-only";
 import { z } from "zod";
-import { ActionFailure } from "@/lib/action";
 import { withUser } from "@/lib/db";
 import type { Followup, FollowupFeedback } from "@/features/interview/service";
-import { aiEnabled, generate } from "./client";
-import { reserveAiUsage } from "./service";
+import { generate, requireAi, reserveCall } from "./client";
 
 /**
  * The AI interviewer of a mock interview: after an answer it either asks one follow-up that
@@ -38,30 +36,31 @@ const feedbackOutput = z.object({
   suggested: z.enum(["again", "hard", "good"]),
 });
 
-async function reserve(userId: string) {
-  if (!(await aiEnabled(userId))) throw new ActionFailure("VALIDATION", "AI 追问需要可用的模型：请先配置自己的模型，或申请共享模型。");
-  await withUser(userId, reserveAiUsage);
+async function newCall(userId: string) {
+  const access = await requireAi(userId, "AI 追问需要可用的模型：请先配置自己的模型，或申请共享模型。");
+  return withUser(userId, (tx) => reserveCall(tx, access, "interview"));
 }
 
 /** One follow-up (or none when the answer needs no more probing), with a word on the last answer. */
 export async function nextFollowup(userId: string, c: Context) {
-  await reserve(userId);
+  const call = await newCall(userId);
   const { data } = await generate(
+    call,
     `${ROLE}\n任务：读完候选人对这道题的回答（以及之前的追问），像真实面试官那样决定是否追问。
 - 追问一个具体的问题：针对回答里含糊、遗漏或值得深挖的地方（原理、边界情况、取舍、实际经验），由浅入深，不重复已问过的。
 - 回答已经完整、或候选人明显不了解（再问无益）时，followup 返回 null。
 - remark 是对候选人上一段回答的一句简短点评（指出做得好的一点或需要补充的方向），不超过 40 字。`,
     transcript(c),
     nextOutput,
-    userId,
   );
   return data;
 }
 
 /** How the question went, follow-ups included: a summary, strengths, gaps and a suggested self-rating. */
 export async function followupFeedback(userId: string, c: Context): Promise<FollowupFeedback> {
-  await reserve(userId);
+  const call = await newCall(userId);
   const { data } = await generate(
+    call,
     `${ROLE}\n任务：这道题（含追问）问完了。给出简短的面试反馈：
 - summary：一两句话总结表现。
 - strengths：做得好的地方（最多 4 条，每条一句）。
@@ -69,7 +68,6 @@ export async function followupFeedback(userId: string, c: Context): Promise<Foll
 - suggested：建议的自评，熟练掌握为 good，部分掌握为 hard，基本不会为 again。`,
     transcript(c),
     feedbackOutput,
-    userId,
   );
   return data;
 }

@@ -20,7 +20,7 @@ export async function GET(request: Request) {
       q.difficulty, q.source_url, q.source_note, q.pitfalls_md, q.personal_answer_md,
       CASE WHEN q.archived_at IS NULL THEN '' ELSE 'archived' END AS status
     FROM questions q LEFT JOIN topics t ON t.id = q.topic_id
-    WHERE ${tx.owner("q")}
+    WHERE ${tx.owner("q")} AND q.deleted_at IS NULL
     ORDER BY q.created_at, q.id`);
   const header = [...CSV_COLUMNS, "pitfalls_md", "personal_answer_md", "status"];
   const camel = (c: string) => c.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());

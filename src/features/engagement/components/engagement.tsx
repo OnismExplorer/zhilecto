@@ -2,9 +2,9 @@
 
 import { clsx } from "clsx";
 import { Flame, Leaf } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
-import { Portal } from "@/components/ui/overlay";
+import { CalendarGrid, calendarWeeks } from "@/components/ui/calendar-grid";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Disclosure } from "@/components/ui/disclosure";
 import { curve, prefersReducedMotion } from "@/lib/motion/spring";
@@ -194,7 +194,6 @@ const EMPTY_EDGE = "inset 0 0 0 1px rgb(var(--shade) / 0.07)";
 /** A day covered by a 休息卡: a pale jade wash with a jade ring, between "none" and "some". */
 const REST_FILL = "repeating-linear-gradient(135deg, color-mix(in oklab, var(--jade) 22%, transparent) 0 2px, transparent 2px 4px), var(--heat-0)";
 const REST_EDGE = "inset 0 0 0 1px color-mix(in oklab, var(--jade) 55%, transparent)";
-const WEEKDAY = ["一", "", "三", "", "五", "", "日"];
 
 /**
  * Each day's cell in the 拾光日历's words: 发芽 a pale shoot green, 达标 the full green, 开花 the
@@ -211,77 +210,15 @@ const CELL: Record<Exclude<Stage, "future">, { background: string; boxShadow?: s
 };
 
 /**
- * The heatmap's tooltip, outside the scrolling grid (which would clip it at the edges): the house
- * tooltip's look (see Tooltip), above the cell or below it near the top, its arrow on the cell.
- */
-export function CellTip({ rect, text }: { rect: DOMRect; text: string }) {
-  const tip = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = tip.current;
-    if (!el) return;
-    const { width, height } = el.getBoundingClientRect();
-    const margin = 8;
-    const gap = 10;
-    const below = rect.top - height - gap < margin;
-    const cx = rect.left + rect.width / 2;
-    const left = Math.min(window.innerWidth - width - margin, Math.max(margin, cx - width / 2));
-    el.style.left = `${left}px`;
-    el.style.top = `${below ? rect.bottom + gap : rect.top - height - gap}px`;
-    el.style.setProperty("--arrow-x", `${Math.max(12, Math.min(cx - left, width - 12))}px`);
-    el.dataset.side = below ? "bottom" : "top";
-    el.style.visibility = "visible";
-  }, [rect, text]);
-  return (
-    <Portal>
-      <div
-        ref={tip}
-        role="tooltip"
-        data-tone="ink"
-        data-state="open"
-        data-instant=""
-        className="zl-tip pointer-events-none invisible fixed top-0 left-0 z-[90] w-max max-w-[min(18rem,calc(100vw-1rem))] rounded-lg bg-ink px-2.5 py-1.5 text-xs leading-relaxed text-paper"
-      >
-        {text}
-        <span className="zl-tip-arrow" aria-hidden="true" />
-      </div>
-    </Portal>
-  );
-}
-
-/**
  * Activity heatmap, in the 拾光日历's language: one column per week (Monday first), each day a
  * cell by how far it grew (发芽, 达标, 开花), 休息卡 days hatched, and a gold line under a sunny week.
  */
 export function Heatmap({ days, goal: rawGoal }: { days: { day: string; count: number; rest?: boolean }[]; goal: number }) {
   const goal = Math.max(1, rawGoal);
   const today = days.at(-1)?.day ?? "";
-  const [hover, setHover] = useState<{ text: string; rect: DOMRect } | null>(null);
-  const wrap = useRef<HTMLDivElement>(null);
-  // Narrow screens show the most recent weeks first.
-  useEffect(() => {
-    if (wrap.current) wrap.current.scrollLeft = wrap.current.scrollWidth;
-  }, []);
-  const weeks = useMemo(() => {
-    const first = new Date(`${days[0].day}T00:00:00Z`);
-    const pad = (first.getUTCDay() + 6) % 7;
-    const cells: ({ day: string; count: number; rest?: boolean } | null)[] = [...Array(pad).fill(null), ...days];
-    const out: (typeof cells)[] = [];
-    for (let i = 0; i < cells.length; i += 7) out.push(cells.slice(i, i + 7));
-    return out;
-  }, [days]);
-  const monthLabel = (w: (typeof weeks)[number], i: number) => {
-    const d = w.find((c) => c)?.day;
-    if (!d) return "";
-    const m = Number(d.slice(5, 7));
-    const prev = weeks[i - 1]?.find((c) => c)?.day;
-    return !prev || Number(prev.slice(5, 7)) !== m ? `${m}月` : "";
-  };
+  const weeks = useMemo(() => calendarWeeks(days), [days]);
   const total = days.reduce((s, d) => s + d.count, 0);
   const sunny = weeks.filter((w) => w.length === 7 && w.every((c) => c && c.count > 0)).length;
-  const show = (c: { day: string; count: number; rest?: boolean }, el: HTMLElement) => {
-    const stage = stageOf(c, today, goal);
-    setHover({ text: describe(c, stage, goal), rect: el.getBoundingClientRect() });
-  };
   const legend: { stage: Exclude<Stage, "future" | "pending">; label: string }[] = [
     { stage: "empty", label: "未学" },
     { stage: "sprout", label: "发芽" },
@@ -290,42 +227,16 @@ export function Heatmap({ days, goal: rawGoal }: { days: { day: string; count: n
   ];
   return (
     <div>
-      <div ref={wrap} className={clsx("relative -mx-1 px-1 pt-0.5 pb-1.5", scrollArea("x"))} onPointerLeave={() => setHover(null)} onScroll={() => setHover(null)}>
-        {/* Cells are 13px where the year scrolls and grow (to 20px) where the card has room. */}
-        <div className="flex w-max min-w-full gap-[3px]">
-          <div className="mt-[19px] mr-1 mb-1.5 grid shrink-0 grid-rows-7 gap-[3px] text-3xs text-ink-3">
-            {WEEKDAY.map((w, i) => (
-              <span key={i} className="flex items-center leading-none">
-                {w}
-              </span>
-            ))}
-          </div>
-          {weeks.map((w, i) => {
-            const sunnyWeek = w.length === 7 && w.every((c) => c && c.count > 0);
-            return (
-              <div key={i} className="flex max-w-5 min-w-[13px] flex-1 flex-col gap-[3px]">
-                <span className="h-4 w-0 text-3xs whitespace-nowrap text-ink-3">{monthLabel(w, i)}</span>
-                {w.map((c, j) => {
-                  if (!c) return <span key={`pad-${j}`} className="aspect-square w-full" />;
-                  const stage = stageOf(c, today, goal);
-                  if (stage === "future") return <span key={c.day} className="aspect-square w-full" />;
-                  return (
-                    <span
-                      key={c.day}
-                      className="aspect-square w-full rounded-sm transition-transform duration-150 hover:scale-125"
-                      style={{ ...CELL[stage], animation: `zl-fade 300ms ease-out ${Math.min(i * 12, 600)}ms both` }}
-                      onPointerEnter={(e) => show(c, e.currentTarget)}
-                    />
-                  );
-                })}
-                {/* A sunny week: every day of it studied. */}
-                <span className={clsx("mx-px h-[3px] rounded-full", sunnyWeek ? "bg-sun" : "bg-transparent")} aria-hidden="true" />
-              </div>
-            );
-          })}
-        </div>
-        {hover && <CellTip rect={hover.rect} text={hover.text} />}
-      </div>
+      <CalendarGrid
+        weeks={weeks}
+        cell={(c) => {
+          const stage = stageOf(c, today, goal);
+          return stage === "future" ? null : CELL[stage];
+        }}
+        describe={(c) => describe(c, stageOf(c, today, goal), goal)}
+        // A sunny week: every day of it studied.
+        foot={(w) => <span className={clsx("mx-px h-[3px] rounded-full", w.length === 7 && w.every((c) => c && c.count > 0) ? "bg-sun" : "bg-transparent")} aria-hidden="true" />}
+      />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-2xs text-ink-3">
         <span className="tabular">
           近 {Math.round(days.length / 7)} 周共 {total} 次学习{sunny ? ` · ${sunny} 个晴朗周` : ""}

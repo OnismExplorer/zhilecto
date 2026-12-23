@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getSessionUser, type SessionUser } from "@/lib/auth/session";
 import { dbErrorKind } from "@/lib/db";
 import type { ActionResult } from "@/lib/result";
+import { assertWritable } from "@/lib/maintenance";
 import { publishChange } from "@/lib/realtime";
 
 import { ActionFailure } from "./action-failure";
@@ -22,7 +23,8 @@ export function fieldErrors(error: z.ZodError): Record<string, string> {
 /**
  * Wraps a server action body: re-checks the session (never trusts the page), converts
  * validation and known database errors into typed results, and never reports success
- * for a write that failed.
+ * for a write that failed. Unless `readOnly`, it is refused during maintenance; a `readOnly` action
+ * that does save something small and frequent (an exam's autosave) calls assertWritable() itself.
  */
 export async function authed<T>(
   fn: (user: SessionUser) => Promise<T>,
@@ -31,6 +33,7 @@ export async function authed<T>(
   try {
     const user = await getSessionUser();
     if (!user) return { ok: false, code: "UNAUTHENTICATED", message: "登录已过期，请重新登录。你的本机草稿会保留。" };
+    if (!readOnly) await assertWritable(user.id);
     const data = await fn(user);
     // Other open pages of this account (any device) refresh their data after a write.
     if (!readOnly) await publishChange(user.id);

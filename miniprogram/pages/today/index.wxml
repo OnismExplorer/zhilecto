@@ -4,6 +4,10 @@
     <view wx:if="{{ready}}" class="muted">已连续学习 {{activity.streak}} 天</view>
   </view>
   <view wx:if="{{error}}" class="card error" bindtap="reload">{{error}} 点击重试</view>
+  <view wx:if="{{maintenance}}" class="card selected">
+    <view class="subheading">站点维护中</view>
+    <view class="muted">现在只能浏览，不能保存修改。{{maintenance.message}}</view>
+  </view>
   <view wx:if="{{!ready && busy}}" class="empty">正在加载今日进度…</view>
   <block wx:if="{{ready}}">
     <view class="card stack">

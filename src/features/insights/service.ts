@@ -79,7 +79,7 @@ export type HardQuestion = { id: string; prompt: string; topicName: string | nul
 export async function hardestQuestions(tx: Tx, limit = 8): Promise<HardQuestion[]> {
   const since = new Date(tx.now.getTime() - WINDOW_DAYS * 86400_000);
   return tx<HardQuestion[]>`
-    SELECT q.id, substr(q.prompt, 1, 120) AS prompt, t.name AS topic_name, r.again, rs.last_rating
+    SELECT q.id, substr(COALESCE(NULLIF(q.title, ''), q.prompt), 1, 400) AS prompt, t.name AS topic_name, r.again, rs.last_rating
     FROM (
       SELECT question_id, count(*) AS again FROM review_logs
       WHERE ${tx.owner()} AND reviewed_at >= ${since} AND rating = 'again'

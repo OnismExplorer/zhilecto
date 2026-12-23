@@ -50,7 +50,9 @@ Page({
   tick() {
     const { exam } = this.data;
     if (!exam || exam.status !== "active" || !exam.deadlineAt) return;
-    const seconds = Math.max(0, Math.ceil((Date.parse(exam.deadlineAt) - Date.now() - this.clockOffset) / 1000));
+    // Under maintenance the clock stands still; the time comes back afterwards.
+    const now = exam.paused ? Date.parse(exam.now) : Date.now() + this.clockOffset;
+    const seconds = Math.max(0, Math.ceil((Date.parse(exam.deadlineAt) - now) / 1000));
     this.setData({ remaining: String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0") });
     if (!seconds && !this.data.busy) this.reload();
   },

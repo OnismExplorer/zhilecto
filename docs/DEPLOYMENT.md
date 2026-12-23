@@ -10,7 +10,7 @@
 2. **托管 / 多实例**：PostgreSQL ≥ 15（自建、Supabase、Neon、RDS 等）。创建 schema 所有者与应用角色（参考 `db/bootstrap-local.sql`，强密码，应用角色不授予 `BYPASSRLS`）。多实例之间通过 `LISTEN/NOTIFY` 实时推送。
 3. 设置环境变量，执行 `npm ci && npm run db:migrate && npm run build`，运行 `npm start`（`PORT` 可改端口），前置 HTTPS 反向代理并设置 `APP_URL`。反向代理需允许 `/api/events` 的长连接（SSE，已带 `X-Accel-Buffering: no`）。
 4. 用 `npm run user -- create ...` 创建账号，或开启 GitHub 登录。
-5. 运维：`GET /api/health` 在应用与数据库连接正常时返回 200（否则 503），Docker 镜像已据此配置 `HEALTHCHECK`，负载均衡也可用它探活。服务器处理请求时的错误与浏览器上报的内容安全策略拦截记录在「管理后台 → 错误日志」（保留 30 天），错误页显示的「错误编号」可以直接搜索；配置发信后，错误在短时间内明显增多会邮件提醒管理员（`ERROR_ALERT_THRESHOLD`）。经 HTTPS 访问时附带 HSTS。用 `npm run db:backup` 定时做数据库级备份。
+5. 运维：`GET /api/health` 在应用与数据库连接正常时返回 200（否则 503），Docker 镜像已据此配置 `HEALTHCHECK`，负载均衡也可用它探活。服务器处理请求时的错误与浏览器上报的内容安全策略拦截记录在「管理后台 → 错误日志」（保留 30 天），错误页显示的「错误编号」可以直接搜索；配置发信后，错误在短时间内明显增多会邮件提醒管理员（`ERROR_ALERT_THRESHOLD`）。「管理后台 → 系统状态」汇总应用版本与提交、数据库版本与大小、未执行的迁移、每个定时任务最近一次的结果、备份，以及邮件、推送、判题、AI、登录方式是否可用（镜像里没有 git，构建时用 `--build-arg APP_COMMIT=$(git rev-parse --short HEAD)` 带上提交号）。经 HTTPS 访问时附带 HSTS。用 `npm run db:backup` 定时做数据库级备份。
 6. 费用依赖：一台 Node.js 主机（+ 可选的 PostgreSQL 实例）。可选的第三方服务：GitHub OAuth（免费）、Anthropic API（按量计费，仅在使用 AI 助手时产生费用）。没有分析或追踪 SDK。
 7. 持续集成：`.github/workflows/ci.yml` 在每个 PR 与 main 上的推送运行检查、单元 / 集成 / e2e 测试，并构建 Docker 镜像、启动容器（自动迁移）、确认健康检查通过；`.github/dependabot.yml` 每周一提出依赖更新（npm、GitHub Actions、Docker 基础镜像；次要与补丁版本合并为一个 PR，新版本发布满 7 天才提出）。
 
@@ -75,6 +75,8 @@ MySQL 8.0 及以后（包括 Docker 官方镜像）默认开启二进制日志�
 - ZIP 导出与恢复统一限制为 **600 MB**，覆盖默认 500 MB 附件空间及 50 MB JSON。导出前也检查恢复协议的 5,000 道题、1,000 条知识点、100,000 条题目自评与 100,000 条知识自评等上限；超限会明确拒绝下载并提示使用数据库级备份，避免交付无法恢复的文件。自定义更大附件配额不会自动提高备份上限。
 - 大备份上传逐块限制总字节并写入临时文件；ZIP 解压在独立 Worker 中进行。下载先逐附件生成临时一致性快照，再按背压输出 ZIP（附件与 JSON 均不重压缩）；每进程同时接纳一个备份任务，下载取消或失败时清理临时文件，未读取的快照最多保留 10 分钟。部署需提供可写的系统临时目录及足够磁盘空间。
 - **空账号**：校验后单事务写入，重新生成全部 ID，逐表核对数量，不一致整体回滚。**已有内容的账号**：题目按 external_id 或题干、知识点按标题匹配，重复项可跳过 / 覆盖 / 保留两份（保留现有学习记录），专题与标签按名称合并，相同附件只存一份。
+- **备份监控**：`db:backup` 每次运行都会记下结果，在「管理后台 → 系统状态」显示最近一次成功的时间、文件与大小；超过设定时间（默认 48 小时，可在该页修改或关闭）没有新备份，或最近一次失败时，给有「系统状态」权限的管理员发邮件，每天最多一封（需要发信配置）。从未记录过备份的站点只在页面上提示，不发邮件。脚本用 `DATABASE_ADMIN_URL`（SQLite 用 `SQLITE_PATH`）写入记录，写不进去时备份仍算成功。
+- **维护模式**：升级、迁移或更换数据库前，在「管理后台 → 站点设置 → 维护模式」开启，网站变成只读，避免期间的修改丢失；完成后在同一处关闭。登录、退出和找回密码不受影响（会写入会话等少量数据），浏览页面也可能更新「最近查看」这类记录，所以需要完全静止的数据时仍要停止应用。后台打不开时可以直接改数据库：`UPDATE system_settings SET maintenance = false, maintenance_at = NULL WHERE id = 1;`（这样关闭不会给进行中的考试补回时间）。
 - **数据库级备份**：`npm run db:backup`（`--dir`、`--keep` 可覆盖 `BACKUP_DIR` / `BACKUP_KEEP`）。SQLite 用 `VACUUM INTO` 在运行中取一致快照并 gzip；PostgreSQL 用 `pg_dump --format=custom`；MySQL 用 `mysqldump --single-transaction` 并 gzip。每份备份先校验（`integrity_check` / `pg_restore --list` / 结束标记）、以临时文件名写入、完成后再改名，最后只保留最新的若干份。密码经环境变量传给 `pg_dump` / `mysqldump`，不出现在进程列表里。
   - PostgreSQL 的所有业务表都强制行级安全（连表的所有者也受限），所以 `pg_dump` 需要一个可以绕过它的**只读**角色：`CREATE ROLE zhilecto_backup LOGIN PASSWORD '…' BYPASSRLS; GRANT pg_read_all_data TO zhilecto_backup;`（PostgreSQL 14+，`db/bootstrap-local.sql` 已包含），并设置 `BACKUP_DATABASE_URL`。
   - 定时执行：例如 cron `15 3 * * * cd /srv/zhilecto && npm run db:backup >> backups/backup.log 2>&1`。把备份目录同步到另一台机器或对象存储，才算真正的异地备份。

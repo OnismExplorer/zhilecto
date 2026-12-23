@@ -19,7 +19,8 @@ import { TYPE_LABEL } from "@/lib/question-types";
 import { mdToPlain } from "@/lib/plain-text";
 import { FilterBar } from "@/features/questions/components/filter-bar";
 import { PracticeFilteredButton } from "@/features/questions/components/practice-filtered-button";
-import { BulkBar, RowCheck, SelectAllCheck, SelectionProvider } from "@/features/questions/components/bulk-select";
+import { RowCheck, SelectAllCheck, SelectionProvider } from "@/components/content/selection";
+import { BulkBar } from "@/features/library/components/bulk-bar";
 import { parseQuestionFilters, questionFilterQuery } from "@/features/questions/filters";
 import { listQuestions } from "@/features/questions/service";
 import { getProfile } from "@/features/practice/service";
@@ -147,7 +148,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/questi
             </li>
           ))}
         </ul>
-        <BulkBar archivedView={f.status === "archived"} topics={topics.map((t) => t.name)} tags={tags.map((t) => t.name)} />
+        <BulkBar kind="question" archivedView={f.status === "archived"} topics={topics.map((t) => t.name)} tags={tags.map((t) => t.name)} />
         </SelectionProvider>
       )}
       <Pagination

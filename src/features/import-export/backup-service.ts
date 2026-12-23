@@ -51,10 +51,10 @@ const TABLE_QUERIES = {
   tags: (tx: Tx) => tx`SELECT id, name, color, description, created_at FROM tags WHERE ${tx.owner()} ORDER BY created_at, id`,
   questions: (tx: Tx) => tx`
     SELECT id, topic_id, external_id, title, judge_cases, type, prompt, options, answer_key, key_points_md, answer_md, personal_answer_md, pitfalls_md,
-      difficulty, source_url, source_note, archived_at, starred_at, created_at, updated_at
+      difficulty, source_url, source_note, archived_at, deleted_at, starred_at, created_at, updated_at
     FROM questions WHERE ${tx.owner()} ORDER BY created_at, id`,
   knowledge_items: (tx: Tx) => tx`
-    SELECT id, topic_id, title, summary, body_md, source_url, source_note, archived_at, starred_at, last_viewed_at,
+    SELECT id, topic_id, title, summary, body_md, source_url, source_note, archived_at, deleted_at, starred_at, last_viewed_at,
       created_at, updated_at FROM knowledge_items WHERE ${tx.owner()} ORDER BY created_at, id`,
   question_tags: (tx: Tx) => tx`SELECT question_id, tag_id FROM question_tags WHERE ${tx.owner()} ORDER BY question_id, tag_id`,
   knowledge_tags: (tx: Tx) => tx`SELECT knowledge_id, tag_id FROM knowledge_tags WHERE ${tx.owner()} ORDER BY knowledge_id, tag_id`,
@@ -291,6 +291,7 @@ const backupSchema = z.object({
         source_url: optText(LIMITS.sourceUrlMax),
         source_note: optText(LIMITS.sourceNoteMax),
         archived_at: tsNull,
+        deleted_at: tsOpt,
         starred_at: tsOpt,
         created_at: ts,
         updated_at: ts,
@@ -308,6 +309,7 @@ const backupSchema = z.object({
         source_url: optText(LIMITS.sourceUrlMax),
         source_note: optText(LIMITS.sourceNoteMax),
         archived_at: tsNull,
+        deleted_at: tsOpt,
         starred_at: tsOpt,
         last_viewed_at: tsNull,
         created_at: ts,
@@ -784,7 +786,7 @@ async function findMatches(tx: Tx, b: BackupFile) {
   const questions = new Map<string, string>();
   const knowledge = new Map<string, string>();
   const existing = await tx<{ id: string; externalId: string | null; prompt: string }[]>`
-    SELECT id, external_id, prompt FROM questions WHERE ${tx.owner()} ORDER BY created_at, id`;
+    SELECT id, external_id, prompt FROM questions WHERE ${tx.owner()} AND deleted_at IS NULL ORDER BY created_at, id`;
   const byExt = new Map<string, string>();
   const byPrompt = new Map<string, string>();
   for (const q of existing) {
@@ -797,7 +799,7 @@ async function findMatches(tx: Tx, b: BackupFile) {
     if (hit) questions.set(q.id, hit);
   }
   const ks = await tx<{ id: string; key: string }[]>`
-    SELECT id, lower(trim(title)) AS key FROM knowledge_items WHERE ${tx.owner()} ORDER BY created_at, id`;
+    SELECT id, lower(trim(title)) AS key FROM knowledge_items WHERE ${tx.owner()} AND deleted_at IS NULL ORDER BY created_at, id`;
   const byTitle = new Map<string, string>();
   for (const k of ks) if (!byTitle.has(k.key)) byTitle.set(k.key, k.id);
   for (const k of b.knowledge_items) {
@@ -930,6 +932,12 @@ export async function commitRestore(
         ${Buffer.from(bytes)}, ${a.created_at})`;
   }
 
+  // Something that was in the trash comes back there, with its full time to be put back.
+  const trashDates = (i: { archived_at: Date | null; deleted_at?: Date | null }) =>
+    i.deleted_at
+      ? { deletedAt: tx.now, archivedAt: i.archived_at && i.archived_at.getTime() !== i.deleted_at.getTime() ? i.archived_at : tx.now }
+      : { deletedAt: null, archivedAt: i.archived_at };
+
   // Questions.
   const merged = { questions: 0, knowledge: 0, overwritten: 0, skipped: 0 };
   const freshQuestions = new Set<string>();
@@ -978,7 +986,7 @@ export async function commitRestore(
       difficulty: q.difficulty,
       sourceUrl: q.source_url,
       sourceNote: q.source_note,
-      archivedAt: q.archived_at,
+      ...trashDates(q),
       starredAt: q.starred_at,
       createdAt: q.created_at,
       updatedAt: q.updated_at,
@@ -1014,7 +1022,7 @@ export async function commitRestore(
       bodyMd: rewrite(k.body_md),
       sourceUrl: k.source_url,
       sourceNote: k.source_note,
-      archivedAt: k.archived_at,
+      ...trashDates(k),
       starredAt: k.starred_at,
       lastViewedAt: k.last_viewed_at,
       createdAt: k.created_at,

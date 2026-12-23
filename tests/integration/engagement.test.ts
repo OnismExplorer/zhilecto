@@ -131,20 +131,48 @@ describe("merging topics and tags", () => {
   });
 });
 
+describe("bulk knowledge operations", () => {
+  it("re-files, tags, stars, archives and deletes only the account's own notes", async () => {
+    const { bulkUpdate } = await import("@/features/library/bulk");
+    const { createKnowledge, getKnowledge, listKnowledge, updateKnowledge } = await import("@/features/knowledge/service");
+    const u = await createUser();
+    const other = await createUser("other");
+    const base = { title: "A", topic: "原专题", summary: "", bodyMd: "正文", sourceUrl: null, sourceNote: null, tags: [] as string[], questionIds: [] as string[] };
+    const a = await withUser(u, (tx) => createKnowledge(tx, u, { ...base }));
+    const b = await withUser(u, (tx) => createKnowledge(tx, u, { ...base, title: "B", tags: ["旧"] }));
+    const x = await withUser(other, (tx) => createKnowledge(tx, other, { ...base, title: "X" }));
+    const ids = [a.id, b.id, x.id];
+    const run = (change: Parameters<typeof bulkUpdate>[4], list = ids) => withUser(u, (tx) => bulkUpdate(tx, u, "knowledge", list, change));
+    expect(await run({ op: "topic", topic: "批量专题" })).toBe(2);
+    expect(await run({ op: "addTags", tags: ["新", "旧"] })).toBe(2);
+    expect(await run({ op: "removeTags", tags: ["旧"] })).toBe(2);
+    expect(await run({ op: "star" })).toBe(2);
+    expect(await run({ op: "archive" }, [a.id])).toBe(1);
+    const first = (await withUser(u, (tx) => getKnowledge(tx, a.id)))!;
+    expect([first.topicName, first.tags.map((t) => t.name), !!first.starredAt, !!first.archivedAt]).toEqual(["批量专题", ["新"], true, true]);
+    // An editor opened before the change is told, instead of undoing it.
+    await expect(withUser(u, (tx) => updateKnowledge(tx, u, b.id, 1, { ...base, title: "B" }))).rejects.toThrow();
+    expect(await run({ op: "delete" })).toBe(2);
+    expect((await withUser(u, (tx) => listKnowledge(tx, { status: "archived", page: 1 }))).total).toBe(0);
+    const untouched = (await withUser(other, (tx) => getKnowledge(tx, x.id)))!;
+    expect([untouched.topicName, untouched.tags.length, untouched.archivedAt]).toEqual(["原专题", 0, null]);
+  });
+});
+
 describe("bulk question operations", () => {
   it("re-files, tags, stars and archives only the account's own questions", async () => {
-    const { bulkUpdateQuestions } = await import("@/features/questions/service");
+    const { bulkUpdate } = await import("@/features/library/bulk");
     const u = await createUser();
     const other = await createUser("other");
     const a = await withUser(u, (tx) => createQuestion(tx, u, { ...QUESTION, prompt: "A", tags: [] }));
     const b = await withUser(u, (tx) => createQuestion(tx, u, { ...QUESTION, prompt: "B", tags: ["旧"] }));
     const x = await withUser(other, (tx) => createQuestion(tx, other, { ...QUESTION, prompt: "X" }));
     const ids = [a.id, b.id, x.id];
-    expect(await withUser(u, (tx) => bulkUpdateQuestions(tx, u, ids, { op: "topic", topic: "批量专题" }))).toBe(2);
-    expect(await withUser(u, (tx) => bulkUpdateQuestions(tx, u, ids, { op: "addTags", tags: ["新", "旧"] }))).toBe(2);
-    expect(await withUser(u, (tx) => bulkUpdateQuestions(tx, u, ids, { op: "removeTags", tags: ["旧"] }))).toBe(2);
-    expect(await withUser(u, (tx) => bulkUpdateQuestions(tx, u, ids, { op: "star" }))).toBe(2);
-    expect(await withUser(u, (tx) => bulkUpdateQuestions(tx, u, [a.id], { op: "archive" }))).toBe(1);
+    expect(await withUser(u, (tx) => bulkUpdate(tx, u, "question", ids, { op: "topic", topic: "批量专题" }))).toBe(2);
+    expect(await withUser(u, (tx) => bulkUpdate(tx, u, "question", ids, { op: "addTags", tags: ["新", "旧"] }))).toBe(2);
+    expect(await withUser(u, (tx) => bulkUpdate(tx, u, "question", ids, { op: "removeTags", tags: ["旧"] }))).toBe(2);
+    expect(await withUser(u, (tx) => bulkUpdate(tx, u, "question", ids, { op: "star" }))).toBe(2);
+    expect(await withUser(u, (tx) => bulkUpdate(tx, u, "question", [a.id], { op: "archive" }))).toBe(1);
     const rows = await withUser(u, (tx) => tx<{ prompt: string; topic: string; tags: string; starred: boolean; archived: boolean }[]>`
       SELECT q.prompt, t.name AS topic, (SELECT string_agg(g.name, ',') FROM question_tags qt JOIN tags g ON g.id = qt.tag_id WHERE qt.question_id = q.id) AS tags,
         (q.starred_at IS NOT NULL) AS starred, (q.archived_at IS NOT NULL) AS archived

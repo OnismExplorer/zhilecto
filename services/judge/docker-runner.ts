@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { decodeOutput, judgeOutcomes, JudgeFailure, type Catalog, type ExecOutcome, type RunResult, type Submission } from "./contracts";
+import { decodeOutput, judgeOutcomes, JudgeFailure, restOfCases, said, type Catalog, type ExecOutcome, type RunResult, type Submission } from "./contracts";
 
 const LANGUAGES = new Set(["java", "cpp", "c", "python", "javascript", "typescript", "go", "rust", "shell"]);
-const outputSchema = z.object({ verdict: z.enum(["OK", "CE", "RE", "TLE", "OLE"]), stdout: z.string().max(90000) }).strict();
+const outputSchema = z.object({ verdict: z.enum(["OK", "CE", "RE", "TLE", "OLE"]), stdout: z.string().max(90000), message: z.string().max(5000).optional(), timeMs: z.number().int().nonnegative().optional() }).strict();
 export type CommandResult = { code: number | null; stdout: Buffer; stderr: Buffer };
 export type Command = (args: string[], input?: string, signal?: AbortSignal, outputLimit?: number) => Promise<CommandResult>;
 
@@ -84,7 +84,8 @@ export function createDockerExecutor(options: Options = {}) {
         combined.throwIfAborted();
         const name = `zhilecto-judge-${randomUUID()}`;
         // Each case starts a fresh container. No workspace mounts, Docker socket, host env or answers.
-        const memory = String(problem.memoryKb * 1024);
+        // The worker holds the program to the question's memory; the container has room for the compiler and runtime too.
+        const memory = String(Math.max(problem.memoryKb + 192 * 1024, 448 * 1024) * 1024);
         // Whether this case failed, and whether the docker CLI itself was cut off (aborted or crashed).
         let failed = false, interrupted = false;
         const caseLimit = options.caseTimeoutMs ?? (15 + problem.wallSeconds + 15) * 1000;
@@ -100,17 +101,20 @@ export function createDockerExecutor(options: Options = {}) {
             "-i", image];
           const perCase = AbortSignal.any([combined, AbortSignal.timeout(caseLimit)]);
           const result = await command(args, JSON.stringify({ code: req.code, language: req.language, stdin: test.stdin,
-            cpuSeconds: problem.cpuSeconds, wallSeconds: problem.wallSeconds }), perCase).catch((error: unknown) => {
+            cpuSeconds: problem.cpuSeconds, wallSeconds: problem.wallSeconds, memoryKb: problem.memoryKb }), perCase).catch((error: unknown) => {
             interrupted = true;
             // This case's own limit (not the whole request's): say so rather than blame the image.
             if (perCase.aborted && !combined.aborted) throw new JudgeFailure(504, `本地判题容器 ${Math.round(caseLimit / 1000)} 秒内没有运行完，Docker 可能过慢或卡住`);
             throw error;
           });
           // A cgroup OOM or submitted program killing its own container is a failed execution.
-          if (result.code === 137) { outcomes.push({ verdict: "RE" }); continue; }
+          if (result.code === 137) { outcomes.push({ verdict: "RE", message: `超出内存限制（${Math.round(problem.memoryKb / 1024)} MiB）` }); continue; }
           if (result.code !== 0) throw new JudgeFailure(503, "本地执行器异常，请检查 Docker 和判题镜像");
           const out = outputSchema.parse(JSON.parse(result.stdout.toString("utf8")));
-          outcomes.push(out.verdict === "OK" ? decodeOutput(out.stdout) : { verdict: out.verdict });
+          outcomes.push({ ...(out.verdict === "OK" ? decodeOutput(out.stdout) : { verdict: out.verdict }), ...said(out.message, out.timeMs) });
+          const rest = restOfCases(outcomes);
+          if (rest) while (outcomes.length < problem.cases.length) outcomes.push({ ...rest });
+          if (outcomes.length >= problem.cases.length) return outcomes;
         } catch (error) {
           failed = true;
           throw error;

@@ -1,7 +1,9 @@
 import "server-only";
 import { z } from "zod";
+import { withAdmin, type Tx } from "@/lib/db";
 import { ActionFailure } from "@/lib/action-failure";
 import { resolveModelConfig, type ModelConfig } from "./model-settings";
+import { finishAiUsage, limitsOf, reserveAiUsage, type AiCaller, type AiFeature } from "./usage";
 import { ModelProviderError, requestModel, type ModelReply } from "./provider";
 
 /**
@@ -29,20 +31,49 @@ export const aiEnabled = async (userId: string) => {
   }
 };
 
-/** One structured-output request; the response is validated against `schema` before use. */
-export async function generate<S extends z.ZodType>(system: string, user: string, schema: S, userId: string): Promise<{ data: z.infer<S>; model: string }> {
-  const cfg = await aiConfig(userId);
-  if (!cfg) throw new ActionFailure("VALIDATION", "请在管理 → AI 助手中配置自己的模型，或申请使用管理员的共享模型。");
-  return generateStructured(cfg, system, user, schema);
+/** A caller's model and limits, checked anew for every request (approval may have been withdrawn). */
+export type AiAccess = AiCaller & { userId: string; config: ModelConfig };
+
+export async function requireAi(userId: string, refusal = "请先配置自己的模型，或申请共享模型并等待审批。"): Promise<AiAccess> {
+  // aiEnabled first: it also copes with a database that has not been migrated yet.
+  const config = (await aiEnabled(userId)) ? await aiConfig(userId) : null;
+  if (!config) throw new ActionFailure("VALIDATION", refusal);
+  return { userId, config, shared: !!config.shared, limits: await withAdmin((tx) => limitsOf(tx, userId)) };
 }
 
-export async function generateStructured<S extends z.ZodType>(cfg: ModelConfig, system: string, user: string, schema: S): Promise<{ data: z.infer<S>; model: string }> {
+/** A call counted toward the limits but not made yet: pass it to generate(). */
+export type AiCall = { access: AiAccess; usageId: string };
+
+/** Counts one call, in the caller's transaction (a refused or failed lookup is not counted). */
+export async function reserveCall(tx: Tx, access: AiAccess, feature: AiFeature): Promise<AiCall> {
+  const [usageId] = await reserveAiUsage(tx, feature, access);
+  return { access, usageId };
+}
+
+/**
+ * One structured-output request for a call reserved with reserveCall; the response is validated
+ * against `schema` before use, and the reservation is completed with what the call took.
+ */
+export async function generate<S extends z.ZodType>({ access, usageId }: AiCall, system: string, user: string, schema: S): Promise<{ data: z.infer<S>; model: string }> {
+  let reply: ModelReply | undefined;
+  let ok = false;
+  try {
+    const result = await generateStructured(access.config, system, user, schema, (r) => (reply = r));
+    ok = true;
+    return result;
+  } finally {
+    await finishAiUsage(access.userId, { id: usageId }, { ok, model: reply?.model || access.config.model, inputTokens: reply?.inputTokens, outputTokens: reply?.outputTokens });
+  }
+}
+
+export async function generateStructured<S extends z.ZodType>(cfg: ModelConfig, system: string, user: string, schema: S, onReply?: (reply: ModelReply) => void): Promise<{ data: z.infer<S>; model: string }> {
   let res: ModelReply | undefined;
   try {
     res = await requestModel(cfg, {
       system: `${system}\n只返回符合以下 JSON Schema 的 JSON 对象，不要添加 Markdown 围栏或解释：\n${JSON.stringify(z.toJSONSchema(schema))}`,
       user, maxTokens: 16000,
     });
+    onReply?.(res);
     if (res.stop === "refusal") throw new ActionFailure("VALIDATION", "AI 没有处理这段内容。可以调整后再试。");
     if (res.stop === "truncated") throw new ActionFailure("VALIDATION", "内容过长，AI 没能完整生成。请拆成几段分别处理。");
     const json = res.text.trim().replace(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i, "$1");

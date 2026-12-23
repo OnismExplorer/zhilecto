@@ -2,7 +2,7 @@ import { afterEach, expect, it } from "vitest";
 import { withUser } from "@/lib/db";
 import { questionInput } from "@/lib/validation/schemas";
 import { createQuestion, getQuestion, listQuestions, updateQuestion } from "@/features/questions/service";
-import { executeOnJudge, questionJudgeSettings, judgeQuestionCode } from "@/features/questions/coding-judge";
+import { executeOnJudge, evaluationTask, judgeQuestionCode } from "@/features/questions/coding-judge";
 import { setJudgeForTesting } from "@/lib/judge";
 import { createExam, getExamView } from "@/features/exams/service";
 import { examConfigSchema } from "@/features/exams/schemas";
@@ -19,11 +19,11 @@ it("persists title, samples and private tests; grades using server limits and se
   const stored = (await withUser(owner, (tx) => getQuestion(tx, q.id)))!;
   expect(stored).toMatchObject({ title: "两数之和", judgeCases: data.judgeCases });
   expect(await withUser(other, (tx) => getQuestion(tx, q.id))).toBeNull();
-  expect(await withUser(other, (tx) => questionJudgeSettings(tx, q.id))).toBeNull();
+  expect(await withUser(other, (tx) => evaluationTask(tx, q.id))).toBeNull();
   const list = await withUser(owner, (tx) => listQuestions(tx, parseQuestionFilters({ q: "两数之和" })));
   expect(list.items[0].prompt).toBe("两数之和");
   setJudgeForTesting({ name: "test", available: true, run: async (request) => {
-    expect(request).toMatchObject({ language: "java", task: { cpuSeconds: 1.5, wallSeconds: 1.5, memoryKb: 131072, cases: [...(data.answerKey as { samples: unknown[] }).samples, ...data.judgeCases!] } });
+    expect(request).toMatchObject({ language: "java", task: { cpuSeconds: 1.5, wallSeconds: 4, memoryKb: 131072, cases: [...(data.answerKey as { samples: unknown[] }).samples, ...data.judgeCases!] } });
     return { status: "judged", passed: 1, total: 2 };
   } });
   expect(await judgeQuestionCode(owner, q.id, "source")).toMatchObject({ correct: false, score: 0 });

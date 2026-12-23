@@ -8,6 +8,10 @@
    that stands a little proud of the bar, the page behind it seen through, slightly refracted. */
 :root {
   --tab-h: 4rem;
+  /* Tablets have the side rail instead of the tab bar. */
+  @media (width >= 48rem) {
+    --tab-h: 0rem;
+  }
   /* The notch around the lens, and the lens itself. */
   --notch-r: 33px;
   --lens: 56px;

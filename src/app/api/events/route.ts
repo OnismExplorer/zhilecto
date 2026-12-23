@@ -3,7 +3,8 @@ import { subscribeChanges } from "@/lib/realtime";
 
 /**
  * Server-Sent Events: "change" whenever this account's data changes on any device. The page
- * then refreshes its server data. A comment line every 25 s keeps proxies from closing it.
+ * then refreshes its server data. "site" when the site itself changed for everybody (维护模式): pages
+ * that leave out the first, so as not to disturb an exam or a practice, still listen to it. A comment line every 25 s keeps proxies from closing it.
  */
 export async function GET(request: Request) {
   const user = await routeUser();
@@ -19,7 +20,8 @@ export async function GET(request: Request) {
           cleanup();
         }
       };
-      const unsubscribe = await subscribeChanges(user.id, () => send(`event: change\ndata: ${Date.now()}\n\n`));
+      const event = (name: string) => () => send(`event: ${name}\ndata: ${Date.now()}\n\n`);
+      const unsubscribe = await subscribeChanges(user.id, event("change"), event("site"));
       const heartbeat = setInterval(() => send(": keep-alive\n\n"), 25_000);
       cleanup = () => {
         clearInterval(heartbeat);

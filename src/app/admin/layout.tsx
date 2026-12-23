@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { withAdmin } from "@/lib/db";
 import { adminAccess } from "@/features/admin/guard";
 import { AdminShell } from "@/features/admin/components/admin-shell";
+import { MaintenanceBanner } from "@/features/system/components/maintenance-banner";
 import { queueCount } from "@/features/solutions/service";
 
 export const metadata: Metadata = { title: { default: "后台", template: "%s · 后台 · 知拾" } };
@@ -26,6 +27,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       permissions={access.permissions}
       badges={badges}
     >
+      <MaintenanceBanner userId={admin.id} className="mb-5" />
       {children}
     </AdminShell>
   );

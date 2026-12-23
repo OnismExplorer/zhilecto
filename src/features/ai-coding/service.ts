@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Tx } from "@/lib/db/core";
 import { lockAccount } from "@/lib/db/account-lock";
+import { aiUsed, DEFAULT_HOURLY_LIMIT, overLimit, reserveAiUsage, type AiCaller } from "@/features/ai/usage";
 import { taskManifest } from "./catalog";
 import { modelProfile } from "./generation";
 import { CodingFailure, submissionInput, summarize, type CodingSubmission, type Snapshot, type ModelProfile } from "./schemas";
@@ -18,7 +19,8 @@ export function publicReport(row: CodingSubmission) {
     taskHash: row.snapshot.taskHash, contextPolicy: "prompt_only", protocol: row.snapshot.profile?.protocol ?? "artifact-v1",
     createdAt: row.createdAt, trials: row.trials, ...summarize(row.trials, row.plannedTrials) };
 }
-export async function createSubmission(tx: Tx, input: unknown, selectedProfile?: ModelProfile | null) {
+/** `caller`: the account's AI limits and whether the shared model answers (the site's defaults when not given). */
+export async function createSubmission(tx: Tx, input: unknown, selectedProfile?: ModelProfile | null, caller: AiCaller = { limits: { hourly: DEFAULT_HOURLY_LIMIT, daily: null }, shared: false }) {
   const data = submissionInput.parse(input);
   const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
   await lockAccount(tx);
@@ -35,15 +37,14 @@ export async function createSubmission(tx: Tx, input: unknown, selectedProfile?:
   if (data.mode === "prompt" && selectedProfile === null) throw new CodingFailure(403, "请先配置自己的模型，或申请共享模型并等待审批");
   const snapshot: Snapshot = { questionVersion: q.version, language, starter: q.answerKey?.starter ?? "", ...manifest,
     profile: data.mode === "prompt" ? selectedProfile ?? modelProfile() : null };
+  const id = randomUUID();
   const since = new Date(tx.now.getTime() - 3600_000);
   const [{ n }] = await tx<{ n: number }[]>`SELECT count(*) AS n FROM ai_coding_submissions WHERE ${tx.owner()} AND created_at>${since}`;
   if (n >= 30) throw new CodingFailure(429, "每小时最多提交 30 次编程评测");
   if (data.mode === "prompt") {
-    const [{ n: used }] = await tx<{ n: number }[]>`SELECT count(*) AS n FROM ai_usage WHERE ${tx.owner()} AND created_at>${since}`;
-    if (used + data.trials > 30) throw new CodingFailure(429, "本小时 AI 剩余额度不足以完成这些生成次数");
-    for (let i = 0; i < data.trials; i++) await tx`INSERT INTO ai_usage(id,owner_id,kind,created_at) VALUES(${randomUUID()},${tx.userId},'grade',${tx.now})`;
+    if (overLimit(await aiUsed(tx), caller, data.trials)) throw new CodingFailure(429, "AI 剩余额度不足以完成这些生成次数，请减少次数或稍后再试");
+    await reserveAiUsage(tx, "prompt_coding", caller, { count: data.trials, refId: id });
   }
-  const id = randomUUID();
   await tx`INSERT INTO ai_coding_submissions(id,owner_id,question_id,request_id,input_hash,mode,content,planned_trials,snapshot,trials,status,created_at,updated_at)
     VALUES(${id},${tx.userId},${data.questionId},${data.requestId},${hash},${data.mode},${data.content},${data.trials},${tx.json(snapshot)},${tx.json([])},'queued',${tx.now},${tx.now})`;
   return (await getSubmission(tx, id))!;

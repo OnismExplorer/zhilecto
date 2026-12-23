@@ -6,8 +6,12 @@ import { CodeEditor } from "@/components/code/code-editor";
 import { Button } from "@/components/ui/button";
 import { Field, Select, Textarea } from "@/components/ui/field";
 import { LANGUAGE_LABEL } from "@/lib/coding-languages";
+import { VERDICT_LABEL } from "@/lib/coding-task";
 import { OUTPUT_LANGUAGES } from "@/lib/question-types";
 import type { QuestionFormValues } from "../form-values";
+
+/** The error alone: without its place, the hint after it, or Python's traceback before it. */
+const errorLine = (message: string) => `${(message.trim().startsWith("Traceback") ? message.trim().split("\n").at(-1)! : message.trim()).replace(/(?:（[^（）]*）)+$/, "")}\n`;
 
 /**
  * 代码输出题: the snippet, and what it prints. 「运行得出输出」 runs it in the browser (the same
@@ -24,9 +28,9 @@ export function OutputEditor({ values: v, onChange, error }: { values: QuestionF
     try {
       const { runInBrowser } = await import("@/components/code/browser-runner");
       const [r] = await runInBrowser(v.outputLanguage, v.outputCode, [{ stdin: "", expected: "" }], { judge: false, timeLimitMs: 3000 });
-      if (r.verdict !== "AC") setProblem(`运行出错（${r.verdict}）：${r.message ?? ""}`);
-      // Output printed before an error is part of the answer too (e.g. a question about a throw).
-      onChange({ ...v, outputExpected: r.stdout + (r.verdict === "RE" && r.stderr ? r.stderr : "") });
+      if (r.verdict !== "AC") setProblem(`${VERDICT_LABEL[r.verdict]}：${r.message ?? ""}`);
+      // A program that threw has an answer too: what it printed, then the error's name and message.
+      if (r.verdict === "AC" || r.verdict === "RE") onChange({ ...v, outputExpected: r.stdout + (r.verdict === "RE" ? errorLine(r.message ?? "") : "") });
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
     } finally {
@@ -66,7 +70,7 @@ export function OutputEditor({ values: v, onChange, error }: { values: QuestionF
         <Textarea id="output-expected" rows={5} value={v.outputExpected} onChange={(e) => set("outputExpected", e.target.value)} className="font-mono text-sm" spellCheck={false} />
       </Field>
       {problem && (
-        <p className="text-sm text-again" role="alert">
+        <p className="text-sm break-words whitespace-pre-wrap text-again" role="alert">
           {problem}
         </p>
       )}

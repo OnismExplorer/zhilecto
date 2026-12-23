@@ -45,6 +45,9 @@ function AuditDetail({ detail }: { detail: Record<string, unknown> }) {
   if (typeof detail.maxUses === "number") parts.push(`${detail.maxUses} 次`);
   if (typeof detail.days === "number") parts.push(`${detail.days} 天有效`);
   if (typeof detail.entries === "number") parts.push(`${detail.entries} 条`);
+  if (typeof detail.minutes === "number") parts.push(`历时 ${detail.minutes} 分钟`);
+  if (typeof detail.exams === "number") parts.push(`${detail.exams} 场考试补回时间`);
+  if (typeof detail.message === "string") parts.push(`「${detail.message}」`);
   if (detail.status === "approved") parts.push("通过");
   if (detail.status === "rejected") parts.push("拒绝");
   if (detail.admin === true) parts.push("超级管理员");
@@ -60,5 +63,10 @@ function AuditDetail({ detail }: { detail: Record<string, unknown> }) {
     const r = detail.retention as Partial<Record<AuditKind, number | null>>;
     parts.push((Object.keys(AUDIT_KINDS) as AuditKind[]).map((k) => `${AUDIT_KINDS[k].label} ${r[k] ? `${r[k]} 天` : "永久"}`).join(" · "));
   }
+  if (detail.limits && typeof detail.limits === "object") {
+    const l = detail.limits as { hourly?: number | null; daily?: number | null };
+    parts.push(l.hourly == null && l.daily == null ? "跟随全站" : [l.hourly != null && `每小时 ${l.hourly} 次`, l.daily != null && `共享每天 ${l.daily} 次`].filter(Boolean).join(" · "));
+  }
+  if (typeof detail.to === "number") parts.push(detail.to ? `超过 ${detail.to} 小时` : "不提醒");
   return parts.length ? <span className="ml-2 text-xs text-ink-3">（{parts.join("，")}）</span> : null;
 }

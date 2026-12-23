@@ -13,6 +13,8 @@ import { userRoles } from "@/features/admin/roles";
 import { UserRoles } from "@/features/admin/components/user-roles";
 import { AuditList } from "@/features/admin/components/audit-list";
 import { UserActions } from "@/features/admin/components/user-actions";
+import { UserLimitsButton } from "@/features/ai/components/ai-limits";
+import { limitsFor } from "@/features/ai/usage-report";
 import { DeviceList } from "@/features/account/components/device-list";
 import { LoginHistory } from "@/features/account/components/login-history";
 
@@ -28,6 +30,7 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
   const { access } = await adminAccess();
   const can = (p: (typeof access.permissions)[number]) => access.permissions.includes(p);
   const roles = can("roles.manage") && u.id !== admin.id ? await withAdmin((tx) => userRoles(tx, u.id)) : null;
+  const limits = can("ai.manage") ? await limitsFor(admin.id, u.id) : null;
   const now = new Date();
   const facts: [string, string][] = [
     ["注册时间", formatDate(u.createdAt, "Asia/Shanghai")],
@@ -102,6 +105,18 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
           </section>
         </div>
         <div className="space-y-4">
+          {limits && (
+            <section className="rounded-2xl border border-line bg-surface p-5" aria-labelledby="ai-limits">
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="ai-limits" className="font-semibold">AI 限额</h2>
+                <UserLimitsButton user={{ id: u.id, name: u.displayName || u.email }} site={limits.site} own={limits.own} />
+              </div>
+              <p className="mt-1 text-sm text-ink-3">
+                每小时 {limits.own.hourly ?? limits.site.hourly} 次，共享模型{(limits.own.daily ?? limits.site.daily) == null ? "每天不限" : `每天 ${limits.own.daily ?? limits.site.daily} 次`}
+                {limits.own.hourly == null && limits.own.daily == null ? "（跟随全站）" : "（单独设置）"}
+              </p>
+            </section>
+          )}
           {(can("users.manage") || can("users.delete") || u.id === admin.id) && (
             <section className="rounded-2xl border border-line bg-surface p-5" aria-labelledby="manage">
               <h2 id="manage" className="font-semibold">管理</h2>

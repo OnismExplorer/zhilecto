@@ -2,7 +2,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { catalogSchema, compareOutput, JudgeFailure } from "../../services/judge/contracts";
+import { catalogSchema, compareOutput, JudgeFailure, restOfCases } from "../../services/judge/contracts";
 import { createRunner } from "../../services/judge/runner";
 import { createJudgeServer } from "../../services/judge/server";
 import { taskHash } from "../../services/judge/task-hash";
@@ -50,6 +50,25 @@ describe("black box judge", () => {
     expect(await result.json()).toMatchObject({ passed: 2, taskHash: taskHash(catalog.sum) });
     expect(run.mock.calls[0][1]).toEqual(catalog.sum);
     expect((await fetch(`${enabled}/run`, { method: "POST", headers, body: JSON.stringify({ ...submission, task: { ...catalog.sum, cpuSeconds: 1000 } }) })).status).toBe(400);
+  });
+  it("hands on what the compiler or the program said, the time, and nothing it must not", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json([{ token: "one" }, { token: "two" }])).mockResolvedValueOnce(json({ submissions: [
+      { token: "one", status_id: 6, stdout: null, compile_output: encoded(`main.cpp:1: error\n${"x".repeat(5000)}`), time: null },
+      { token: "two", status_id: 11, stdout: null, stderr: encoded("Traceback\u0007\nValueError"), message: encoded("Exited with error status 1"), time: "0.021" },
+    ] }));
+    const [ce, re] = await createRunner({ url: "http://judge0/", fetch: fetcher }).execute(submission, catalog.sum);
+    // A compiler's first errors are kept, a program's last words.
+    expect(ce.message).toMatch(/^main\.cpp:1: error\n/);
+    expect(ce.message!.length).toBeLessThan(4100);
+    expect(re).toEqual({ verdict: "RE", message: "Traceback\nValueError\nExited with error status 1", timeMs: 21 });
+  });
+  it("stops running cases one by one when the rest cannot differ", () => {
+    const tle = { verdict: "TLE" as const };
+    expect(restOfCases([{ verdict: "CE", message: "m" }])).toEqual({ verdict: "CE", message: "m" });
+    expect(restOfCases([tle, tle])).toBeNull();
+    expect(restOfCases([tle, tle, tle])).toMatchObject({ verdict: "TLE", message: expect.stringContaining("没有再运行") });
+    expect(restOfCases([{ verdict: "OK" }, tle, tle])).toBeNull();
+    expect(restOfCases([{ verdict: "OK" }, tle, tle, tle])).toBeNull();
   });
   it("validates private cases and configurable comparison rules", () => {
     expect(() => catalogSchema.parse({ bad: { languages: {}, cases: [] } })).toThrow();

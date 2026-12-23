@@ -106,7 +106,7 @@ const SIZES = Object.keys(READING_OPTIONS.size) as Reading["size"][];
 const READING_PAGE = /^\/(knowledge|questions)\/[0-9a-f-]{36}(\/|$)/;
 
 /**
- * The phone's tool dock, bottom right above the tab bar where a thumb rests.
+ * The tool dock of phones and tablets, bottom right where a thumb rests (above the phone's tab bar).
  *
  * - At the top of a page it is only a handle at the edge; scrolled down, its core comes out (a
  *   ring round it shows how far down the page is). While the page is being scrolled down it

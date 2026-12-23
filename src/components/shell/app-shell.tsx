@@ -34,11 +34,11 @@ function activeHref(pathname: string, hrefs: string[]) {
   return hrefs.filter((h) => matches(pathname, h)).sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
-function Brand() {
+function Brand({ rail }: { /** Only the mark while the sidebar is narrow. */ rail?: boolean }) {
   return (
-    <Link href="/today" className="flex items-center gap-2.5 rounded-lg" aria-label="知拾 首页">
+    <Link href="/today" className={clsx("flex items-center gap-2.5 rounded-lg", rail && "max-lg:justify-center")} aria-label="知拾 首页">
       <span className="brand-mark inline-flex"><Image src="/brand/zhilecto-mark.png" alt="" width={30} height={23} priority /></span>
-      <span className="text-lead font-semibold tracking-[0.08em] text-ink">知拾</span>
+      <span className={clsx("text-lead font-semibold tracking-[0.08em] text-ink", rail && "max-lg:hidden")}>知拾</span>
     </Link>
   );
 }
@@ -46,10 +46,10 @@ function Brand() {
 /** The signed-in account's place in the site console, when it has one. */
 export type SiteAdmin = { role: string } | null;
 
-export function AppShell({ user, unread = 0, today, siteAdmin = null, sidebar, children }: { user: ClientUser; unread?: number; today: TodayProgress; siteAdmin?: SiteAdmin; sidebar: SidebarLayout; children: ReactNode }) {
+export function AppShell({ user, unread = 0, today, siteAdmin = null, sidebar, notice, children }: { user: ClientUser; unread?: number; today: TodayProgress; siteAdmin?: SiteAdmin; sidebar: SidebarLayout; /** Above every page (维护模式). */ notice?: ReactNode; children: ReactNode }) {
   return (
     <CommandPaletteProvider>
-      <Shell user={user} unread={unread} today={today} siteAdmin={siteAdmin} sidebar={sidebar}>
+      <Shell user={user} unread={unread} today={today} siteAdmin={siteAdmin} sidebar={sidebar} notice={notice}>
         {children}
       </Shell>
     </CommandPaletteProvider>
@@ -74,12 +74,12 @@ function NotificationBell({ unread, className }: { unread: number; className?: s
   );
 }
 
-function Shell({ user, unread, today, siteAdmin, sidebar, children }: { user: ClientUser; unread: number; today: TodayProgress; siteAdmin: SiteAdmin; sidebar: SidebarLayout; children: ReactNode }) {
+function Shell({ user, unread, today, siteAdmin, sidebar, notice, children }: { user: ClientUser; unread: number; today: TodayProgress; siteAdmin: SiteAdmin; sidebar: SidebarLayout; notice?: ReactNode; children: ReactNode }) {
   const pathname = usePathname();
   const openSearch = useCommandPalette();
   const modKey = useModKey();
   const sideActive = activeHref(pathname, ALL.map((i) => i.href));
-  const [layout, setLayout] = useSidebarLayout(sidebar);
+  const [layout, setLayout] = useSidebarLayout(sidebar, user.id);
   const [customizing, setCustomizing] = useState(false);
   // What the account keeps on show, in its order; a folded section still shows the page one is on.
   const groups = SIDEBAR_GROUPS.map((g) => {
@@ -99,13 +99,13 @@ function Shell({ user, unread, today, siteAdmin, sidebar, children }: { user: Cl
       <LiveRefresh />
       <OfflineSync user={{ id: user.id, displayName: user.displayName }} />
       <div className="min-h-dvh">
-        {/* Desktop sidebar */}
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col overflow-hidden border-r border-line bg-[color-mix(in_oklab,var(--paper-2)_45%,transparent)] px-4 py-6 short:py-4 lg:flex print:hidden">
-          <div className="relative px-2">
-            <Brand />
-            <p className="mt-2 text-xs tracking-wide text-ink-3">拾起点滴，积累成知</p>
+        {/* The sidebar: full on desktops, a narrow rail (icons with small labels) on tablets. */}
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-19 flex-col overflow-hidden border-r border-line bg-[color-mix(in_oklab,var(--paper-2)_45%,transparent)] px-1.5 py-4 md:flex lg:w-60 lg:px-4 lg:py-6 lg:short:py-4 print:hidden">
+          <div className="relative lg:px-2">
+            <Brand rail />
+            <p className="mt-2 text-xs tracking-wide text-ink-3 max-lg:hidden">拾起点滴，积累成知</p>
             {/* A horizon drawn in hairlines beside the name: far hills, a rising sun, two pines. */}
-            <svg viewBox="130 4 110 40" className="pointer-events-none absolute -top-2 -right-4 h-10 w-[110px] [mask-image:linear-gradient(90deg,transparent,black_35%,black_88%,transparent)]" aria-hidden="true" focusable="false">
+            <svg viewBox="130 4 110 40" className="pointer-events-none absolute -top-2 -right-4 h-10 w-[110px] max-lg:hidden [mask-image:linear-gradient(90deg,transparent,black_35%,black_88%,transparent)]" aria-hidden="true" focusable="false">
               <clipPath id="zl-side-sky">
                 <path d="M0 36c26-10 44-14 70-6s40 6 62-4 42-14 66-4 30 10 42 8V0H0z" />
               </clipPath>
@@ -120,13 +120,16 @@ function Shell({ user, unread, today, siteAdmin, sidebar, children }: { user: Cl
             type="button"
             onClick={openSearch}
             data-tour="search"
-            className="zl-press relative mt-6 flex h-9 shrink-0 items-center gap-2.5 short:mt-4 rounded-tile border border-line-strong bg-surface px-3 text-sm text-ink-3 shadow-[0_1px_2px_rgb(var(--shade)/0.04)] hover:border-[color-mix(in_oklab,var(--ink)_22%,var(--line-strong))] hover:text-ink-2"
+            aria-label="搜索"
+            className="zl-press relative mt-3 flex size-11 shrink-0 items-center justify-center gap-2.5 self-center lg:mt-6 lg:h-9 lg:w-full lg:short:mt-4 rounded-tile border border-line-strong bg-surface lg:px-3 text-sm text-ink-3 shadow-[0_1px_2px_rgb(var(--shade)/0.04)] hover:border-[color-mix(in_oklab,var(--ink)_22%,var(--line-strong))] hover:text-ink-2"
           >
-            <Search className="size-4" aria-hidden="true" />
-            <span className="flex-1 text-left">搜索…</span>
-            <Keys keys={[modKey, "K"]} />
+            <Search className="size-[18px] lg:size-4" aria-hidden="true" />
+            <span className="flex-1 text-left max-lg:hidden">搜索…</span>
+            <span className="contents max-lg:hidden">
+              <Keys keys={[modKey, "K"]} />
+            </span>
           </button>
-          <nav ref={sideNav} className={clsx("relative mt-5 flex min-h-0 flex-col gap-0.5 short:mt-3 short:gap-0", scrollArea())} aria-label="主导航">
+          <nav ref={sideNav} className={clsx("relative mt-3 flex min-h-0 flex-col gap-0.5 lg:mt-5 lg:short:mt-3 lg:short:gap-0", scrollArea())} aria-label="主导航">
             <Glide hover className="rounded-tile bg-wash-2" />
             <span
               ref={sidePill}
@@ -135,16 +138,16 @@ function Shell({ user, unread, today, siteAdmin, sidebar, children }: { user: Cl
               style={PILL_STYLE}
             />
             {groups.map((g, gi) => (
-              <div key={g.id} role={g.label ? "group" : undefined} aria-label={g.label} className={clsx("flex flex-col gap-0.5 short:gap-0", gi > 0 && "mt-4 short:mt-2")}>
+              <div key={g.id} role={g.label ? "group" : undefined} aria-label={g.label} className={clsx("flex flex-col gap-0.5 lg:short:gap-0", gi > 0 && "mt-2 max-lg:border-t max-lg:border-line max-lg:pt-1.5 lg:mt-4 lg:short:mt-2")}>
                 {g.label && (
                   <button
                     type="button"
                     onClick={() => fold(g.id)}
                     aria-expanded={!g.folded}
-                    className="group/fold relative z-10 flex shrink-0 items-center gap-1 rounded-md px-3 pb-1 text-left text-2xs font-medium tracking-[0.14em] text-ink-3 outline-none hover:text-ink-2 focus-visible:ring-2 focus-visible:ring-pine/40"
+                    className="group/fold relative z-10 flex shrink-0 items-center gap-1 rounded-md max-lg:h-7 max-lg:justify-center lg:px-3 lg:pb-1 text-left text-2xs font-medium tracking-[0.14em] text-ink-3 outline-none hover:text-ink-2 focus-visible:ring-2 focus-visible:ring-pine/40"
                   >
                     {g.label}
-                    <ChevronDown className={clsx("size-3 transition-[rotate,opacity] duration-200", g.folded ? "-rotate-90" : "opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100")} aria-hidden="true" />
+                    <ChevronDown className={clsx("size-3 transition-[rotate,opacity] duration-200", g.folded ? "-rotate-90" : "lg:opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100")} aria-hidden="true" />
                   </button>
                 )}
                 {g.shown.map(({ href, label, icon: Icon }) => {
@@ -161,18 +164,18 @@ function Shell({ user, unread, today, siteAdmin, sidebar, children }: { user: Cl
                       aria-current={active ? "page" : undefined}
                       aria-label={isToday ? `今日，已学 ${today.count} / ${today.goal} 次` : undefined}
                       className={clsx(
-                        "group relative z-10 flex h-9 shrink-0 items-center gap-3 rounded-tile px-3 text-sm transition-colors duration-200 short:h-8",
+                        "group relative z-10 flex h-[3.25rem] shrink-0 flex-col items-center justify-center gap-1 rounded-tile text-3xs leading-none transition-colors duration-200 lg:h-9 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-sm lg:short:h-8",
                         active ? "font-medium text-ink" : "text-ink-2 hover:text-ink",
                       )}
                     >
                       {isToday ? (
                         <MiniGlass progress={today} skin={user.glassSkin} active={active} />
                       ) : (
-                        <Icon className={clsx("size-[18px] transition-[transform,color] duration-500 [transition-timing-function:var(--spring-bouncy)]", active ? "-rotate-6 text-pine" : "text-ink-3 group-hover:text-ink-2")} aria-hidden="true" />
+                        <Icon className={clsx("size-5 transition-[transform,color] duration-500 [transition-timing-function:var(--spring-bouncy)]", active ? "-rotate-6 text-pine" : "text-ink-3 group-hover:text-ink-2")} aria-hidden="true" />
                       )}
                       <span aria-hidden={isToday || undefined}>{label}</span>
                       {isToday && (
-                        <span className="tabular ml-auto text-2xs text-ink-3" aria-hidden="true">
+                        <span className="tabular ml-auto text-2xs text-ink-3 max-lg:hidden" aria-hidden="true">
                           {Math.min(today.count, today.goal)}/{today.goal}
                         </span>
                       )}
@@ -182,32 +185,34 @@ function Shell({ user, unread, today, siteAdmin, sidebar, children }: { user: Cl
               </div>
             ))}
           </nav>
-          <div className="relative mt-auto border-t border-line pt-4 short:pt-2">
+          <div className="relative mt-auto border-t border-line pt-2 max-lg:flex max-lg:flex-col max-lg:items-center lg:pt-4 lg:short:pt-2">
             {siteAdmin && (
               // The whole site's console, apart from one's own library and settings (管理) above.
               <Link
                 href="/admin"
-                className="zl-press mb-3 flex items-center gap-3 rounded-xl border border-line-strong bg-surface px-3 py-2 shadow-[0_1px_2px_rgb(var(--shade)/0.04)] hover:border-pine/40"
+                aria-label={`站点后台，管理整个站点 · ${siteAdmin.role}`}
+                className="zl-press mb-1 flex items-center gap-3 rounded-xl border border-line-strong bg-surface p-2.5 shadow-[0_1px_2px_rgb(var(--shade)/0.04)] hover:border-pine/40 lg:mb-3 lg:px-3 lg:py-2"
               >
                 <ServerCog className="size-[18px] shrink-0 text-pine" aria-hidden="true" />
-                <span className="min-w-0">
+                <span className="min-w-0 max-lg:hidden">
                   <span className="block text-sm font-medium text-ink">站点后台</span>
                   <span className="block truncate text-xs text-ink-3">管理整个站点 · {siteAdmin.role}</span>
                 </span>
               </Link>
             )}
-            <div className="flex items-center gap-1">
-              <Link href="/me" data-spotlight className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-wash-2">
+            <div className="flex items-center gap-1 max-lg:flex-col-reverse">
+              <Link href="/me" data-spotlight aria-label={`我的：${user.displayName || user.email}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 transition-colors hover:bg-wash-2 lg:p-2">
                 <Avatar user={user} />
-                <span className="min-w-0">
+                <span className="min-w-0 max-lg:hidden">
                   <span className="block truncate text-sm font-medium text-ink">{user.displayName || "我的题库"}</span>
                   <span className="block truncate text-xs text-ink-3">{user.email}</span>
                 </span>
               </Link>
-              <NotificationBell unread={unread} className="size-10 shrink-0" />
+              <NotificationBell unread={unread} className="size-11 shrink-0 lg:size-10" />
             </div>
-            <div className="mt-1 flex items-center gap-1 short:mt-0">
-              <div className="min-w-0 flex-1">
+            <div className="mt-1 flex items-center gap-1 lg:short:mt-0">
+              {/* On tablets it is at the end of 我的. */}
+              <div className="min-w-0 flex-1 max-lg:hidden">
                 <LogoutButton className="w-full" />
               </div>
               <Tooltip content="自定义侧边栏" describes={false} touch={false}>
@@ -220,7 +225,7 @@ function Shell({ user, unread, today, siteAdmin, sidebar, children }: { user: Cl
         </aside>
 
         {/* Mobile top bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line/80 bg-paper/85 px-4 backdrop-blur-md lg:hidden print:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line/80 bg-paper/85 px-4 backdrop-blur-md md:hidden print:hidden">
           <Brand />
           <div className="flex items-center gap-1">
             {siteAdmin && (
@@ -243,11 +248,12 @@ function Shell({ user, unread, today, siteAdmin, sidebar, children }: { user: Cl
           </div>
         </header>
 
-        <main className="lg:pl-60 print:pl-0">
+        <main className="md:pl-19 lg:pl-60 print:pl-0">
           {/* The page grows with the screen (up to a limit) and is a size container: pages choose their
               columns from the room they actually get beside the sidebar (@3xl/page, @5xl/page, @7xl/page),
               not from the window. */}
-          <div className="@container/page mx-auto w-full max-w-[92rem] px-4 pt-6 pb-28 sm:px-6 lg:px-10 lg:pt-12 lg:pb-16 min-[96rem]:px-14">
+          <div className="@container/page mx-auto w-full max-w-[92rem] px-4 pt-6 pb-28 sm:px-6 md:pt-8 md:pb-16 lg:px-10 lg:pt-12 min-[96rem]:px-14">
+            {notice}
             <PageTransition>{children}</PageTransition>
           </div>
         </main>

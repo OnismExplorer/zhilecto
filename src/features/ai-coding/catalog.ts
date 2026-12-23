@@ -2,16 +2,20 @@ import { readFile } from "node:fs/promises";
 import { catalogSchema } from "../../../services/judge/contracts";
 import { taskHash } from "../../../services/judge/task-hash";
 import { CodingFailure } from "./schemas";
+import type { CodingStyle } from "@/lib/coding-task";
 import type { Tx } from "@/lib/db/core";
-import { questionJudgeSettings } from "@/features/questions/coding-judge";
+import { ActionFailure } from "@/lib/action-failure";
+import { evaluationTask } from "@/features/questions/coding-judge";
 
-export async function taskManifest(questionId: string, language: string, tx?: Tx) {
+export async function taskManifest(questionId: string, language: string, tx?: Tx): Promise<{ taskHash: string; cases: number; style?: CodingStyle }> {
   if (tx) {
-    const settings = await questionJudgeSettings(tx, questionId);
-    if (settings?.task) return { taskHash: settings.taskHash!, cases: settings.task.cases.length };
+    const own = await evaluationTask(tx, questionId).catch((e: unknown) => {
+      throw e instanceof ActionFailure ? new CodingFailure(422, e.message) : e;
+    });
+    if (own) return { taskHash: own.taskHash, cases: own.cases.length, style: own.style };
   }
   const path = process.env.AI_CODING_CATALOG_PATH;
-  if (!path) throw new CodingFailure(503, "尚未配置 AI_CODING_CATALOG_PATH 私有测试目录");
+  if (!path) throw new CodingFailure(503, "这道题还没有测试用例：先在编辑页添加样例或隐藏用例，再来评测");
   try {
     const bytes = await readFile(path);
     if (bytes.length > 10_000_000) throw new Error("Catalog too large");

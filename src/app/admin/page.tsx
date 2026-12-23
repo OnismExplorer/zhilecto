@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Bot, Bug, Inbox, KeyRound } from "lucide-react";
+import { Activity, ArrowRight, Bot, Bug, Inbox, KeyRound } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { formatBytes } from "@/features/attachments/media";
@@ -23,6 +23,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
     can("contributions.review") && { n: o.pending.contributions, href: "/admin/contributions", icon: Inbox, label: "条投稿待审核" },
     can("ai.manage") && { n: o.pending.aiRequests, href: "/admin/ai", icon: Bot, label: "个 AI 模型申请待审批" },
     can("users.view") && { n: o.users.resets, href: "/admin/users?status=reset", icon: KeyRound, label: "个账号的临时密码尚未更换" },
+    can("system.view") && { n: o.pending.problems, href: "/admin/system", icon: Activity, label: "项系统状态需要处理" },
     errors && { n: errors.server, href: "/admin/errors?kind=server", icon: Bug, label: "次服务器错误（近 24 小时）" },
   ].filter((t) => t && t.n > 0) as { n: number; href: string; icon: typeof Inbox; label: string }[];
   return (
@@ -52,7 +53,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
         <StatTile label="用户" value={o.users.total} hint={`近 7 天新增 ${o.users.new7} · 近 30 天 ${o.users.new30}`} href={can("users.view") ? "/admin/users" : undefined} />
         <StatTile label="今日活跃学习者" value={o.active.today} hint={`近 7 天 ${o.active.week} · 近 30 天 ${o.active.month}`} />
         <StatTile label="题目 / 知识点" value={`${o.content.questions} / ${o.content.knowledge}`} hint={`共享题库 ${o.content.banks} 个`} />
-        <StatTile label="附件与头像存储" value={formatBytes(o.storageBytes)} hint={`近 30 天 AI 评分 ${o.aiCalls30} 次`} />
+        <StatTile label="附件与头像存储" value={formatBytes(o.storageBytes)} hint={`近 30 天调用 AI ${o.aiCalls30} 次`} />
       </section>
 
       <section aria-label="近 14 天" className="grid gap-3 lg:grid-cols-2">

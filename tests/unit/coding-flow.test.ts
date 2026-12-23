@@ -11,7 +11,8 @@ import { judgeRoute, languagesFor, starterFor } from "@/lib/coding-languages";
 import { diffOutput } from "@/lib/output-diff";
 import { CODING_LANGUAGES } from "@/lib/question-types";
 import { questionInput } from "@/lib/validation/schemas";
-import { SQLJS_VERSION } from "@/components/code/browser-runner";
+import { compileScript, SQLJS_VERSION } from "@/components/code/browser-runner";
+import { tidyMessage } from "@/features/questions/coding-judge";
 
 describe("practice judges the first 60 % of the cases, exams all of them", () => {
   it("rounds down but keeps at least one", () => {
@@ -48,6 +49,9 @@ describe("function style (core code)", () => {
     expect(canonicalJson("abc")).toBeNull();
     expect(sameValue('{"a":1,"b":[1,2]}', '{"b": [1, 2], "a": 1.0}')).toBe(true);
     expect(sameValue("0.30000000000000004", "0.3")).toBe(true);
+    // An answer modulo 1e9+7 that is off by one is wrong.
+    expect(sameValue("1000000006", "1000000005")).toBe(false);
+    expect(sameValue("1000000006.0000001", "1000000006")).toBe(true);
     expect(sameValue("[0,1]", "[1,0]")).toBe(false);
     expect(outputMatches("[0,1]", "[0, 1]", { style: "function" })).toBe(true);
   });
@@ -139,5 +143,49 @@ describe("the SQL sandbox (public/runners/sql-runner.js, on the real sql.js)", (
     expect((await run("SELECT readfile('/etc/passwd')")).error?.message).toMatch(/no such function/);
     // The answer's last query decides the output, even when it returns no rows.
     expect(await run("SELECT name FROM users; SELECT name FROM users WHERE id = 9")).toMatchObject({ stdout: "", error: null });
+  });
+});
+
+describe("compiling an answer for the browser", () => {
+  it("keeps a plain script sloppy, as Node does, and makes ES modules strict CommonJS", async () => {
+    expect(await compileScript("javascript", "x = 1;\nconsole.log(x)")).toEqual({ code: "x = 1;\nconsole.log(x)", esm: false });
+    const typed = await compileScript("typescript", "const a: number = 1;\nenum E { A }\nconsole.log(a, E.A)");
+    expect(typed).toMatchObject({ esm: false });
+    expect((typed as { code: string }).code).not.toContain("use strict");
+    const compiled = await compileScript("javascript", 'import fs from "fs";\nexport const a = 1;\nconsole.log(fs, a)');
+    expect(compiled).toMatchObject({ esm: true, code: expect.stringContaining("require('fs')") });
+    expect((compiled as { code: string }).code).toMatch(/^"use strict";/);
+    // The word alone (a comment, a string, a dynamic import) makes no module.
+    expect(await compileScript("javascript", '// import a from "b"\nimport("fs").then(() => 1)')).toMatchObject({ esm: false, code: expect.not.stringContaining("use strict") });
+  });
+  it("says where a compile error is", async () => {
+    expect(await compileScript("javascript", "let a = 1;\nlet b = ;")).toEqual({ error: expect.stringMatching(/^SyntaxError: .*（第 2 行第 \d+ 列）$/) });
+  });
+});
+
+describe("what a failed function answer says", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zl-tidy-"));
+  const failure = (language: "javascript" | "python", code: string, call: string) => {
+    const file = join(dir, language === "python" ? "main.py" : "main.js");
+    writeFileSync(file, withFunctionHarness(language, code, "server"));
+    try {
+      execFileSync(language === "python" ? "python3" : "node", [file], { input: call, encoding: "utf8", stdio: "pipe" });
+    } catch (e) {
+      return tidyMessage(String((e as { stderr: string }).stderr)).replaceAll(`${dir}/`, "");
+    }
+    throw new Error("the answer did not fail");
+  };
+  it("names the learner's own lines, not those of the harness or the runtime", () => {
+    const js = failure("javascript", "function twoSum(nums) {\n  return nums.map.x.y;\n}", "twoSum([1])");
+    expect(js).toMatch(/TypeError: Cannot read properties of undefined \(reading 'y'\)\n\s+at twoSum \(main\.js:2:\d+\)$/);
+    expect(js).not.toMatch(/__zl|node:internal/);
+    const py = failure("python", "def two_sum(nums):\n    return nums[9]\n", "two_sum([1])");
+    expect(py).toMatch(/^Traceback[^\n]*\n {2}File "main\.py", line 2, in two_sum\n/);
+    expect(py).toMatch(/IndexError: list index out of range$/);
+    expect(py).not.toMatch(/__zl|<case>/);
+  });
+  it("keeps an ordinary traceback whole", () => {
+    const text = 'Traceback (most recent call last):\n  File "/work/main.py", line 3, in <module>\n    f()\n  File "/work/main.py", line 2, in f\n    return 1 / 0\nZeroDivisionError: division by zero';
+    expect(tidyMessage(text)).toBe(text.replaceAll("/work/", ""));
   });
 });

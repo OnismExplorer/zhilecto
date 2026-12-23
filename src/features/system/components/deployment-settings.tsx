@@ -46,9 +46,11 @@ export function DeploymentSettings({ mode: initial, githubSignup }: { mode: Depl
           <Alert tone={notice.ok ? "success" : "error"}>{notice.message}</Alert>
         </div>
       )}
-      <Button type="submit" variant="primary" loading={pending} disabled={mode === initial}>
-        保存部署模式
-      </Button>
+      <div className="flex justify-end">
+        <Button type="submit" variant="primary" loading={pending} disabled={mode === initial}>
+          保存部署模式
+        </Button>
+      </div>
     </form>
   );
 }

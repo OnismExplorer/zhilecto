@@ -11,6 +11,7 @@ import { MultiSelect } from "@/components/ui/multi-select";
 import { Select } from "@/components/ui/field";
 import { useOnline } from "@/components/shell/connectivity";
 import { useServiceWorker } from "@/components/shell/pwa";
+import { mdToPlain } from "@/lib/plain-text";
 import { RATING_LABEL } from "@/lib/review/scheduler";
 import {
   deletePack,
@@ -181,7 +182,7 @@ export function OfflineApp() {
                 {failed.map((f) => (
                   <li key={f.requestId} className="flex items-start justify-between gap-3 rounded-xl bg-hard-soft/60 px-3 py-2 text-sm">
                     <span className="min-w-0">
-                      <span className="block truncate font-medium">{f.prompt}</span>
+                      <span className="block truncate font-medium">{mdToPlain(f.prompt)}</span>
                       <span className="text-hard">
                         {RATING_LABEL[f.rating]}：{f.message}
                       </span>

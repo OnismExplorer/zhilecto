@@ -31,7 +31,7 @@ export type TxOptions = {
   isolation?: "repeatable read";
   readOnly?: boolean;
   /** Extra app.* settings for PostgreSQL policies (e.g. a bank share token). SQLite ignores them. */
-  settings?: Partial<Record<"share_token" | "invite_token" | "card_token", string>>;
+  settings?: Partial<Record<"share_token" | "invite_token" | "card_token" | "site_counts" | "exam_clock", string>>;
 };
 
 export interface Driver {
@@ -300,6 +300,15 @@ export function withSystem<T>(fn: (tx: Tx) => PromiseLike<T>, opts?: TxOptions):
   return driver().transaction("", fn, opts);
 }
 
+/**
+ * The schema owner counting across accounts for the administration console. PostgreSQL forces row
+ * level security on learners' tables even for their owner; its site_counts policies let such a
+ * transaction read those the console counts (migration 0044).
+ */
+export function withSiteCounts<T>(fn: (tx: Tx) => PromiseLike<T>): Promise<T> {
+  return withAdmin(fn, "", { settings: { site_counts: "on" } });
+}
+
 /** Single statements on authentication tables, outside any transaction. */
 export function system(): Tx {
   return driver().query();
@@ -309,8 +318,8 @@ export function system(): Tx {
  * Schema-owner access for CLI scripts and tests (DATABASE_ADMIN_URL on PostgreSQL). Pass a
  * user id to write that user's rows; on PostgreSQL row level security still applies.
  */
-export function withAdmin<T>(fn: (tx: Tx) => PromiseLike<T>, userId = ""): Promise<T> {
-  return driver("admin").transaction(userId, fn);
+export function withAdmin<T>(fn: (tx: Tx) => PromiseLike<T>, userId = "", opts?: TxOptions): Promise<T> {
+  return driver("admin").transaction(userId, fn, opts);
 }
 
 export function postgresClient(): postgres.Sql | undefined {

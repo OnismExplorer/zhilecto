@@ -5,8 +5,8 @@ import { topicSubtreeIds } from "@/lib/taxonomy";
 import { topicStats } from "@/features/insights/service";
 import { createPlan, type PlanData } from "@/features/plans/service";
 import { ensureTopic, listTopics } from "@/features/taxonomy/service";
-import { aiEnabled, generate } from "./client";
-import { createDraft, reserveAiUsage } from "./service";
+import { generate, requireAi, reserveCall } from "./client";
+import { createDraft } from "./service";
 import { jdPlanOutput, type DraftQuestion, type JdPlanOutput } from "./schemas";
 
 export type JdArea = JdPlanOutput["areas"][number] & {
@@ -25,13 +25,10 @@ export type JdAnalysis = Omit<JdPlanOutput, "areas"> & { areas: JdArea[]; model:
  * Nothing is saved until the plan is created.
  */
 export async function analyseJobDescription(userId: string, jd: string): Promise<JdAnalysis> {
-  if (!(await aiEnabled(userId))) throw new ActionFailure("VALIDATION", "请先配置自己的模型，或申请共享模型并等待审批。");
-  const topics = await withUser(userId, async (tx) => {
-    const list = await listTopics(tx);
-    await reserveAiUsage(tx, "draft");
-    return list;
-  });
+  const access = await requireAi(userId);
+  const { topics, call } = await withUser(userId, async (tx) => ({ topics: await listTopics(tx), call: await reserveCall(tx, access, "jd_plan") }));
   const { data, model } = await generate(
+    call,
     `你在帮助求职者根据岗位描述（JD）制定面试复习计划，用简体中文。
 - name：计划名称（如“XX 公司前端面试冲刺”）；role：岗位名称；summary：两三句话概括这个岗位最看重什么。
 - areas：拆出 4–10 个需要准备的技术 / 能力领域，按重要性排序；importance 为 core（核心要求）、important（重要）、bonus（加分项）；reason 一句话说明依据（引用 JD 原意）。
@@ -41,7 +38,6 @@ export async function analyseJobDescription(userId: string, jd: string): Promise
 用户已有专题：${topics.map((t) => t.name).join("、") || "（无）"}`,
     `<job_description>\n${jd}\n</job_description>`,
     jdPlanOutput,
-    userId,
   );
   const byName = new Map(topics.map((t) => [t.name.toLowerCase(), t]));
   const stats = await withUser(userId, (tx) => topicStats(tx));

@@ -44,8 +44,8 @@ export default async function AdminAuditPage({ searchParams }: PageProps<"/admin
       <PageHeader
         title="操作日志"
         description="管理员做过的每一次改动：谁、什么时候、对什么。日志不能修改或手动删除，超过保留时间后自动清理。"
-        actions={<AuditFilter action={action ?? ""} from={from ?? ""} to={to ?? ""} />}
       />
+      <AuditFilter action={action ?? ""} from={from ?? ""} to={to ?? ""} />
       <p className="text-meta text-ink-3" data-testid="audit-retention">
         保留时间：
         {(Object.keys(AUDIT_KINDS) as AuditKind[]).map((k) => `${AUDIT_KINDS[k].label} ${retentionLabel(retention[k])}`).join(" · ")}

@@ -170,7 +170,8 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "POST" && path === "/judge/run") {
     const request = await body(req);
-    return json(res, 200, { passed: request.code.includes("999") ? 0 : 10, total: 10, taskHash: request.taskHash });
+    const wrong = request.code.includes("999");
+    return json(res, 200, { passed: wrong ? 0 : 10, total: 10, verdict: wrong ? "WA" : "AC", taskHash: request.taskHash });
   }
 
   if (req.method === "POST" && path === "/__github/identity") {
