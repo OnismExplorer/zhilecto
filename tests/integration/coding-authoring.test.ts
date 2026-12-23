@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from "vitest";
 import { withUser } from "@/lib/db";
 import { questionInput } from "@/lib/validation/schemas";
-import { createQuestion, getQuestion, listQuestions, updateQuestion } from "@/features/questions/service";
+import { createQuestion, getEditableQuestion, getQuestion, listQuestions, updateQuestion } from "@/features/questions/service";
 import { executeOnJudge, evaluationTask, judgeQuestionCode } from "@/features/questions/coding-judge";
 import { setJudgeForTesting } from "@/lib/judge";
 import { createExam, getExamView } from "@/features/exams/service";
@@ -16,7 +16,8 @@ it("persists title, samples and private tests; grades using server limits and se
   const owner = await createUser(), other = await createUser();
   const data = questionInput.parse({ type: "coding", title: "两数之和", prompt: "读取两个整数并输出和。", answerKey: { language: "java", mode: "acm", timeLimitMs: 1500, memoryLimitMb: 128, samples: [{ stdin: "1 2", expected: "3" }] }, judgeCases: [{ stdin: "private-input", expected: "private-answer" }] });
   const q = await withUser(owner, (tx) => createQuestion(tx, owner, data));
-  const stored = (await withUser(owner, (tx) => getQuestion(tx, q.id)))!;
+  const stored = (await withUser(owner, (tx) => getEditableQuestion(tx, q.id)))!;
+  expect(await withUser(other, (tx) => getEditableQuestion(tx, q.id))).toBeNull();
   expect(stored).toMatchObject({ title: "两数之和", judgeCases: data.judgeCases });
   expect(await withUser(other, (tx) => getQuestion(tx, q.id))).toBeNull();
   expect(await withUser(other, (tx) => evaluationTask(tx, q.id))).toBeNull();

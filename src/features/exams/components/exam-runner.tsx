@@ -19,9 +19,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { useUser } from "@/components/shell/user-context";
 import { clearDraft, draftKey, readDraft, writeDraft } from "@/lib/drafts";
 import { isAnswered, optionLetter, TYPE_LABEL, type Response } from "@/lib/question-types";
+import { callJudge, progressText } from "@/lib/judge/client";
 import { callAction } from "@/lib/result";
 import { DIFFICULTY_LABEL } from "@/lib/validation/schemas";
-import { examBrowserCasesAction, saveExamAnswerAction, submitExamAction } from "../actions";
+import { examBrowserAnswersAction, examBrowserCasesAction, saveExamAnswerAction } from "../actions";
 import type { BrowserJudged } from "../service";
 import type { CodingLanguage } from "@/lib/question-types";
 import type { ExamQuestionView } from "../service";
@@ -40,22 +41,27 @@ type Props = {
  * self-rating on the result page.
  */
 async function judgeInBrowser(examId: string, items: ExamQuestionView[], responses: Record<string, Response | null>, progress: (text: string | null) => void): Promise<BrowserJudged[]> {
-  const res = await callAction(() => examBrowserCasesAction(examId));
+  const res = await callAction(() => examBrowserAnswersAction(examId));
   if (!res.ok || !res.data.length) return [];
   const { runInBrowser, summarize } = await import("@/components/code/browser-runner");
   const out: BrowserJudged[] = [];
-  for (const [n, { itemId, cases }] of res.data.entries()) {
+  for (const [n, itemId] of res.data.entries()) {
     const item = items.find((i) => i.id === itemId);
     const r = responses[itemId];
-    if (!item?.coding || !cases.length || r?.kind !== "code") continue;
-    progress(`正在评测编程题 ${n + 1} / ${res.data.length}…`);
+    if (!item?.coding || r?.kind !== "code") continue;
+    const which = { answer: n + 1, answers: res.data.length };
+    progress(progressText({ done: 0, total: 0, ...which }));
     try {
+      const loaded = await callAction(() => examBrowserCasesAction(examId, itemId));
+      if (!loaded.ok || !loaded.data.length) continue;
+      const cases = loaded.data;
       const runs = await runInBrowser((r.language ?? item.coding.language) as CodingLanguage, r.code, cases, {
         timeLimitMs: item.coding.timeLimitMs,
         comparison: item.coding.comparison,
         checker: item.coding.checker,
         style: item.coding.style,
         sqlOrdered: item.coding.sqlOrdered,
+        onProgress: (done) => progress(progressText({ done, total: cases.length, ...which })),
       });
       const samples = item.coding.samples?.length ?? 0;
       const failed = runs.findIndex((x, i) => i < samples && x.verdict !== "AC");
@@ -202,7 +208,9 @@ export function ExamRunner({ exam, judge }: Props) {
         await flush();
         const judged = await judgeInBrowser(exam.id, items, responsesRef.current, setJudging);
         setJudging(null);
-        const res = await callAction(() => submitExamAction(exam.id, auto, judged));
+        // The judge service grades the rest of the coding answers now, and says how far it is.
+        const res = await callJudge("exam-submit", { examId: exam.id, timeUp: auto, judged }, { onProgress: (p) => setJudging(progressText(p)) });
+        setJudging(null);
         if (res.ok || (res.code === "CONFLICT" && res.reason === "EXAM_CLOSED")) {
           closed.current = true;
           clearDraft(backupKey);

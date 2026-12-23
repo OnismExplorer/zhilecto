@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { readBodyLimited } from "../../src/lib/request-body";
-import { decodeOutput, judgeOutcomes, JudgeFailure, said, type Catalog, type ExecOutcome, type RunResult, type Submission } from "./contracts";
+import { decodeOutput, judgeOutcomes, JudgeFailure, restOfCases, said, withRest, type Catalog, type ExecOutcome, type RunResult, type Submission } from "./contracts";
 
 const token = z.string().regex(/^[a-zA-Z0-9-]{1,100}$/);
 const createdSchema = z.array(z.object({ token }));
@@ -16,7 +16,10 @@ const resultsSchema = z.object({ submissions: z.array(z.object({
   time: z.string().max(20).nullable().optional(),
 })) });
 
+// Judge0 accepts at most 20 submissions per batch request by default (MAX_SUBMISSION_BATCH_SIZE).
 const BATCH = 20;
+/** Cases handed to Judge0 at a time: its queue takes 100 by default (MAX_QUEUE_SIZE), for everybody. */
+const ROUND = 60;
 const decode = (encoded?: string | null) => (encoded ? Buffer.from(encoded.replace(/\s/g, ""), "base64").toString("utf8").replace(/[^\P{Cc}\n\t]/gu, "") : "");
 
 export type RunnerOptions = { url: string; token?: string; timeoutMs?: number; pollMs?: number; fetch?: typeof fetch };
@@ -50,10 +53,10 @@ export function createExecutor(options: RunnerOptions) {
       if (!response.ok) throw new JudgeFailure(502, "执行服务暂时不可用");
       return JSON.parse(Buffer.from(await readBodyLimited(response, 8_000_000)).toString("utf8"));
     }
-    try {
-      // Judge0 accepts at most 20 submissions per batch request by default (MAX_SUBMISSION_BATCH_SIZE).
+    /** Runs some of the cases, all at once as far as Judge0 has workers. */
+    async function round(cases: Catalog[string]["cases"]): Promise<ExecOutcome[]> {
       const groups: Catalog[string]["cases"][] = [];
-      for (let i = 0; i < problem.cases.length; i += BATCH) groups.push(problem.cases.slice(i, i + BATCH));
+      for (let i = 0; i < cases.length; i += BATCH) groups.push(cases.slice(i, i + BATCH));
       const tokenGroups: string[][] = [];
       for (const group of groups) {
         const created = createdSchema.parse(await call("submissions/batch?base64_encoded=true", {
@@ -72,7 +75,7 @@ export function createExecutor(options: RunnerOptions) {
         tokenGroups.push(created.map((s) => s.token));
       }
       const tokens = tokenGroups.flat();
-      if (tokens.length !== problem.cases.length || new Set(tokens).size !== tokens.length) throw new Error("Invalid tokens");
+      if (tokens.length !== cases.length || new Set(tokens).size !== tokens.length) throw new Error("Invalid tokens");
       for (;;) {
         const submissions: z.infer<typeof resultsSchema>["submissions"] = [];
         for (const group of tokenGroups) {
@@ -98,6 +101,22 @@ export function createExecutor(options: RunnerOptions) {
           return { ...decodeOutput((result.stdout ?? "").replace(/\s/g, "")), ...said(stderr, time) };
         });
       }
+    }
+    try {
+      const total = problem.cases.length, budget = request.budgetMs, started = Date.now();
+      const ran: ExecOutcome[] = [];
+      while (ran.length < total && !restOfCases(ran)) {
+        let size = ROUND;
+        if (budget !== undefined) {
+          // A small round first: it tells whether the code compiles, and how fast Judge0 is. The next ones
+          // take what fits in the time left, and what two workers finish even if every case runs out of time.
+          const used = Date.now() - started;
+          size = ran.length ? Math.min(ROUND, Math.max(10, Math.floor(90 / problem.cpuSeconds)), Math.floor(((budget - used) / Math.max(1, used)) * ran.length)) : 10;
+          if (size < 1) break;
+        }
+        ran.push(...await round(problem.cases.slice(ran.length, ran.length + size)));
+      }
+      return budget === undefined ? withRest(ran, total) : ran;
     } catch (error) {
       if (error instanceof JudgeFailure) throw error;
       if (combined.aborted) throw new JudgeFailure(504, "判题等待超时，请重试");

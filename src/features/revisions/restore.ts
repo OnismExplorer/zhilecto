@@ -48,7 +48,7 @@ export async function restoreQuestionRevision(tx: Tx, ownerId: string, questionI
       tags: s.tags,
       externalId: current.externalId ?? "",
       knowledgeIds: current.knowledge.map((k) => k.id),
-      judgeCases: current.judgeCases ?? [],
+      // No `judgeCases`: history does not keep them, and the update leaves them as they are.
     });
   } catch (err) {
     invalid(err);

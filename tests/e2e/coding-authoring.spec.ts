@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from "fflate";
 import { expect, test, type Page } from "@playwright/test";
 import { withAdmin } from "../../src/lib/db/core";
-import { createAccount, go, login, noHorizontalOverflow, ready, reload, selectValue } from "./fixtures";
+import { createAccount, go, login, noHorizontalOverflow, PASSWORD, ready, reload, selectValue } from "./fixtures";
 
 async function addCase(page: Page, kind: "公开样例" | "隐藏用例", stdin: string, expected: string) {
   await page.getByRole("button", { name: "添加用例", exact: true }).click();
@@ -91,7 +91,7 @@ test("import test data from a ZIP, generate missing outputs with a reference sol
   await expect(importer).toBeHidden();
 
   const cases = page.getByRole("table", { name: "测试用例列表" });
-  await expect(page.getByText("样例 0 · 隐藏 12 · 共 12 / 50")).toBeVisible();
+  await expect(page.getByText("样例 0 · 隐藏 12 · 共 12 / 1000")).toBeVisible();
   // Ten per page.
   await expect(cases.getByRole("row")).toHaveCount(11);
   await expect(cases.getByText("待生成")).toHaveCount(7);
@@ -109,7 +109,8 @@ test("import test data from a ZIP, generate missing outputs with a reference sol
   await generator.getByRole("radio", { name: "全部 12 个" }).click();
   await generator.getByRole("button", { name: "运行 12 个用例" }).click();
   await expect(results).toContainText("10 个用例的期望输出将被写入");
-  await expect(results.getByRole("row").nth(3)).toContainText("已变化");
+  // The one that replaces an output is listed first.
+  await expect(results.getByRole("row").nth(1)).toContainText("已变化");
   await generator.getByRole("button", { name: "写入 10 个输出" }).click();
   await expect(generator).toBeHidden();
   await expect(cases.getByText("待生成")).toHaveCount(0);
@@ -121,7 +122,7 @@ test("import test data from a ZIP, generate missing outputs with a reference sol
   await editor.getByRole("radio", { name: "公开样例" }).click();
   await editor.getByRole("button", { name: "保存用例" }).click();
   await expect(editor).toBeHidden();
-  await expect(page.getByText("样例 1 · 隐藏 11 · 共 12 / 50")).toBeVisible();
+  await expect(page.getByText("样例 1 · 隐藏 11 · 共 12 / 1000")).toBeVisible();
   await noHorizontalOverflow(page);
 
   await page.getByRole("button", { name: "保存题目", exact: true }).click();
@@ -131,6 +132,120 @@ test("import test data from a ZIP, generate missing outputs with a reference sol
   expect(q.answerKey.samples).toEqual([{ stdin: "1\n", expected: "1\n" }]);
   expect(q.judgeCases).toHaveLength(11);
   expect(q.judgeCases.map((c) => [c.stdin.trim(), c.expected.trim()])).toEqual(Array.from({ length: 11 }, (_, i) => [`${i + 2}`, `${(i + 2) ** 2}`]));
+});
+
+test("a long list of cases: search, filter, select every match, delete and undo", async ({ page }) => {
+  const email = await createAccount("coding-many-cases");
+  await login(page, email);
+  await go(page, "/questions/new");
+  await ready(page);
+  await page.getByLabel("标题（可选）", { exact: true }).fill("很多用例");
+  await page.locator("#prompt").fill("读取一个整数 n，输出 n 的平方。");
+  await page.getByRole("radio", { name: "编程题", exact: true }).click();
+  await page.locator("#answerMd").fill("略");
+  // 120 cases: the last ten have no output, and numbers 41 and 42 repeat the input of number 1.
+  const entries: Record<string, Uint8Array> = {};
+  for (let i = 1; i <= 120; i++) {
+    const n = i === 41 || i === 42 ? 1 : i;
+    entries[`${i}.in`] = strToU8(`${n}\n${i === 77 ? "needle in a later line\n" : ""}`);
+    if (i <= 110) entries[`${i}.out`] = strToU8(`${n * n}\n`);
+  }
+  await page.getByRole("button", { name: "导入用例", exact: true }).click();
+  const importer = page.getByRole("dialog", { name: "导入测试用例" });
+  await importer.getByLabel("选择文件").setInputFiles({ name: "cases.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync(entries)) });
+  await importer.getByRole("button", { name: "导入 120 个用例" }).click();
+  await expect(importer).toBeHidden();
+
+  const section = page.getByRole("region", { name: "测试用例" });
+  const table = section.getByRole("table", { name: "测试用例列表" });
+  const search = section.getByLabel("搜索测试用例");
+  const filter = section.getByRole("radiogroup", { name: "筛选测试用例" });
+  const toolbar = section.getByRole("toolbar", { name: "所选用例" });
+  await expect(filter.getByRole("radio")).toHaveText(["全部 120", "隐藏 120", "待生成 10", "输入重复 2"]);
+
+  // The row shows the line that matches, and Enter does not hand in the question.
+  await search.fill("Needle");
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("row").nth(1)).toContainText("needle in a later line");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/questions\/new$/);
+  await search.fill("没有");
+  await section.getByRole("button", { name: "显示全部 120 个" }).click();
+  await expect(search).toHaveValue("");
+
+  // Repeated inputs: delete both. The view gives way to the whole list, the others move up.
+  await filter.getByRole("radio", { name: /输入重复/ }).click();
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await section.getByRole("checkbox", { name: "选择本页用例" }).click();
+  await toolbar.getByRole("button", { name: "删除所选" }).click();
+  await expect(section.getByText("共 118 / 1000")).toBeVisible();
+  await expect(filter.getByRole("radio", { name: "全部 118" })).toBeChecked();
+
+  // A range by number, all of its pages; deleted and brought back in place.
+  await search.fill("#11-60");
+  await section.getByRole("checkbox", { name: "选择用例 12", exact: true }).click();
+  await expect(toolbar.getByRole("status")).toHaveText("已选 1 个");
+  await toolbar.getByRole("button", { name: "全选 50 个" }).click();
+  await toolbar.getByRole("button", { name: "删除所选" }).click();
+  await expect(section.getByText("共 68 / 1000")).toBeVisible();
+  await page.getByRole("button", { name: "撤销" }).last().click();
+  await expect(section.getByText("共 118 / 1000")).toBeVisible();
+  await expect(toolbar).toHaveCount(0);
+  await noHorizontalOverflow(page);
+
+  // On a phone the row has one button, and selecting still works.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await search.fill("#12");
+  await expect(section.getByRole("button", { name: "删除用例 12", exact: true })).toBeHidden();
+  await section.getByRole("checkbox", { name: "选择用例 12", exact: true }).click();
+  await toolbar.getByRole("button", { name: "删除所选" }).click();
+  await expect(section.getByText("共 117 / 1000")).toBeVisible();
+  await noHorizontalOverflow(page);
+
+  await page.getByRole("button", { name: "保存题目", exact: true }).click();
+  await expect(page.getByText("题目已保存", { exact: true })).toBeVisible();
+  const [{ id: owner }] = await withAdmin((tx) => tx<{ id: string }[]>`SELECT id FROM users WHERE email = ${email}`);
+  const [q] = await withAdmin((tx) => tx<{ judgeCases: { stdin: string }[] }[]>`SELECT judge_cases FROM questions WHERE title='很多用例'`, owner);
+  const left = Array.from({ length: 120 }, (_, i) => i + 1).filter((n) => ![12, 41, 42].includes(n));
+  expect(q.judgeCases.map((c) => parseInt(c.stdin))).toEqual(left);
+});
+
+test("the mini program is told how many hidden cases there are, and cannot wipe them by saving", async ({ request }) => {
+  const email = await createAccount("coding-mini");
+  const call = async (operation: string, body: unknown, token?: string) => {
+    const res = await request.post(`/api/miniprogram/${operation}`, { data: JSON.stringify(body), headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+    const json = (await res.json()) as { ok: boolean; message?: string; data: never };
+    expect(json.ok, `${operation}: ${json.message}`).toBe(true);
+    return json.data as Record<string, unknown>;
+  };
+  const token = String((await call("login", { email, password: PASSWORD })).token);
+  const cases = Array.from({ length: 60 }, (_, i) => ({ stdin: `${i}\n`, expected: `${i}\n` }));
+  const input = { type: "coding", title: "回显", prompt: "输出读到的整数。", answerMd: "略", difficulty: "easy", tags: [], answerKey: { language: "python", starter: "", samples: [{ stdin: "7\n", expected: "7\n" }] } };
+  const { id } = await call("question-create", { ...input, judgeCases: cases }, token);
+  const stored = async () => {
+    const [user] = await withAdmin((tx) => tx<{ id: string }[]>`SELECT id FROM users WHERE email = ${email}`);
+    const [q] = await withAdmin((tx) => tx<{ title: string; judgeCases: unknown[] }[]>`SELECT title, judge_cases FROM questions WHERE id = ${String(id)}`, user.id);
+    return { title: q.title, cases: q.judgeCases.length };
+  };
+  const read = async () => (await call("question", id, token)).item as { version: number; caseCount?: number; judgeCases?: unknown[] };
+
+  let item = await read();
+  expect(item.caseCount).toBe(60);
+  expect(item).not.toHaveProperty("judgeCases");
+  // The current mini program leaves the cases out; an older one sends the empty list it was shown.
+  await call("question-update", { id, version: item.version, input: { ...input, title: "回显（一）" } }, token);
+  expect(await stored()).toEqual({ title: "回显（一）", cases: 60 });
+  item = await read();
+  await call("question-update", { id, version: item.version, input: { ...input, title: "回显（二）", judgeCases: [] } }, token);
+  expect(await stored()).toEqual({ title: "回显（二）", cases: 60 });
+
+  // A few are edited there, and may be removed there.
+  item = await read();
+  await call("question-update", { id, version: item.version, input: { ...input, judgeCases: cases.slice(0, 3) } }, token);
+  item = await read();
+  expect(item.judgeCases).toHaveLength(3);
+  await call("question-update", { id, version: item.version, input: { ...input, judgeCases: [] } }, token);
+  expect(await stored()).toEqual({ title: "回显", cases: 0 });
 });
 
 test("draft hidden cases with AI, then compute their outputs with the reference solution", async ({ page }) => {

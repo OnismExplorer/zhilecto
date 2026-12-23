@@ -10,11 +10,12 @@ import { RATINGS } from "@/lib/review/scheduler";
 import { gradeOpenAnswer } from "@/features/ai/grade";
 import { examConfigSchema } from "./schemas";
 import { getJudge } from "@/lib/judge";
+import { withJudgeDetail } from "@/lib/judge/progress";
 import { judgeQuestionCode, serverJudgeLanguages } from "@/features/questions/coding-judge";
 import { judgeRoute } from "@/lib/coding-languages";
-import { VERDICTS } from "@/lib/coding-task";
+import { CODING_LIMITS, VERDICTS } from "@/lib/coding-task";
 import type { CodingKey } from "@/lib/question-types";
-import { browserGrades, codingAnswers, createExam, deleteExam, examItemForAi, examPool, rateExamItem, saveExamAiFeedback, saveExamAnswer, submitExam } from "./service";
+import { browserGrades, codingAnswerCases, codingAnswers, createExam, deleteExam, examItemForAi, examPool, rateExamItem, saveExamAiFeedback, saveExamAnswer, submitExam } from "./service";
 
 const id = z.uuid();
 
@@ -55,28 +56,30 @@ const browserJudged = z
       itemId: id,
       verdict: z.enum(VERDICTS),
       passed: z.number().int().min(0),
-      total: z.number().int().min(1).max(200),
+      total: z.number().int().min(1).max(CODING_LIMITS.cases),
       sample: z.object({ index: z.number().int().min(0), verdict: z.enum(VERDICTS), actual: z.string().max(70000).optional(), message: z.string().max(2000).optional() }).optional(),
     }),
   )
   .max(200);
 
 /**
- * Every test case of the coding answers this exam judges in the browser (their language runs there
- * and not on the judge service), fetched when the exam is submitted — never while answering.
+ * The coding answers this exam judges in the browser (their language runs there and not on the
+ * judge service), asked for when the exam is submitted, never while answering. Their test cases
+ * come one answer at a time (examBrowserCasesAction).
  */
-export async function examBrowserCasesAction(examId: string) {
+export async function examBrowserAnswersAction(examId: string) {
   return authed(
     async (user) => {
       const rows = await withUser(user.id, (tx) => codingAnswers(tx, id.parse(examId)));
-      return rows.flatMap((a) =>
-        a.response?.kind === "code" && a.answerKey && a.response.code.trim() && examRoute(a.response.language ?? a.answerKey.language, a.answerKey) === "browser"
-          ? [{ itemId: a.id, cases: [...(a.answerKey.samples ?? []), ...(a.judgeCases ?? [])] }]
-          : [],
-      );
+      return rows.flatMap((a) => (a.caseTotal && a.response?.kind === "code" && a.answerKey && a.response.code.trim() && examRoute(a.response.language ?? a.answerKey.language, a.answerKey) === "browser" ? [a.id] : []));
     },
     { readOnly: true },
   );
+}
+
+/** Every test case of one of those answers. */
+export async function examBrowserCasesAction(examId: string, itemId: string) {
+  return authed((user) => withUser(user.id, (tx) => codingAnswerCases(tx, id.parse(examId), id.parse(itemId))), { readOnly: true });
 }
 
 /**
@@ -90,9 +93,11 @@ export async function submitExamAction(examId: string, timeUp = false, judgedInB
     const answers = await withUser(user.id, (tx) => codingAnswers(tx, examKey));
     const judged = browserGrades(answers, browserJudged.parse(judgedInBrowser), examRoute);
     if (getJudge().available) {
-      for (const a of answers) {
-        if (a.response?.kind !== "code" || judged.has(a.id)) continue;
-        const g = await judgeQuestionCode(user.id, a.questionId, a.response.code, a.response.language);
+      const waiting = answers.filter((a) => a.response?.kind === "code" && a.response.code.trim() && !judged.has(a.id));
+      for (const [n, a] of waiting.entries()) {
+        if (a.response?.kind !== "code") continue;
+        const { code, language } = a.response;
+        const g = await withJudgeDetail({ answer: n + 1, answers: waiting.length }, () => judgeQuestionCode(user.id, a.questionId, code, language));
         if (g) judged.set(a.id, g);
       }
     }

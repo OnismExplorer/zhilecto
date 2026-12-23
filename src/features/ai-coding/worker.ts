@@ -16,6 +16,7 @@ type Dependencies = {
   manifest?: typeof taskManifest;
   signal?: AbortSignal;
 };
+const RENEW_MS = 2 * 60_000;
 const leaseUntil = (tx: Tx) => new Date(tx.now.getTime() + 10 * 60_000);
 async function claim(tx: Tx) {
   // A crashed worker may have made a billable model request. Never silently regenerate it.
@@ -55,10 +56,18 @@ export async function runNextSubmission(userId: string, deps: Dependencies = {})
   const controller = new AbortController();
   const signal = deps.signal ? AbortSignal.any([controller.signal, deps.signal]) : controller.signal;
   let polling = false;
+  let renewed = Date.now();
   const poll = setInterval(() => {
     if (polling) return;
     polling = true;
-    void withUser(userId, (tx) => getSubmission(tx, job.id)).then((row) => {
+    // One trial may run a thousand cases: the lease goes on while this worker does.
+    const renew = Date.now() - renewed > RENEW_MS;
+    void withUser(userId, async (tx) => {
+      if (renew) await tx`UPDATE ai_coding_submissions SET lease_until=${leaseUntil(tx)}
+        WHERE ${tx.owner()} AND id=${job.id} AND status='running' AND lease_token=${job.leaseToken} AND lease_until>${tx.now}`;
+      return getSubmission(tx, job.id);
+    }).then((row) => {
+      if (renew) renewed = Date.now();
       if (!row || row.status !== "running" || row.leaseToken !== job.leaseToken) controller.abort();
     }).catch(() => controller.abort()).finally(() => { polling = false; });
   }, 1000);

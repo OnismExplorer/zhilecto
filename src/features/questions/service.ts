@@ -39,10 +39,11 @@ export type QuestionListItem = {
 
 export type LinkedKnowledge = { id: string; title: string; summary: string; archived: boolean };
 
+/** A question with its hidden tests, for editing it. Author-only: never part of practice or active-exam payloads. */
+export type EditableQuestion = QuestionDetail & { judgeCases: CodingCase[] };
+
 export type QuestionDetail = {
   title?: string;
-  /** Author-only tests; never include in practice or active-exam payloads. */
-  judgeCases?: CodingCase[];
   id: string;
   type: QuestionType;
   options: ChoiceOption[] | null;
@@ -221,9 +222,17 @@ async function attachTags(tx: Tx, rows: Omit<QuestionListItem, "tags">[]): Promi
   return rows.map((r) => ({ ...r, tags: tagsByQuestion.get(r.id) ?? [] }));
 }
 
+/** The question as its owner edits it. Its hidden tests can be megabytes, so nothing else loads them. */
+export async function getEditableQuestion(tx: Tx, id: string): Promise<EditableQuestion | null> {
+  const q = await getQuestion(tx, id);
+  if (!q) return null;
+  const [row] = await tx<{ judgeCases: CodingCase[] | null }[]>`SELECT judge_cases FROM questions WHERE ${tx.owner()} AND id = ${id}`;
+  return { ...q, judgeCases: row?.judgeCases ?? [] };
+}
+
 export async function getQuestion(tx: Tx, id: string): Promise<QuestionDetail | null> {
   const [q] = await tx<Omit<QuestionDetail, "tags" | "knowledge" | "review">[]>`
-    SELECT q.id, q.title, q.judge_cases, q.type, q.options, q.answer_key, q.prompt, q.key_points_md, q.answer_md, q.personal_answer_md, q.pitfalls_md, q.difficulty,
+    SELECT q.id, q.title, q.type, q.options, q.answer_key, q.prompt, q.key_points_md, q.answer_md, q.personal_answer_md, q.pitfalls_md, q.difficulty,
       q.topic_id, t.name AS topic_name, t.color AS topic_color, q.external_id, q.source_url, q.source_note, q.archived_at, q.deleted_at, q.starred_at,
       q.created_at, q.updated_at, q.version
     FROM questions q LEFT JOIN topics t ON t.id = q.topic_id
@@ -303,7 +312,7 @@ export async function updateQuestion(
   if (!current) throw new ActionFailure("NOT_FOUND", "题目不存在或已被删除。");
   if (current.version !== expectedVersion) {
     throw new ActionFailure("CONFLICT", "这道题已在其他地方更新。你的修改仍保留在本机草稿中。", {
-      server: await getQuestion(tx, id),
+      server: await getEditableQuestion(tx, id),
     });
   }
   const before = await currentQuestion(tx, id);
@@ -324,9 +333,11 @@ export async function updateQuestion(
     );
   }
   await releaseExternalIds(tx, [data.externalId]);
+  // Without `judgeCases` (an editor that does not show them) the question keeps its hidden tests.
+  const cases = data.type !== "coding" ? tx.json([]) : data.judgeCases ? tx.json(data.judgeCases) : tx`judge_cases`;
   const [row] = await tx<{ version: number }[]>`
     UPDATE questions SET
-      title = ${data.title ?? ""}, judge_cases = ${tx.json(data.type === "coding" ? data.judgeCases ?? [] : [])},
+      title = ${data.title ?? ""}, judge_cases = ${cases},
       topic_id = ${topicId}, external_id = ${data.externalId}, type = ${data.type},
       options = ${jsonOrNull(tx, data.options)}, answer_key = ${jsonOrNull(tx, data.answerKey)}, prompt = ${data.prompt},
       key_points_md = ${data.keyPointsMd}, answer_md = ${data.answerMd},

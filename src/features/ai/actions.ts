@@ -10,7 +10,7 @@ import { getQuestion } from "@/features/questions/service";
 import { listTags, listTopics } from "@/features/taxonomy/service";
 import { generate, requireAi, reserveCall } from "./client";
 import type { AiFeature } from "./usage";
-import { CODING_LIMITS } from "@/lib/coding-task";
+import { AI_CASE_COUNTS, CODING_LIMITS } from "@/lib/coding-task";
 import { CODING_LANGUAGES } from "@/lib/question-types";
 import { classifyOutput, codingCasesOutput, draftQuestion, followupOutput, splitOutput } from "./schemas";
 import { acceptDraft, createDraft, discardDraft } from "./service";
@@ -154,7 +154,7 @@ export async function aiCodingCasesAction(input: unknown) {
           prompt: z.string().trim().min(5, "请先填写题干，AI 需要根据题目要求编写用例。").max(20_000, "题干最多 20,000 字"),
           samples: z.array(z.object({ stdin: z.string().max(CODING_LIMITS.caseChars), expected: z.string().max(CODING_LIMITS.caseChars) })).max(3).default([]),
           reference: z.object({ language: z.enum(CODING_LANGUAGES), code: z.string().max(20_000) }).nullable().default(null),
-          count: z.number().int().min(1).max(CODING_LIMITS.cases),
+          count: z.number().int().min(1).max(Math.max(...AI_CASE_COUNTS)),
           withOutputs: z.boolean(),
           notes: z.string().trim().max(500).default(""),
         })

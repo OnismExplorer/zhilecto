@@ -26,7 +26,8 @@
           <picker range="{{languages}}" data-name="codeLanguage" bindchange="pick"><view class="picker">默认语言 · {{form.codeLanguage}}</view></picker>
           <view><view class="label">起始代码</view><textarea class="textarea mono" value="{{form.starter}}" data-name="starter" bindinput="input" maxlength="20000" /></view>
           <view><view class="label">公开样例</view><textarea class="textarea mono" value="{{form.samplesText}}" data-name="samplesText" bindinput="input" maxlength="-1" placeholder='[{"stdin":"1 2","expected":"3"}]' /></view>
-          <view><view class="label">隐藏用例</view><textarea class="textarea mono" value="{{form.judgeCasesText}}" data-name="judgeCasesText" bindinput="input" maxlength="-1" placeholder='[{"stdin":"2 3","expected":"5"}]' /></view>
+          <view wx:if="{{form.caseCount}}"><view class="label">隐藏用例</view><view class="muted">共 {{form.caseCount}} 个，数量较多，请在网站上编辑；在这里保存不会改动它们。</view></view>
+          <view wx:else><view class="label">隐藏用例</view><textarea class="textarea mono" value="{{form.judgeCasesText}}" data-name="judgeCasesText" bindinput="input" maxlength="-1" placeholder='[{"stdin":"2 3","expected":"5"}]' /></view>
         </block>
         <view><view class="label">参考答案或解析</view><textarea class="textarea" value="{{form.answerMd}}" data-name="answerMd" bindinput="input" maxlength="-1" auto-height /></view>
         <view><view class="label">核心要点</view><textarea class="textarea" value="{{form.keyPointsMd}}" data-name="keyPointsMd" bindinput="input" maxlength="-1" auto-height /></view>

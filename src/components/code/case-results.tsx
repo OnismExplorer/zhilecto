@@ -3,7 +3,9 @@
 import { clsx } from "clsx";
 import { CheckCircle2, ChevronDown, XCircle } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { CASE_LABELS, VERDICT_LABEL, type CodingStyle, type Verdict } from "@/lib/coding-task";
+import { Segmented } from "@/components/ui/choice";
+import { Pagination } from "@/components/ui/pagination";
+import { CASE_LABELS, VERDICT_LABEL, VERDICTS, type CodingStyle, type Verdict } from "@/lib/coding-task";
 import { diffOutput, type DiffLine } from "@/lib/output-diff";
 
 export type CaseResult = {
@@ -22,22 +24,62 @@ export type CaseResult = {
 
 export { CASE_LABELS };
 
-/** Per-case verdicts; failed cases open to show input, and expected and actual output side by side with their differences marked. */
+/** Rows on a page. A shorter list is shown whole. */
+const PAGE = 10;
+
+/**
+ * Per-case verdicts; failed cases open to show input, and expected and actual output side by side
+ * with their differences marked. A long list (a question can have a thousand cases) starts with
+ * the cases that failed, a page at a time.
+ */
 export function CaseResults({ title, results, summary, style = "stdio", anyAnswer = false, note }: { title: string; results: CaseResult[]; summary?: ReactNode; style?: CodingStyle; /** A checker decides: the expected output is only one of the right ones. */ anyAnswer?: boolean; note?: ReactNode }) {
-  const passed = results.filter((r) => r.verdict === "AC").length;
+  const long = results.length > PAGE;
+  const failed = useMemo(() => results.flatMap((r, i) => (r.verdict === "AC" ? [] : [i])), [results]);
+  const [view, setView] = useState<"failed" | "all">("failed");
+  const [page, setPage] = useState(1);
+  // Another run starts from its own first page.
+  const [seen, setSeen] = useState(results);
+  if (seen !== results) {
+    setSeen(results);
+    setView("failed");
+    setPage(1);
+  }
+  const all = !long || view === "all" || !failed.length;
+  const listed = all ? results.map((_, i) => i) : failed;
+  const shown = long ? listed.slice((page - 1) * PAGE, page * PAGE) : listed;
+  const kinds = VERDICTS.flatMap((v) => {
+    const n = v === "AC" ? 0 : results.filter((r) => r.verdict === v).length;
+    return n ? [`${VERDICT_LABEL[v]} ${n}`] : [];
+  });
   return (
     <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft" aria-label={title} aria-live="polite">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h3 className="text-meta font-semibold tracking-wide text-ink-2">{title}</h3>
-        <span className={clsx("tabular text-sm font-medium", passed === results.length ? "text-good" : "text-again")}>{summary ?? `通过 ${passed} / ${results.length}`}</span>
+        <span className={clsx("tabular text-sm font-medium", failed.length ? "text-again" : "text-good")}>{summary ?? `通过 ${results.length - failed.length} / ${results.length}`}</span>
       </div>
       {note && <p className="mb-3 text-xs text-ink-3">{note}</p>}
+      {long && failed.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Segmented
+            aria-label="显示哪些用例"
+            size="sm"
+            value={view}
+            onChange={(v) => (setView(v), setPage(1))}
+            options={[
+              { value: "failed", label: `未通过 ${failed.length}` },
+              { value: "all", label: `全部 ${results.length}` },
+            ]}
+          />
+          {kinds.length > 1 && <span className="tabular text-xs text-ink-3">{kinds.join(" · ")}</span>}
+        </div>
+      )}
       <ul className="space-y-1.5">
-        {results.map((r, i) => (
+        {shown.map((i) => (
           // A new result for the row (another submission) starts from its own open state.
-          <CaseRow key={`${i}:${r.verdict}:${r.open ?? ""}`} result={r} style={style} anyAnswer={anyAnswer} />
+          <CaseRow key={`${i}:${results[i].verdict}:${results[i].open ?? ""}`} result={results[i]} style={style} anyAnswer={anyAnswer} />
         ))}
       </ul>
+      {listed.length > PAGE && <Pagination className="mt-3" page={page} total={listed.length} pageSize={PAGE} pageSizeOptions={[]} unit="个" onChange={setPage} />}
     </section>
   );
 }

@@ -24,13 +24,18 @@ export type JudgeResult =
   | { status: "judged"; passed: number; total: number; message?: string; source?: "remote" | "local"; taskHash?: string; verdict?: "AC" | "WA" | "CE" | "RE" | "TLE" | "OLE" }
   | { status: "error"; message: string; retryable?: boolean };
 
-/** What a program printed for each input of `task` (no comparison), for generating expected outputs. */
-export type ExecuteRequest = JudgeRequest & { task: Catalog[string] };
+/** What a program printed for the inputs of `task` (no comparison); with a budget, for the first of them. */
+export type ExecuteRequest = JudgeRequest & {
+  task: Catalog[string];
+  /** How long the service goes on starting cases: it answers with the first outcomes, and is asked again for the rest. */
+  budgetMs?: number;
+};
 export type ExecVerdict = "OK" | "CE" | "RE" | "TLE" | "OLE" | "NOT_UTF8";
 export type ExecuteResult =
   | { status: "unavailable" }
   | { status: "executed"; results: { verdict: ExecVerdict; stdout?: string; message?: string; timeMs?: number }[]; source?: "remote" | "local" }
-  | { status: "error"; message: string; retryable?: boolean };
+  /** `busy`: the service is running as many submissions as it can; it takes this one later. */
+  | { status: "error"; message: string; retryable?: boolean; busy?: boolean };
 
 export interface Judge {
   readonly name: string;
@@ -52,15 +57,20 @@ class NullJudge implements Judge {
 
 const executeResponse = z.object({ results: z.array(z.object({ verdict: z.enum(["OK", "CE", "RE", "TLE", "OLE", "NOT_UTF8"]), stdout: z.string().max(65536).optional(), message: z.string().max(5000).optional(), timeMs: z.number().nonnegative().optional() })) });
 
+/** A judge service from before budgets existed takes fewer cases at a time, and answers for all of them. */
+const LEGACY = { cases: 10, checkAgainMs: 10 * 60_000 };
+
 class HttpJudge implements Judge {
   readonly name = "http";
   readonly available = true;
+  /** Until when the service is taken to be such an older one. */
+  private legacyUntil = 0;
   constructor(
     private url: string,
     private token: string | undefined,
     private timeoutMs = 70_000,
   ) {}
-  private async post(url: string, req: JudgeRequest, limit: number, signal?: AbortSignal): Promise<{ ok: true; body: unknown } | { ok: false; httpStatus?: number; error: Extract<JudgeResult, { status: "error" }> }> {
+  private async post(url: string, req: JudgeRequest & { budgetMs?: number }, limit: number, signal?: AbortSignal): Promise<{ ok: true; body: unknown } | { ok: false; httpStatus?: number; error: Extract<JudgeResult, { status: "error" }> }> {
     try {
       const res = await fetch(url, {
         method: "POST",
@@ -93,13 +103,28 @@ class HttpJudge implements Judge {
   }
   /** POST /execute next to /run on the same service. */
   async execute(req: ExecuteRequest, signal?: AbortSignal): Promise<ExecuteResult> {
-    const res = await this.post(new URL("execute", this.url).toString(), req, 8_000_000, signal);
+    const url = new URL("execute", this.url).toString();
+    const { budgetMs, ...plain } = req;
+    let sent = req.task.cases.length;
+    let res: Awaited<ReturnType<HttpJudge["post"]>> | null = null;
+    if (budgetMs !== undefined && Date.now() >= this.legacyUntil) {
+      // The answer has to be back, compiling included, before this service is given up on.
+      res = await this.post(url, { ...plain, budgetMs: Math.max(100, Math.min(budgetMs, Math.floor(this.timeoutMs * 0.4))) }, 8_000_000, signal);
+    }
+    if (!res || (!res.ok && res.httpStatus === 400)) {
+      const tried = !!res;
+      if (budgetMs !== undefined) sent = Math.min(sent, LEGACY.cases);
+      res = await this.post(url, { ...plain, task: { ...plain.task, cases: plain.task.cases.slice(0, sent) } }, 8_000_000, signal);
+      if (tried && res.ok) this.legacyUntil = Date.now() + LEGACY.checkAgainMs;
+    }
     // An older service (no /execute) or one that only judges its own catalog.
     if (!res.ok) return res.httpStatus === 404 || res.httpStatus === 403
       ? { ...res.error, message: "判题服务不支持运行网站题目的代码：请升级判题服务并设置 JUDGE_ALLOW_INLINE_TASKS=true" }
-      : res.error;
+      : { ...res.error, ...(res.httpStatus === 429 ? { busy: true } : {}) };
     const parsed = executeResponse.safeParse(res.body);
-    if (!parsed.success || parsed.data.results.length !== req.task.cases.length) return { status: "error", message: "判题服务的响应格式无效", retryable: true };
+    const n = parsed.success ? parsed.data.results.length : 0;
+    // Without a budget there is a result for every input.
+    if (!parsed.success || n < 1 || n > sent || (budgetMs === undefined && n !== sent)) return { status: "error", message: "判题服务的响应格式无效", retryable: true };
     return { status: "executed", results: parsed.data.results };
   }
 }

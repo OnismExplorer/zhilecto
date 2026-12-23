@@ -21,7 +21,9 @@ export function useDraftForm<T extends object>(key: string, initial: T, baseVers
   const [pendingDraft, setPendingDraft] = useState<Draft<T> | null>(null);
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const initialJson = useRef(JSON.stringify(initial));
+  // Serialised once: a question's test cases can be megabytes, and the form renders on every keystroke.
+  const [firstJson] = useState(() => JSON.stringify(initial));
+  const initialJson = useRef(firstJson);
 
   useEffect(() => {
     const d = readDraft<T>(key);

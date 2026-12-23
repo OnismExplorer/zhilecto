@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { withAdmin } from "../../src/lib/db/core";
-import { createAccount, go, login, ready, selectValue } from "./fixtures";
+import { createAccount, go, login, noHorizontalOverflow, ready, selectValue } from "./fixtures";
 
 /**
  * The browser's code runners against the real thing: every program below runs in Node.js or
@@ -181,6 +181,33 @@ test("coding practice: a program that fails later says why, a run can be stopped
   });
   expect(text).toMatch(/255, 255, 255/);
   expect(back).toContain("#17201b");
+});
+
+test("coding practice: a question with many cases lists the failed ones first, a page at a time", async ({ page }) => {
+  const email = await createAccount("coding-long");
+  const cases = Array.from({ length: 198 }, (_, i) => ({ stdin: `${i} 1\n`, expected: `${i + 1}\n` }));
+  const id = await question(email, { samples: [{ stdin: "1 2\n", expected: "3\n" }, { stdin: "2 2\n", expected: "4\n" }] }, cases);
+  await login(page, email);
+  await go(page, `/questions/${id}`);
+  await ready(page);
+  await page.getByRole("button", { name: "练这道题" }).click();
+  await expect(page.locator(".cm-content")).toBeVisible();
+  // Wrong for every multiple of four: 30 of the 120 cases practice judges (none of the samples).
+  await page.locator(".cm-content").fill('const [a, b] = require("fs").readFileSync(0).toString().split(" ").map(Number);\nconsole.log(b === 1 && a % 4 === 0 ? "?" : a + b);');
+  await page.getByRole("button", { name: "提交", exact: true }).click();
+  const result = page.getByRole("region", { name: "提交结果" });
+  await expect(result).toContainText("答案错误 · 90 / 120", { timeout: 30_000 });
+  const rows = result.getByRole("listitem");
+  await expect(result.getByRole("radio", { name: "未通过 30" })).toBeChecked();
+  await expect(rows.filter({ hasText: "测试用例" })).toHaveCount(10);
+  // The first one is open. Its number is the one the editor shows (hidden cases follow the samples).
+  await expect(result.getByRole("button", { name: /测试用例 3(?!\d)/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(result.getByLabel("实际输出")).toContainText("?");
+  await result.getByRole("button", { name: "下一页" }).click();
+  await expect(rows.filter({ hasText: "测试用例 43" })).toHaveCount(1);
+  await result.getByRole("radio", { name: "全部 120" }).click();
+  await expect(rows.first()).toContainText("样例 1");
+  await noHorizontalOverflow(page);
 });
 
 test("the editor of a custom checker is readable: light code on the dark background", async ({ page }) => {

@@ -207,6 +207,38 @@ describe("mini program practice", () => {
   });
 });
 
+describe("mini program question editor", () => {
+  const item = (more: object) => ({
+    id: "q1", version: 3, type: "coding", title: "两数之和", prompt: "题干", answerMd: "略", difficulty: "medium", tags: [], knowledge: [], options: null,
+    answerKey: { language: "python", starter: "", samples: [{ stdin: "1 2", expected: "3" }], timeLimitMs: 1000 }, ...more,
+  });
+  async function edit(more: object) {
+    const mp = miniProgram({ question: () => mp.ok({ item: item(more) }), profile: () => mp.ok({ user: { id: "u1" } }), "question-update": () => mp.ok({ id: "q1" }) });
+    signedIn(mp.storage);
+    const page = (open = mp.instance("pages/editor/index.js"));
+    page.onLoad({ kind: "question", id: "q1" } as never);
+    page.onShow();
+    await until(() => page.data.ready);
+    return { page, saved: async () => { await page.save(); return mp.requests.find((r) => r.operation === "question-update")?.body as { version: number; input: Record<string, unknown> }; } };
+  }
+
+  it("edits a few hidden cases as text", async () => {
+    const { page, saved } = await edit({ judgeCases: [{ stdin: "2 2", expected: "4" }] });
+    expect(JSON.parse((page.data.form as { judgeCasesText: string }).judgeCasesText)).toEqual([{ stdin: "2 2", expected: "4" }]);
+    page.input({ currentTarget: { dataset: { name: "judgeCasesText" } }, detail: { value: "" } } as never);
+    expect((await saved()).input.judgeCases).toEqual([]);
+  });
+
+  it("only shows how many there are when they are too many to edit, and saves without them", async () => {
+    const { page, saved } = await edit({ caseCount: 998 });
+    expect(page.data.form).toMatchObject({ caseCount: 998, judgeCasesText: "" });
+    page.input({ currentTarget: { dataset: { name: "title" } }, detail: { value: "新标题" } } as never);
+    const body = await saved();
+    expect(body).toMatchObject({ version: 3, input: { title: "新标题", answerKey: { samples: [{ stdin: "1 2", expected: "3" }] } } });
+    expect(body.input).not.toHaveProperty("judgeCases");
+  });
+});
+
 describe("mini program links", () => {
   // WXML keeps "&amp;" as it is: "?kind=question&amp;id=…" arrives as { kind, "amp;id" } and the id is lost.
   it("joins query parameters with a plain & in every page link", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import pyodidePackage from "pyodide/package.json";
-import { CHECKER_LIMITS, checkerStdin, checkerVerdict, outputMatches, programOutput, type Checker, type CodingCase, type CodingStyle, type Comparison, type Verdict } from "@/lib/coding-task";
+import { CHECKER_LIMITS, checkerStdin, checkerVerdict, maxTimeouts, outputMatches, programOutput, TIMEOUTS_USED_UP, type Checker, type CodingCase, type CodingStyle, type Comparison, type Verdict } from "@/lib/coding-task";
 import { withFunctionHarness } from "@/lib/coding-function";
 import type { CodingLanguage } from "@/lib/question-types";
 
@@ -199,14 +199,15 @@ export async function runInBrowser(language: CodingLanguage, code: string, cases
   if (style === "function") source = withFunctionHarness(language, source, "browser");
   const checker = judging && options.comparison === "checker" && style === "stdio" ? await prepareChecker(options.checker, signal) : null;
   const results: CaseRun[] = [];
+  let timeouts = 0;
   for (const c of cases) {
     const t0 = performance.now();
     const reply = await runner(kindOf(language)).run({ code: source, stdin: c.stdin, lines, esm }, limit, signal);
     if (!reply) {
       results.push({ verdict: "TLE", stdout: "", stderr: "", message: `超过时间限制（${asked / 1000} 秒，浏览器中放宽到 ${limit / 1000} 秒），已停止`, timeMs: Math.round(performance.now() - t0) });
-      if (cases.length > results.length && results.length === TIMEOUTS_TO_STOP && results.every((r) => r.verdict === "TLE")) {
-        while (results.length < cases.length) results.push({ verdict: "TLE", stdout: "", stderr: "", message: `前 ${TIMEOUTS_TO_STOP} 个用例都超时，没有再运行这个用例`, timeMs: 0 });
-      }
+      timeouts++;
+      const why = timeouts === TIMEOUTS_TO_STOP && results.length === timeouts ? `前 ${TIMEOUTS_TO_STOP} 个用例都超时，没有再运行这个用例` : timeouts >= maxTimeouts(limit) ? TIMEOUTS_USED_UP : null;
+      if (why) while (results.length < cases.length) results.push({ verdict: "TLE", stdout: "", stderr: "", message: why, timeMs: 0 });
     } else if (reply.failed) {
       throw new Error(reply.failed);
     } else {

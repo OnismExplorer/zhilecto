@@ -2,7 +2,7 @@ import type { CodingKey, OutputKey } from "@/lib/question-types";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ActionFailure, authed } from "@/lib/action";
-import { createSession, currentSessionToken, issueSession, revokeSession, withApiSession } from "@/lib/auth/session";
+import { createSession, currentSessionToken, getSessionUser, issueSession, revokeSession, withApiSession } from "@/lib/auth/session";
 import { system, withUser, type Tx } from "@/lib/db";
 import { writesClosed } from "@/lib/maintenance";
 import { attachmentName, jsonError, PRIVATE_HEADERS } from "@/lib/http";
@@ -17,9 +17,10 @@ import { createHandoff, isTicket, redeemHandoff } from "@/features/auth/handoff"
 import { linkWechat, signInWithWechat, unlinkWechat, wechatCode, wechatEnabled, wechatLinked } from "@/features/auth/wechat";
 import * as questions from "@/features/questions/actions";
 import { parseQuestionFilters } from "@/features/questions/filters";
-import { getQuestion, getReviewHistory, listQuestions } from "@/features/questions/service";
+import { getEditableQuestion, getReviewHistory, listQuestions, type EditableQuestion } from "@/features/questions/service";
 import { questionNotes } from "@/features/questions/notes";
 import { serverJudgeLanguages } from "@/features/questions/coding-judge";
+import { casesBytes, type CodingCase } from "@/lib/coding-task";
 import * as practice from "@/features/practice/actions";
 import { getProfile, getTodayOverview, listPracticePresets, openSessionView } from "@/features/practice/service";
 import * as knowledge from "@/features/knowledge/actions";
@@ -68,6 +69,21 @@ function required<T>(value: T | null | undefined, message: string): T {
 }
 
 type Operation = (body: unknown) => Promise<ActionResult<unknown>>;
+
+/** The mini program edits hidden tests as text in one field: more than this is left to the website. */
+const editableThere = (cases: CodingCase[]) => cases.length <= 50 && casesBytes(cases) <= 200_000;
+
+function withFewCases({ judgeCases, ...item }: EditableQuestion) {
+  return editableThere(judgeCases) ? { ...item, judgeCases } : { ...item, caseCount: judgeCases.length };
+}
+
+/** An editor that was not given the hidden tests may send an empty list of them: they stay as they are. */
+async function keepManyCases(id: string, input: unknown): Promise<unknown> {
+  if (!input || typeof input !== "object" || !("judgeCases" in input) || !Array.isArray(input.judgeCases) || input.judgeCases.length) return input;
+  const user = await getSessionUser();
+  const stored = user && (await withUser(user.id, (tx) => getEditableQuestion(tx, id)));
+  return stored && !editableThere(stored.judgeCases) ? { ...input, judgeCases: undefined } : input;
+}
 
 function call<S extends z.ZodType>(schema: S, fn: (input: z.output<S>) => Promise<ActionResult<unknown>>): Operation {
   return async (body) => {
@@ -148,13 +164,13 @@ const operations = {
     return listQuestions(tx, filter);
   }),
   question: query(uuid, async (tx, _owner, id) => ({
-    item: required(await getQuestion(tx, id), "题目不存在。"),
+    item: withFewCases(required(await getEditableQuestion(tx, id), "题目不存在。")),
     history: await getReviewHistory(tx, id),
     note: (await questionNotes(tx, [id])).get(id)?.bodyMd ?? "",
   })),
   "question-create": questions.createQuestionAction,
-  "question-update": call(z.object({ id: uuid, version: number, input: z.unknown() }), ({ id, version, input }) =>
-    questions.updateQuestionAction(id, version, input)),
+  "question-update": call(z.object({ id: uuid, version: number, input: z.unknown() }), async ({ id, version, input }) =>
+    questions.updateQuestionAction(id, version, await keepManyCases(id, input))),
   "question-archive": call(z.object({ id: uuid, archived: bool }), ({ id, archived }) => questions.setQuestionArchivedAction(id, archived)),
   "question-star": call(z.object({ id: uuid, starred: bool }), ({ id, starred }) => questions.setQuestionStarredAction(id, starred)),
   "question-reset": call(uuid, questions.resetProgressAction),
@@ -204,8 +220,6 @@ const operations = {
         return {
           ...item,
           submissions: item.submissions?.map(({ code: _code, ...submission }) => submission),
-          // Test cases (with expected outputs) are for the web's in-browser judge only.
-          practiceCases: undefined,
           revealed,
           answerKey: revealed ? item.answerKey : null,
           answerMd: revealed ? item.answerMd : "",

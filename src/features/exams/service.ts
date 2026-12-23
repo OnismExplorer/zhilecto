@@ -24,7 +24,7 @@ import type { LabelColor } from "@/lib/taxonomy";
 import type { Fragment } from "@/lib/db/sql";
 import { TYPE_LABEL } from "@/lib/question-types";
 import type { ExamConfig } from "./schemas";
-import type { JudgeDetail } from "@/features/questions/coding-judge";
+import { questionCaseTotals, type JudgeDetail } from "@/features/questions/coding-judge";
 import { settleChallenge } from "@/features/challenges/settle";
 
 /**
@@ -319,11 +319,29 @@ async function gradeAndClose(tx: Tx, ownerId: string, exam: ExamRow, auto: boole
     WHERE ${tx.owner()} AND id = ${exam.id}`;  await settleChallenge(tx, ownerId, exam.id);
 }
 
+/**
+ * Grades that arrive after the exam was closed: its time ran out while the judge was at work, and
+ * another page (or a reload) handed it in. They fill in answers that still wait for a self-rating.
+ */
+async function addGrades(tx: Tx, ownerId: string, examId: string, judged: Judged) {
+  const waiting = await tx<{ id: string; questionId: string }[]>`
+    SELECT i.id, i.question_id FROM exam_items i JOIN questions q ON q.id = i.question_id
+    WHERE ${tx.owner("i")} AND i.exam_id = ${examId} AND q.type = 'coding' AND i.is_correct IS NULL AND i.self_rating IS NULL AND i.id IN ${tx.in([...judged.keys()])}`;
+  for (const it of waiting) {
+    const { correct, score, detail } = judged.get(it.id)!;
+    await tx`UPDATE exam_items SET is_correct = ${correct}, score = ${score}, judge_result = ${detail ? tx.json(detail) : null} WHERE ${tx.owner()} AND id = ${it.id}`;
+    await recordAttempt(tx, ownerId, it.questionId, correct ? "right" : "wrong", "exam");
+  }
+}
+
 /** `timeUp`: the client's countdown reached zero (recorded as an automatic submission). */
 export async function submitExam(tx: Tx, ownerId: string, examId: string, timeUp = false, judged?: Judged): Promise<{ autoSubmitted: boolean }> {
   const exam = await lockExam(tx, examId);
   if (!exam) throw new ActionFailure("NOT_FOUND", "考试不存在。");
-  if (exam.status === "submitted") return { autoSubmitted: exam.autoSubmitted };
+  if (exam.status === "submitted") {
+    if (judged?.size) await addGrades(tx, ownerId, examId, judged);
+    return { autoSubmitted: exam.autoSubmitted };
+  }
   // Late submissions (beyond the grace period) are recorded as automatic.
   const auto = (timeUp && !!exam.deadlineAt) || expired(exam, tx.now, DEADLINE_GRACE_MS);
   await gradeAndClose(tx, ownerId, exam, auto, judged);
@@ -346,11 +364,22 @@ export async function rateExamItem(tx: Tx, ownerId: string, input: { examId: str
   return { rating: input.rating };
 }
 
-/** Coding answers of an active exam, for the judge (run before submitting, outside the transaction). */
+/** Coding answers of an active exam, for the judge (run before submitting, outside the transaction), with how many hidden cases each question has. */
 export async function codingAnswers(tx: Tx, examId: string) {
-  return tx<{ id: string; questionId: string; response: Response | null; answerKey: CodingKey | null; judgeCases: CodingCase[] | null }[]>`
-    SELECT i.id, i.question_id, i.response, q.answer_key, q.judge_cases FROM exam_items i JOIN questions q ON q.id = i.question_id JOIN exams e ON e.id = i.exam_id
-    WHERE ${tx.owner("i")} AND i.exam_id = ${examId} AND q.type = 'coding' AND e.status = 'active' AND i.response IS NOT NULL`;
+  const rows = await tx<{ id: string; questionId: string; response: Response | null; answerKey: CodingKey | null }[]>`
+    SELECT i.id, i.question_id, i.response, q.answer_key FROM exam_items i JOIN questions q ON q.id = i.question_id JOIN exams e ON e.id = i.exam_id
+    WHERE ${tx.owner("i")} AND i.exam_id = ${examId} AND q.type = 'coding' AND e.status = 'active' AND i.response IS NOT NULL
+    ORDER BY i.position`;
+  const totals = await questionCaseTotals(tx, rows.map((r) => r.questionId), { archived: true });
+  return rows.map((r) => ({ ...r, caseTotal: totals.get(r.questionId) ?? 0 }));
+}
+
+/** Every test case of one coding answer of an active exam. */
+export async function codingAnswerCases(tx: Tx, examId: string, itemId: string): Promise<CodingCase[]> {
+  const [row] = await tx<{ answerKey: CodingKey | null; judgeCases: CodingCase[] | null }[]>`
+    SELECT q.answer_key, q.judge_cases FROM exam_items i JOIN questions q ON q.id = i.question_id JOIN exams e ON e.id = i.exam_id
+    WHERE ${tx.owner("i")} AND i.exam_id = ${examId} AND i.id = ${itemId} AND q.type = 'coding' AND e.status = 'active' AND i.response IS NOT NULL`;
+  return row ? [...(row.answerKey?.samples ?? []), ...(row.judgeCases ?? [])] : [];
 }
 
 /** A coding answer judged in the learner's browser when the exam is submitted (every case). */
@@ -369,7 +398,7 @@ export function browserGrades(answers: Awaited<ReturnType<typeof codingAnswers>>
     const key = a.answerKey;
     if (route(a.response.language ?? key.language, key) !== "browser") continue;
     const samples = key.samples ?? [];
-    if (r.total !== samples.length + (a.judgeCases?.length ?? 0) || r.passed > r.total) continue;
+    if (r.total !== a.caseTotal || r.passed > r.total) continue;
     const s = r.sample && r.sample.index < samples.length ? samples[r.sample.index] : null;
     const sample = s && r.sample ? { index: r.sample.index, verdict: r.sample.verdict, input: s.stdin, expected: s.expected, ...(r.sample.actual !== undefined ? { actual: r.sample.actual.slice(0, CODING_LIMITS.caseChars) } : {}), ...(r.sample.message ? { message: r.sample.message.slice(0, 500) } : {}) } : undefined;
     out.set(r.itemId, { ...codingScore(r.passed, r.total, key.mode ?? "oi"), detail: { verdict: r.verdict, passed: r.passed, total: r.total, by: "browser", ...(sample ? { sample } : {}) } });

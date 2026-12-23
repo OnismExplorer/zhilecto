@@ -118,7 +118,7 @@ export const questionInput = questionFields
     if (q.type === "coding" && r.ok) {
       const cases: CodingCase[] = [...((r.answerKey as CodingKey).samples ?? []), ...(q.judgeCases ?? [])];
       if (cases.length > CODING_LIMITS.cases) ctx.addIssue({ code: "custom", path: ["judgeCases"], message: `样例与隐藏用例合计最多 ${CODING_LIMITS.cases} 个` });
-      if (casesBytes(cases) > CODING_LIMITS.totalBytes) ctx.addIssue({ code: "custom", path: ["judgeCases"], message: `测试数据总大小不能超过 ${CODING_LIMITS.totalBytes / 1000} KB` });
+      if (casesBytes(cases) > CODING_LIMITS.totalBytes) ctx.addIssue({ code: "custom", path: ["judgeCases"], message: `测试数据总大小不能超过 ${CODING_LIMITS.totalBytes / 1_000_000} MB` });
       if ((r.answerKey as CodingKey).style === "function") {
         const bad = (q.judgeCases ?? []).findIndex((c) => c.expected.trim() && canonicalJson(c.expected) === null);
         if (bad >= 0) ctx.addIssue({ code: "custom", path: ["judgeCases"], message: `隐藏用例 ${bad + 1} 的期望返回值不是合法的 JSON（字符串要加双引号）` });

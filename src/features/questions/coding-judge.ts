@@ -1,13 +1,15 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Tx } from "@/lib/db/core";
 import type { CodingKey } from "@/lib/question-types";
 import type { CodingCase, CodingStyle, Verdict } from "@/lib/coding-task";
-import { problemSchema, restOfCases, TIMEOUTS_TO_STOP } from "../../../services/judge/contracts";
+import { problemSchema, restOfCases } from "../../../services/judge/contracts";
 import { taskHash } from "../../../services/judge/task-hash";
-import { CHECKER_LIMITS, checkerStdin, checkerVerdict, codingScore, EXECUTE_CHUNK, outputMatches, practiceCases, programOutput } from "@/lib/coding-task";
+import { CHECKER_LIMITS, checkerStdin, checkerVerdict, codingScore, maxTimeouts, nextInputs, outputMatches, practiceCaseCount, practiceCases, programOutput, TIMEOUTS_USED_UP } from "@/lib/coding-task";
 import { supportsFunctionStyle, withFunctionHarness } from "@/lib/coding-function";
 import { getJudge } from "@/lib/judge";
+import { judgeWatcher, type JudgeProgress } from "@/lib/judge/progress";
 import { ActionFailure } from "@/lib/action-failure";
 
 // CE IDs are operator-configurable; the Docker executor uses only the language keys.
@@ -69,22 +71,28 @@ export async function judgeEvaluation(questionId: string, t: EvaluationTask, cod
 export type CaseScope = "all" | "practice";
 const scoped = (q: JudgeSettings, scope: CaseScope) => (scope === "practice" ? practiceCases([...q.samples, ...q.hidden]) : [...q.samples, ...q.hidden]);
 
+/** How many test cases each coding question has (samples and hidden), counted by the database: a question can hold megabytes of them. An archived question has none to judge on, unless `archived` asks for them. */
+export async function questionCaseTotals(tx: Tx, questionIds: string[], { archived = false } = {}): Promise<Map<string, number>> {
+  if (!questionIds.length) return new Map();
+  const count = tx.byDialect({
+    postgres: "jsonb_array_length(judge_cases) + COALESCE(jsonb_array_length(answer_key->'samples'), 0)",
+    sqlite: "json_array_length(judge_cases) + COALESCE(json_array_length(answer_key, '$.samples'), 0)",
+    mysql: "JSON_LENGTH(judge_cases) + COALESCE(JSON_LENGTH(answer_key, '$.samples'), 0)",
+  });
+  const rows = await tx<{ id: string; n: number }[]>`SELECT id, ${count} AS n FROM questions WHERE ${tx.owner()} AND id IN ${tx.in(questionIds)} AND type = 'coding'${archived ? tx`` : tx` AND archived_at IS NULL`}`;
+  return new Map(rows.map((r) => [r.id, Number(r.n)]));
+}
+
 /** Number of test cases a submission is judged on (practice: the first 60 %). */
 export async function questionCaseCount(tx: Tx, questionId: string, scope: CaseScope = "all") {
-  const q = await loadQuestion(tx, questionId);
-  return q ? scoped(q, scope).length : 0;
+  const total = (await questionCaseTotals(tx, [questionId])).get(questionId) ?? 0;
+  return scope === "practice" ? practiceCaseCount(total) : total;
 }
 
-/** The test cases (public samples first) a practice submission is judged on, for judging and showing them in the learner's own browser. */
-export async function questionPracticeCases(tx: Tx, questionId: string): Promise<{ cases: CodingCase[]; total: number }> {
+/** The test cases (public samples first) a practice submission is judged on, for judging it in the learner's own browser. */
+export async function questionPracticeCases(tx: Tx, questionId: string): Promise<CodingCase[]> {
   const q = await loadQuestion(tx, questionId);
-  return q ? { cases: scoped(q, "practice"), total: q.samples.length + q.hidden.length } : { cases: [], total: 0 };
-}
-
-/** Every test case, for judging an exam answer in the learner's browser when it is submitted. */
-export async function questionAllCases(tx: Tx, questionId: string): Promise<CodingCase[]> {
-  const q = await loadQuestion(tx, questionId);
-  return q ? scoped(q, "all") : [];
+  return q ? scoped(q, "practice") : [];
 }
 
 /** One case on the judge service: its verdict and, when known (/execute), what the program printed. */
@@ -136,17 +144,34 @@ const failedRun = (r: CaseExecution): CaseOutcome => ({
   ...timeOf(r),
 });
 
-/** Runs `code` on every input, a few per request; stops when the rest cannot differ (see restOfCases). */
-async function executeCases(language: string, code: string, stdins: string[], limits: { timeLimitMs: number; memoryLimitMb: number }, signal?: AbortSignal): Promise<{ runs: CaseExecution[]; source?: "remote" | "local" }> {
+/** How long one request to the judge service goes on starting cases (the first one shorter, for an early sign of progress). */
+const BUDGET_MS = { first: 4000, next: 10_000 };
+/** One submission may take this long altogether. */
+const RUN_LIMIT_MS = 10 * 60_000;
+
+/**
+ * Runs `code` on every input, as many per request as the judge service gets to in a few seconds,
+ * telling whoever waits how far it is. Stops when the rest cannot differ (see restOfCases), or when
+ * the runs that hit the time limit used up what a submission may spend on them.
+ */
+async function executeCases(language: string, code: string, stdins: string[], limits: { timeLimitMs: number; memoryLimitMb: number }, stop?: AbortSignal, stage?: JudgeProgress["stage"]): Promise<{ runs: CaseExecution[]; source?: "remote" | "local" }> {
+  const watcher = judgeWatcher();
+  const signal = stop && watcher?.signal ? AbortSignal.any([stop, watcher.signal]) : (stop ?? watcher?.signal);
+  const report = (p: Partial<JudgeProgress> = {}) => watcher?.report({ done: runs.length, total: stdins.length, ...(stage ? { stage } : {}), ...p });
   const runs: CaseExecution[] = [];
+  const started = Date.now();
   let source: "remote" | "local" | undefined;
+  let timeouts = 0;
+  report();
   while (runs.length < stdins.length) {
-    const done = await executeOnJudge(language, code, stdins.slice(runs.length, runs.length + EXECUTE_CHUNK), limits, signal);
-    const part = done.results;
-    source = done.source;
-    runs.push(...part);
-    const rest = runs.length === part.length ? restOfCases(part.slice(0, TIMEOUTS_TO_STOP)) : null;
+    if (Date.now() - started > RUN_LIMIT_MS) throw new ActionFailure("ERROR", `判题超过 ${RUN_LIMIT_MS / 60_000} 分钟还没有完成（${runs.length} / ${stdins.length}），已停止。可以减少用例，或降低时间限制。`);
+    const part = await executeOnJudge(language, code, nextInputs(stdins, runs.length), limits, signal, runs.length ? BUDGET_MS.next : BUDGET_MS.first, () => report({ stage: "queue" }));
+    source = part.source;
+    runs.push(...part.results);
+    timeouts += part.results.filter((r) => r.verdict === "TLE").length;
+    const rest = restOfCases(runs) ?? (timeouts >= maxTimeouts(limits.timeLimitMs) ? { verdict: "TLE" as const, message: TIMEOUTS_USED_UP } : null);
     if (rest) while (runs.length < stdins.length) runs.push(rest);
+    report();
   }
   return { runs, ...(source ? { source } : {}) };
 }
@@ -204,6 +229,36 @@ export async function runOnJudge(userId: string, questionId: string, language: s
   const out: ServerRun[] = [];
   for (const c of cases) out.push(await judgeOnServer(questionId, q.key, language, code, [c]));
   return out;
+}
+
+/** A practice submission's result as the page shows it. */
+export type PracticeRun = {
+  verdict: Verdict;
+  passed: number;
+  total: number;
+  /** One per case. What a case printed is kept for the public samples and the first case that failed. */
+  cases?: CaseOutcome[];
+  /** The first case that failed, when it is a hidden one: practice shows its input and expected output. */
+  stuck?: { index: number; input: string; expected: string };
+};
+
+/** Judges a practice submission (the first 60 % of the cases) and keeps what the page shows of it. */
+export async function judgePractice(userId: string, questionId: string, language: string, code: string): Promise<PracticeRun> {
+  const { withUser } = await import("@/lib/db/core");
+  const q = await withUser(userId, (tx) => loadQuestion(tx, questionId));
+  if (!q) throw new ActionFailure("NOT_FOUND", "题目不存在或已归档。");
+  checkServerLanguage(q.key, language);
+  const cases = scoped(q, "practice");
+  if (!cases.length) throw new ActionFailure("VALIDATION", "这道题没有测试用例，无法判题。");
+  const run = await judgeOnServer(questionId, q.key, language, code, cases);
+  const { verdict, passed, total } = run;
+  if (!run.cases) return { verdict, passed, total };
+  const failed = run.cases.findIndex((c) => c.verdict !== "AC");
+  return {
+    verdict, passed, total,
+    cases: run.cases.map((c, i) => (i < q.samples.length || i === failed ? c : { verdict: c.verdict, ...(c.timeMs === undefined ? {} : { timeMs: c.timeMs }) })),
+    ...(failed >= q.samples.length ? { stuck: { index: failed, input: cases[failed].stdin, expected: cases[failed].expected } } : {}),
+  };
 }
 
 /** Runs code once on an input of the learner's own (no expected output): what it printed, or why it stopped. */
@@ -269,17 +324,33 @@ export async function judgeQuestionCode(userId: string, questionId: string, code
 
 export type CaseExecution = { verdict: "OK" | "CE" | "RE" | "TLE" | "OLE" | "NOT_UTF8"; stdout?: string; message?: string; timeMs?: number };
 
+/** How long to wait for a judge service that is running as many submissions as it can. */
+const QUEUE_MS = 90_000;
+
 /**
- * Runs an author's reference solution on inputs (no expected answers) and returns what it printed,
- * to generate expected outputs. Limits are the question's, as when judging.
+ * Runs code on inputs (no expected answers) and returns what it printed: to judge an answer, or to
+ * generate expected outputs from an author's reference solution. Limits are the question's. With a
+ * budget only the first inputs may have been run (at least one). A busy service is asked again for a while.
  */
-export async function executeOnJudge(language: string, code: string, stdins: string[], limits: { timeLimitMs: number; memoryLimitMb: number }, signal?: AbortSignal): Promise<{ results: CaseExecution[]; source?: "remote" | "local" }> {
+export async function executeOnJudge(language: string, code: string, stdins: string[], limits: { timeLimitMs: number; memoryLimitMb: number }, signal?: AbortSignal, budgetMs?: number, onQueue?: () => void): Promise<{ results: CaseExecution[]; source?: "remote" | "local" }> {
   const judge = getJudge();
   if (!judge.available || !judge.execute) throw new ActionFailure("VALIDATION", "判题服务未启用。");
   const { task: t } = task({ ...limits, comparison: "exact" }, language, stdins.map((stdin) => ({ stdin, expected: "" })));
-  const r = await judge.execute({ questionId: "authoring", language, code, task: t }, signal);
+  const stopped = () => {
+    if (signal?.aborted) throw new ActionFailure("ERROR", "判题已停止。");
+  };
+  const waiting = Date.now();
+  let r: Awaited<ReturnType<NonNullable<typeof judge.execute>>>;
+  for (let pause = 400; ; pause = Math.min(3000, pause * 1.5)) {
+    stopped();
+    r = await judge.execute({ questionId: "authoring", language, code, task: t, ...(budgetMs ? { budgetMs } : {}) }, signal);
+    stopped();
+    if (r.status !== "error" || !r.busy || Date.now() - waiting > QUEUE_MS) break;
+    onQueue?.();
+    await delay(pause * (0.75 + Math.random() / 2), undefined, { signal }).catch(() => {});
+  }
   if (r.status === "unavailable") throw new ActionFailure("VALIDATION", "判题服务未启用。");
-  if (r.status === "error") throw new ActionFailure("ERROR", `运行失败：${r.message}`);
+  if (r.status === "error") throw new ActionFailure("ERROR", r.busy ? "判题服务正忙，请稍后重试。" : `运行失败：${r.message}`);
   return { results: r.results, source: r.source };
 }
 
@@ -298,13 +369,12 @@ async function judgeWithChecker(key: CodingKey, language: string, code: string, 
   const { runs, source } = await executeCases(language, code, cases.map((c) => c.stdin), limits, signal);
   const verdicts: CaseOutcome[] = runs.map((r) => (r.verdict !== "OK" ? failedRun(r) : { verdict: "AC", output: r.stdout ?? "", ...consoleOf("", r), ...timeOf(r) }));
   const finished = cases.map((c, i) => ({ c, i, out: runs[i] })).filter((x) => x.out.verdict === "OK");
-  for (let j = 0; j < finished.length; j += EXECUTE_CHUNK) {
-    const batch = finished.slice(j, j + EXECUTE_CHUNK);
-    const judged = await executeOnJudge(checker.language, checker.code, batch.map((x) => checkerStdin(x.c, x.out.stdout ?? "")), CHECKER_LIMITS, signal);
-    batch.forEach((x, k) => {
-      const r = judged.results[k];
+  if (finished.length) {
+    const judged = await executeCases(checker.language, checker.code, finished.map((x) => checkerStdin(x.c, x.out.stdout ?? "")), CHECKER_LIMITS, signal, "check");
+    finished.forEach((x, k) => {
+      const r = judged.runs[k];
       const ran = verdicts[x.i];
-      if (r?.verdict !== "OK") return void (verdicts[x.i] = { ...ran, verdict: "WA", message: `判题程序${r?.verdict === "CE" ? "编译失败" : r?.verdict === "TLE" ? "运行超时" : "运行失败"}${r?.message ? `：${tidyMessage(r.message)}` : ""}`.slice(0, 300) });
+      if (r.verdict !== "OK") return void (verdicts[x.i] = { ...ran, verdict: "WA", message: `判题程序${r.verdict === "CE" ? "编译失败" : r.verdict === "TLE" ? "运行超时" : "运行失败"}${r.message ? `：${tidyMessage(r.message)}` : ""}`.slice(0, 300) });
       const v = checkerVerdict(r.stdout ?? "");
       verdicts[x.i] = v.accepted ? ran : { ...ran, verdict: "WA", message: v.message };
     });

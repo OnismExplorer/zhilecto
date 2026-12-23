@@ -29,7 +29,7 @@ const TXT_PATTERNS: [RegExp, "in" | "out"][] = [
   [new RegExp(`^(.+?)[-_.]${OUT_WORD}$`, "i"), "out"],
 ];
 
-export const formatBytes = (n: number) => (n < 1000 ? `${n} B` : `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)} KB`);
+export const formatBytes = (n: number) => (n < 1000 ? `${n} B` : n < 999_500 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)} KB` : `${Number((n / 1_000_000).toFixed(1))} MB`);
 
 export const naturalCompare = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 

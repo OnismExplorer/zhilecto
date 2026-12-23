@@ -111,3 +111,47 @@ describe("remote to local failover", () => {
     expect(await getJudge().execute!({ ...request, task })).toMatchObject({ status: "error", message: expect.stringContaining("JUDGE_ALLOW_INLINE_TASKS") });
   });
 });
+
+describe("running many cases with a time budget", () => {
+  const task = (n: number) => ({ languages: { cpp: 54 }, cases: Array.from({ length: n }, (_, i) => ({ stdin: `${i}`, expected: "" })), comparison: "tokens" as const, cpuSeconds: 1, wallSeconds: 4, memoryKb: 131072 });
+  const ran = (n: number) => ({ results: Array.from({ length: n }, () => ({ verdict: "OK", stdout: "1", timeMs: 3 })) });
+  /** A service that answers each request with `reply`. */
+  async function service(reply: (body: { budgetMs?: number; task: { cases: unknown[] } }) => { status: number; data: unknown }) {
+    const bodies: { budgetMs?: number; cases: number }[] = [];
+    const server = createServer((req, res) => {
+      let text = "";
+      req.on("data", (d) => (text += d));
+      req.on("end", () => {
+        const body = JSON.parse(text);
+        bodies.push({ budgetMs: body.budgetMs, cases: body.task.cases.length });
+        const { status, data } = reply(body);
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(data));
+      });
+    });
+    servers.push(server); server.listen(0, "127.0.0.1"); await once(server, "listening");
+    vi.stubEnv("JUDGE_PROVIDER", "http"); vi.stubEnv("JUDGE_URL", `http://127.0.0.1:${(server.address() as AddressInfo).port}/run`); vi.stubEnv("JUDGE_LOCAL_URL", "");
+    setJudgeForTesting(null);
+    return bodies;
+  }
+  const execute = (n: number, budgetMs?: number) => getJudge().execute!({ ...request, task: task(n), ...(budgetMs ? { budgetMs } : {}) });
+
+  it("takes the first results of many, but wants all of them without a budget", async () => {
+    await service(() => ({ status: 200, data: ran(7) }));
+    expect(await execute(200, 4000)).toMatchObject({ status: "executed", results: { length: 7 } });
+    expect(await execute(200)).toMatchObject({ status: "error" });
+    expect(await execute(5, 4000)).toMatchObject({ status: "error" });
+  });
+  it("sends an older service ten cases without a budget, and remembers that", async () => {
+    const bodies = await service((body) => (body.budgetMs ? { status: 400, data: {} } : { status: 200, data: ran(body.task.cases.length) }));
+    expect(await execute(200, 4000)).toMatchObject({ status: "executed", results: { length: 10 } });
+    expect(await execute(3, 4000)).toMatchObject({ status: "executed", results: { length: 3 } });
+    expect(bodies).toEqual([{ budgetMs: 4000, cases: 200 }, { budgetMs: undefined, cases: 10 }, { budgetMs: undefined, cases: 3 }]);
+  });
+  it("tells a busy service from a broken one", async () => {
+    await service(() => ({ status: 429, data: {} }));
+    expect(await execute(5, 4000)).toMatchObject({ status: "error", busy: true });
+    await service(() => ({ status: 500, data: {} }));
+    expect(await execute(5, 4000)).not.toHaveProperty("busy");
+  });
+});

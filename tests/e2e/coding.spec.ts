@@ -73,10 +73,10 @@ test("coding practice: samples show where the output differs, 60 % of the cases 
   await typeCode(page, "print(3)");
   await page.getByRole("button", { name: "提交", exact: true }).click();
   await expect(result).toContainText("答案错误 · 1 / 3");
-  await expect(result.getByRole("button", { name: /测试用例 1/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(result.getByRole("button", { name: /测试用例 2/ })).toHaveAttribute("aria-expanded", "true");
   await expect(result.getByLabel("期望输出")).toContainText("30");
   await expect(result.getByLabel("实际输出")).toContainText("3");
-  await expect(result.getByRole("button", { name: /测试用例 2/ })).not.toHaveAttribute("aria-expanded", "true");
+  await expect(result.getByRole("button", { name: /测试用例 3/ })).not.toHaveAttribute("aria-expanded", "true");
 
   // 自定义输入: runs the answer and the reference solution from the explanation, and compares.
   await page.getByRole("button", { name: "自定义输入" }).click();

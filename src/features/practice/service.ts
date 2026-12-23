@@ -12,8 +12,8 @@ import { DEFAULT_TIMEZONE, startOfLocalDay, startOfNextLocalDay } from "@/lib/ti
 import { questionWhere } from "@/features/questions/service";
 import { planSearch } from "@/features/search/synonyms";
 import type { QuestionFilters } from "@/features/questions/filters";
-import type { CodingCase } from "@/lib/coding-task";
-import { questionPracticeCases } from "@/features/questions/coding-judge";
+import { practiceCaseCount } from "@/lib/coding-task";
+import { questionCaseTotals } from "@/features/questions/coding-judge";
 import { itemSubmissions, type CodeSubmissionView } from "./coding";
 import { inTopicTree, questionTags, type Tag } from "@/features/taxonomy/service";
 import { questionNotes } from "@/features/questions/notes";
@@ -392,10 +392,11 @@ export type SessionItemView = {
   /** Coding: this session's submissions, newest first. */
   submissions?: CodeSubmissionView[];
   /**
-   * Coding: the test cases practice judges (the first 60 %, public samples first), for judging in
-   * the browser and for showing the case an answer is stuck on; `caseTotal` counts all of them.
+   * Coding: how many test cases practice judges (the first 60 %, public samples first) and how many
+   * there are. The cases themselves are fetched when an answer is judged in the browser (a question
+   * can have a thousand): see practiceCasesAction.
    */
-  practiceCases?: CodingCase[];
+  caseCount?: number;
   caseTotal?: number;
 };
 
@@ -421,8 +422,7 @@ async function completeIfFinished(tx: Tx, sessionId: string): Promise<boolean> {
 }
 
 /**
- * Loads a session for the practice page. Opening a paused session resumes it. Coding items carry
- * the test cases practice judges (see SessionItemView.practiceCases).
+ * Loads a session for the practice page. Opening a paused session resumes it.
  */
 export async function openSessionView(tx: Tx, sessionId: string): Promise<SessionView | null> {
   const [row] = await tx<(Omit<SessionView, "items" | "recite"> & { filterSnapshot: { recite?: boolean } | null })[]>`
@@ -482,11 +482,11 @@ export async function openSessionView(tx: Tx, sessionId: string): Promise<Sessio
   }
   const coding = items.filter((i) => i.type === "coding");
   const submissions = await itemSubmissions(tx, coding.map((i) => i.id));
+  const totals = await questionCaseTotals(tx, coding.map((i) => i.questionId));
   for (const item of coding) {
     item.submissions = submissions.get(item.id) ?? [];
-    const { cases, total } = await questionPracticeCases(tx, item.questionId);
-    item.practiceCases = cases;
-    item.caseTotal = total;
+    item.caseTotal = totals.get(item.questionId) ?? 0;
+    item.caseCount = practiceCaseCount(item.caseTotal);
   }
   return { ...session, items };
 }

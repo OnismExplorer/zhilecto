@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ActionFailure, authed } from "@/lib/action";
-import { CODING_LIMITS, EXECUTE_CHUNK } from "@/lib/coding-task";
+import { CODING_LIMITS, EXECUTE_LIMITS } from "@/lib/coding-task";
 import { CODING_LANGUAGES } from "@/lib/question-types";
 import { aiEnabled } from "@/features/ai/client";
-import { executeOnJudge, serverJudgeLanguages } from "./coding-judge";
+import { executeOnJudge, tidyMessage, serverJudgeLanguages } from "./coding-judge";
 import { withUser } from "@/lib/db";
 import { questionInput } from "@/lib/validation/schemas";
 import { NOTE_MAX, saveQuestionNote } from "./notes";
@@ -93,7 +93,10 @@ export async function caseToolsAction() {
   return authed(async (user) => ({ judgeLanguages: serverJudgeLanguages(), ai: await aiEnabled(user.id) }), { readOnly: true });
 }
 
-/** Runs a reference solution on the judge service and returns its output for each input. Records nothing. */
+/**
+ * Runs a reference solution on the judge service and returns what it printed for the first inputs
+ * (as many as it got to in a few seconds; the page asks again for the rest). Records nothing.
+ */
 export async function executeCasesAction(input: unknown) {
   return authed(
     async () => {
@@ -101,13 +104,14 @@ export async function executeCasesAction(input: unknown) {
         .object({
           language: z.enum(CODING_LANGUAGES),
           code: z.string().trim().min(1, "先写下参考解答").max(100000),
-          stdins: z.array(z.string().max(CODING_LIMITS.caseChars)).min(1).max(EXECUTE_CHUNK),
+          stdins: z.array(z.string().max(CODING_LIMITS.caseChars)).min(1).max(EXECUTE_LIMITS.cases),
           timeLimitMs: z.number().int().min(100).max(10000),
           memoryLimitMb: z.number().int().min(16).max(500),
         })
         .parse(input);
       if (!serverJudgeLanguages().includes(data.language)) throw new ActionFailure("VALIDATION", "判题服务不支持这种语言。");
-      return executeOnJudge(data.language, data.code, data.stdins, data);
+      const run = await executeOnJudge(data.language, data.code, data.stdins, data, undefined, 6000);
+      return { ...run, results: run.results.map((r) => (r.message ? { ...r, message: tidyMessage(r.message) } : r)) };
     },
     { readOnly: true },
   );

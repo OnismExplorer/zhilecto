@@ -2,7 +2,8 @@
 
 import { clsx } from "clsx";
 import { GitCompare, History, Send } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { LineDiff } from "@/components/content/line-diff";
 import { CaseResults, CodingWorkbench, judgeRouteOf, RunStatus, useRunStop, type CaseResult, type CodeValue, type JudgeSetup } from "@/components/code/coding-workbench";
@@ -13,8 +14,9 @@ import { FUNCTION_LANGUAGES } from "@/lib/coding-function";
 import { BROWSER_LANGUAGES } from "@/lib/coding-languages";
 import { PRACTICE_SHARE, VERDICT_LABEL, type CodingCase } from "@/lib/coding-task";
 import type { CodingKey, CodingLanguage } from "@/lib/question-types";
+import { callJudge, progressText } from "@/lib/judge/client";
 import { callAction } from "@/lib/result";
-import { submitCodeAction } from "../actions";
+import { practiceCasesAction, submitCodeAction } from "../actions";
 import type { CodeSubmissionView } from "../coding";
 import type { RateResult, SessionItemView } from "../service";
 import { noteStudy } from "@/features/rewards/signal";
@@ -64,17 +66,19 @@ export function CodingPractice({
 }) {
   const coding = item.answerKey as CodingKey;
   const samples = coding.samples ?? [];
-  const cases = item.practiceCases ?? [];
-  const caseCount = cases.length;
+  const caseCount = item.caseCount ?? 0;
   const route = judgeRouteOf(judge, value.language, coding);
   const auto = caseCount > 0 && !!route;
   // The reference solution in the explanation (its code stays hidden): a custom input runs it too, to compare outputs.
   const reference = answerCode(item.answerMd, coding.style === "sql" ? ["sql"] : coding.style === "function" ? FUNCTION_LANGUAGES : BROWSER_LANGUAGES.filter((l) => l !== "sql"));
   const [submissions, setSubmissions] = useState<Submission[]>(item.submissions ?? []);
   const [busy, setBusy] = useState<string | null>(null);
-  // Running in this browser: may still be stopped (nothing has been submitted yet).
+  // May still be stopped: nothing is recorded before the last case ran.
   const [stoppable, setStoppable] = useState(false);
   const stopper = useRunStop();
+  const router = useRouter();
+  // The cases to judge on in this browser, once they were needed.
+  const cases = useRef<CodingCase[] | null>(null);
   const [last, setLast] = useState<{ results: CaseResult[] | null; submission: Submission } | null>(null);
   const [hints, setHints] = useState<CodingHint[]>([]);
   const acceptedCode = submissions.find((x) => x.verdict === "AC");
@@ -84,43 +88,61 @@ export function CodingPractice({
     if (!auto) return onSelfAssess();
     let results: CaseResult[] | null = null;
     let summary: { verdict: CaseResult["verdict"]; passed: number; total: number } | undefined;
+    const signal = stopper.start();
+    setStoppable(true);
     try {
       if (route === "browser") {
-        setStoppable(true);
+        setBusy("正在准备用例…");
+        if (!cases.current) {
+          const loaded = await callAction(() => practiceCasesAction(sessionId, item.id));
+          if (!loaded.ok) return onError(loaded.message, true);
+          if (!loaded.data.length) return onError("测试用例已更新，请刷新页面后重新提交。", false);
+          cases.current = loaded.data;
+        }
+        const own = cases.current;
         setBusy(value.language === "python" ? "正在准备 Python 运行环境…" : value.language === "sql" ? "正在准备 SQLite 沙箱…" : "正在评测…");
-        const runs = await runInBrowser(value.language, value.code, cases, {
+        const runs = await runInBrowser(value.language, value.code, own, {
           timeLimitMs: coding.timeLimitMs,
           comparison: coding.comparison,
           checker: coding.checker,
           style: coding.style,
           sqlOrdered: coding.sqlOrdered,
-          signal: stopper.start(),
-          onProgress: (n) => setBusy(`正在评测 ${Math.min(n + 1, cases.length)} / ${cases.length}…`),
+          signal,
+          onProgress: (n) => setBusy(progressText({ done: Math.min(n + 1, own.length), total: own.length })),
         });
-        setStoppable(false);
         summary = summarize(runs);
-        results = caseResults(cases, samples.length, runs.map((r) => ({ verdict: r.verdict, output: r.stdout, logs: r.logs, message: r.message, timeMs: r.timeMs })));
+        const stuck = runs.findIndex((r) => r.verdict !== "AC");
+        results = caseResults(runs.map((r) => ({ ...r, output: r.stdout })), samples, stuck < 0 ? undefined : { index: stuck, input: own[stuck].stdin, expected: own[stuck].expected });
+        setStoppable(false);
+        setBusy("正在记录…");
+      } else setBusy("正在判题…");
+      const input = {
+        sessionId,
+        itemId: item.id,
+        language: value.language,
+        code: value.code,
+        viewedAnswer,
+        hinted: hints.length > 0,
+        ...rateRequest(),
+        elapsedMs: elapsedMs(),
+        ...(summary ? { result: summary } : {}),
+      };
+      const res: Awaited<ReturnType<typeof submitCodeAction>> =
+        route === "server" ? await callJudge<Submitted>("practice-submit", input, { signal, onProgress: (p) => setBusy(progressText(p)) }) : await callAction(() => submitCodeAction(input));
+      if (signal.aborted) throw new RunStopped();
+      if (!res.ok) {
+        // The cases may have been edited meanwhile: the next submission asks for them again.
+        cases.current = null;
+        return onError(res.message, res.code !== "CONFLICT");
       }
-      setBusy(route === "server" ? "正在判题…" : "正在记录…");
-      const res = await callAction(() =>
-        submitCodeAction({
-          sessionId,
-          itemId: item.id,
-          language: value.language,
-          code: value.code,
-          viewedAnswer,
-          hinted: hints.length > 0,
-          ...rateRequest(),
-          elapsedMs: elapsedMs(),
-          ...(summary ? { result: summary } : {}),
-        }),
-      );
-      if (!res.ok) return onError(res.message, res.code !== "CONFLICT");
       noteStudy();
-      if (res.data.cases) results = caseResults(cases, samples.length, res.data.cases);
+      if (res.data.cases) results = caseResults(res.data.cases, samples, res.data.stuck);
       setSubmissions((s) => [res.data.submission, ...s]);
       setLast({ results, submission: res.data.submission });
-      if (res.data.rated) onAccepted(res.data.rated, res.data.submission.attempt);
+      if (res.data.rated) {
+        onAccepted(res.data.rated, res.data.submission.attempt);
+        if (route === "server") router.refresh();
+      }
     } catch (e) {
       if (!(e instanceof RunStopped)) onError(e instanceof Error ? e.message : String(e), true);
     } finally {
@@ -180,19 +202,21 @@ export function CodingPractice({
   );
 }
 
+type Submitted = Extract<Awaited<ReturnType<typeof submitCodeAction>>, { ok: true }>["data"];
 type Outcome = { verdict: CaseResult["verdict"]; output?: string; logs?: string; message?: string; timeMs?: number };
 
 /**
  * Results of a submission: every case with its verdict; the first one it fails on (where the
- * answer is stuck) opens with its input, and its expected and actual output compared.
+ * answer is stuck) opens with its input, and its expected and actual output compared. Hidden cases
+ * are numbered after the samples, as in the editor, so a failing one is found there by its number.
  */
-function caseResults(cases: CodingCase[], sampleCount: number, outcomes: Outcome[]): CaseResult[] {
+function caseResults(outcomes: Outcome[], samples: CodingCase[], hidden?: { index: number; input: string; expected: string }): CaseResult[] {
   const stuck = outcomes.findIndex((o) => o.verdict !== "AC");
   return outcomes.map((o, i) => {
-    const label = i < sampleCount ? `样例 ${i + 1}` : `测试用例 ${i - sampleCount + 1}`;
-    const shown = i < sampleCount || i === stuck;
+    const label = i < samples.length ? `样例 ${i + 1}` : `测试用例 ${i + 1}`;
+    const shown = i < samples.length ? { input: samples[i].stdin, expected: samples[i].expected } : hidden?.index === i ? { input: hidden.input, expected: hidden.expected } : null;
     return shown
-      ? { label, verdict: o.verdict, input: cases[i]?.stdin, expected: cases[i]?.expected, actual: o.output, logs: o.logs, message: o.message, timeMs: o.timeMs, open: i === stuck }
+      ? { label, verdict: o.verdict, ...shown, actual: o.output, logs: o.logs, message: o.message, timeMs: o.timeMs, open: i === stuck }
       : { label, verdict: o.verdict, message: o.verdict === "CE" ? o.message : undefined, timeMs: o.timeMs };
   });
 }

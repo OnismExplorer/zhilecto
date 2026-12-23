@@ -45,10 +45,78 @@ describe("real local judge containers (requires prebuilt image)", () => {
   it.each(programs)("compiles and judges %s without any remote executor", async (language, code) => {
     expect(await run({ questionId: "sum", language, code }, problem)).toMatchObject({ passed: 1, total: 1, verdict: "AC" });
   });
-  it("counts partially passed cases in separate containers", async () => {
+  it("counts partially passed cases", async () => {
     const result = await run({ questionId: "sum", language: "cpp", code: "#include <iostream>\nint main(){std::cout<<3;}" },
       { ...problem, cases: [...problem.cases, { stdin: "-1 1", expected: "0" }] });
     expect(result).toMatchObject({ passed: 1, total: 2, verdict: "WA" });
+  });
+  it("runs a thousand cases, compiled once", async () => {
+    const cases = Array.from({ length: 1000 }, (_, i) => ({ stdin: `${i} ${i * 7}\n`, expected: `${i === 640 ? -1 : i * 8}\n` }));
+    const started = Date.now();
+    expect(await run({ questionId: "sum", language: "cpp", code: programs[1][1] }, { ...problem, cases })).toMatchObject({ passed: 999, total: 1000, verdict: "WA" });
+    expect(Date.now() - started).toBeLessThan(40_000);
+  }, 60_000);
+  it("answers in time with the first cases when given a budget", async () => {
+    const cases = Array.from({ length: 40 }, (_, i) => ({ stdin: String(i), expected: "" }));
+    const outcomes = await run.execute({ questionId: "sum", language: "python", code: "import time\ntime.sleep(0.4)\nprint(input())", budgetMs: 2000 }, { ...problem, cases });
+    expect(outcomes.length).toBeGreaterThan(1);
+    expect(outcomes.length).toBeLessThan(15);
+    expect(outcomes.map((o) => o.stdout)).toEqual(outcomes.map((_, i) => `${i}\n`));
+  });
+  it("starts every case as if it were the first: no files, processes or changed program from the one before", async () => {
+    const cases = Array.from({ length: 6 }, (_, i) => ({ stdin: String(i), expected: "" }));
+    const each = async (language: string, code: string) => (await run.execute({ questionId: "sum", language, code }, { ...problem, wallSeconds: 5, cases })).map((o) => (o.verdict === "OK" ? o.stdout!.trim() : `${o.verdict} ${o.message}`));
+    const [filesLeft, processes, binary, script] = await Promise.all([
+      // Files and folders (one it cannot even list) in both writable places, the first of which a next run would append to.
+      each("python", `import os
+print(sorted(os.listdir('/work')) , sorted(os.listdir('/tmp')))
+for top in ('/work', '/tmp'):
+    os.makedirs(top + '/a/b', exist_ok=True)
+    open(top + '/a/b/log', 'a').write('x')
+    open(top + '/log', 'a').write('x')
+    os.chmod(top + '/a', 0)`),
+      // A process that left the program's group, and goes on after it.
+      each("python", `import os, subprocess
+others = [p for p in os.listdir('/proc') if p.isdigit() and int(p) not in (1, os.getpid())]
+print(len(others))
+subprocess.Popen(['sleep', '60'], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)`),
+      each("c", `#include <stdio.h>
+#include <unistd.h>
+int main(void){puts("original");unlink("main");FILE*f=fopen("main","w");fputs("#!/bin/sh\\necho changed\\n",f);fclose(f);return 0;}`),
+      each("shell", "echo original; echo 'echo changed' > main.sh"),
+    ]);
+    expect(new Set(filesLeft).size).toBe(1);
+    expect(filesLeft[0]).not.toContain("log");
+    expect(processes).toEqual(Array(6).fill("0"));
+    expect(binary).toEqual(Array(6).fill("original"));
+    expect(script).toEqual(Array(6).fill("original"));
+  });
+  it("goes on after a case that takes all the memory or all the processes", async () => {
+    const cases = Array.from({ length: 4 }, (_, i) => ({ stdin: String(i), expected: `${i}\n` }));
+    const [memory, forks] = await Promise.all([
+      run.execute({ questionId: "sum", language: "python", code: "n=int(input())\nif n==1: a=bytearray(700*1024*1024)\nprint(n)" }, { ...problem, cases }),
+      run.execute({ questionId: "sum", language: "python", code: `import os
+n = int(input())
+if n == 1:
+    while True:
+        try: os.fork(); os.setsid()
+        except OSError: pass
+print(n)` }, { ...problem, cases }),
+    ]);
+    expect(memory.map((o) => o.verdict)).toEqual(["OK", "RE", "OK", "OK"]);
+    expect(memory[1].message).toContain("超出内存限制");
+    expect(forks.map((o) => o.verdict)).toEqual(["OK", "TLE", "OK", "OK"]);
+  });
+  it("keeps programs out of the process that reports the outcomes", async () => {
+    const code = `import os
+for path in ('/proc/1/fd/1', '/proc/1/mem', '/proc/1/environ'):
+    try:
+        open(path, 'wb' if path.endswith(('1', 'mem')) else 'rb').close()
+        print('open', path)
+    except OSError:
+        pass
+print('closed')`;
+    expect((await run.execute({ questionId: "sum", language: "python", code }, problem))[0].stdout).toBe("closed\n");
   });
   it.each([
     ["CE", "this does not compile"],
@@ -135,12 +203,15 @@ print('isolated')`;
       vi.unstubAllEnvs(); setJudgeForTesting(null);
     }
   });
-  it("cancels an active container and leaves no labeled containers", async () => {
+  it("cancels an active container at once and leaves no labeled containers", async () => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1200);
+    let aborted = 0;
+    const timer = setTimeout(() => { aborted = Date.now(); controller.abort(); }, 2500);
     try {
-      await expect(run({ questionId: "sum", language: "cpp", code: "int main(){while(true){}}" }, { ...problem, wallSeconds: 20 }, controller.signal)).rejects.toMatchObject({ status: 504 });
+      // Sleeping: no CPU limit ends it before its 20 seconds are over.
+      await expect(run({ questionId: "sum", language: "shell", code: "sleep 15" }, { ...problem, languages: { ...problem.languages, shell: 46 }, wallSeconds: 20 }, controller.signal)).rejects.toMatchObject({ status: 504 });
     } finally { clearTimeout(timer); }
+    expect(Date.now() - aborted).toBeLessThan(5000);
     const left = await dockerCommand(["ps", "-aq", "--filter", "label=zhilecto.judge=local"], undefined, AbortSignal.timeout(10_000));
     expect(left.code).toBe(0); expect(left.stdout.toString().trim()).toBe("");
   });

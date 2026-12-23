@@ -19,7 +19,7 @@ import { LIMITS } from "@/lib/validation/limits";
 import { DIFFICULTIES, DIFFICULTY_LABEL, type Difficulty } from "@/lib/validation/schemas";
 import { searchKnowledgeAction } from "@/features/knowledge/actions";
 import { createQuestionAction, updateQuestionAction } from "../actions";
-import type { QuestionDetail } from "../service";
+import type { EditableQuestion } from "../service";
 import { EMPTY_QUESTION, questionToFormValues, typeFieldsToPayload, type QuestionFormValues } from "../form-values";
 import { TypeEditor } from "./type-editor";
 
@@ -32,7 +32,7 @@ function toPayload(v: QuestionFormValues) {
   return { ...rest, ...typeFieldsToPayload({ ...EMPTY_QUESTION, ...v }), knowledgeIds: knowledge.map((k) => k.id) };
 }
 
-type Conflict = { server: QuestionDetail };
+type Conflict = { server: EditableQuestion };
 
 export function QuestionForm({
   mode,
@@ -96,7 +96,7 @@ export function QuestionForm({
     form.setStatus({ kind: "error", message: res.code === "VALIDATION" ? "请修正标记的字段" : res.message });
     if (res.fieldErrors) setErrors(res.fieldErrors);
     if (res.code === "CONFLICT" && res.server) {
-      setConflict({ server: res.server as QuestionDetail });
+      setConflict({ server: res.server as EditableQuestion });
     } else if (res.code === "UNAUTHENTICATED") {
       setFormError({ message: res.message, auth: true });
     } else if (res.code !== "VALIDATION") {
@@ -304,7 +304,7 @@ export function QuestionForm({
         )}
       </div>
 
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper/95 px-4 pt-3 pb-9 backdrop-blur md:pb-3 sm:mx-0 sm:rounded-2xl sm:border sm:bg-surface/95 sm:px-5 md:bottom-4">
+      <div data-action-bar="" className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper/95 px-4 pt-3 pb-9 backdrop-blur md:pb-3 sm:mx-0 sm:rounded-2xl sm:border sm:bg-surface/95 sm:px-5 md:bottom-4">
         <SaveStatus status={form.status} />
         <div className="ml-auto flex gap-2">
           <Button variant="ghost" onClick={() => router.back()}>

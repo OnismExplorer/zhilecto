@@ -756,7 +756,7 @@ export function PracticeRunner({
             ) : (
               <div>
                 <p className="mb-3 text-center text-xs text-ink-3">
-                  {(current.practiceCases?.length ?? 0) === 0
+                  {(current.caseCount ?? 0) === 0
                     ? "这道题没有测试用例：提交代码后对照参考答案自评"
                     : viewedAnswer[current.id]
                       ? "已查看参考答案：之后通过记为「不会」"

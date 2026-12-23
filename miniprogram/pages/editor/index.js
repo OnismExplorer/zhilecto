@@ -30,6 +30,8 @@ function initial(kind, item = {}) {
     codeLanguage: key?.language || "javascript", starter: key?.starter || "",
     samplesText: key?.samples?.length ? JSON.stringify(key.samples, null, 2) : "",
     judgeCasesText: item.judgeCases?.length ? JSON.stringify(item.judgeCases, null, 2) : "",
+    // Too many to edit here: they are not sent, and saving leaves them as they are.
+    caseCount: item.caseCount || 0,
   };
 }
 
@@ -58,7 +60,7 @@ function toInput(form, kind, originalOptions) {
   };
   else if (type === "coding") {
     try {
-      question.judgeCases = form.judgeCasesText ? JSON.parse(form.judgeCasesText) : [];
+      if (!form.caseCount) question.judgeCases = form.judgeCasesText ? JSON.parse(form.judgeCasesText) : [];
       question.answerKey = {
         ...form.codingKey, language: form.codeLanguage, starter: form.starter,
         samples: form.samplesText ? JSON.parse(form.samplesText) : [],

@@ -7,7 +7,8 @@ export const problemSchema = z.object({
   cpuSeconds: z.number().positive().max(10).default(2),
   wallSeconds: z.number().positive().max(20).default(5),
   memoryKb: z.number().int().min(16000).max(512000).default(256000),
-  cases: z.array(z.object({ stdin: z.string().max(65536), expected: z.string().max(65536) }).strict()).min(1).max(50),
+  // An input can be longer than a question's own (65536 characters): a custom checker's holds a case's input, output and answer.
+  cases: z.array(z.object({ stdin: z.string().max(400_000), expected: z.string().max(65536) }).strict()).min(1).max(1000),
 }).strict();
 export const catalogSchema = z.record(z.string().min(1).max(100), problemSchema);
 
@@ -18,6 +19,12 @@ export const requestSchema = z.object({
   taskHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   // Only a trusted, authenticated app server may supply a DB-authored task.
   task: problemSchema.optional(),
+  /**
+   * /execute only: how long to go on starting cases. The answer then holds the outcomes of the
+   * first cases (at least one), and the caller asks again for the rest. It also ends early where the
+   * rest cannot differ (see restOfCases). Without it every case gets an outcome.
+   */
+  budgetMs: z.number().int().min(100).max(60_000).optional(),
 }).strict();
 
 export type Catalog = z.output<typeof catalogSchema>;
@@ -31,6 +38,7 @@ export type ExecVerdict = "OK" | "CE" | "RE" | "TLE" | "OLE" | "NOT_UTF8";
  * learner, never compared. `timeMs`: how long it ran, when the executor says.
  */
 export type ExecOutcome = { verdict: ExecVerdict; stdout?: string; message?: string; timeMs?: number };
+/** The outcome of each case, in order; only of the first ones when the request has a `budgetMs`. */
 export type Execute = (request: Submission, problem: Catalog[string], signal?: AbortSignal) => Promise<ExecOutcome[]>;
 
 export class JudgeFailure extends Error {
@@ -71,7 +79,14 @@ export const NOT_RUN = `前 ${TIMEOUTS_TO_STOP} 个用例都超时，没有再�
  */
 export function restOfCases(done: ExecOutcome[]): ExecOutcome | null {
   if (done[0]?.verdict === "CE") return done[0];
-  return done.length === TIMEOUTS_TO_STOP && done.every((o) => o.verdict === "TLE") ? { verdict: "TLE", message: NOT_RUN } : null;
+  const first = done.slice(0, TIMEOUTS_TO_STOP);
+  return first.length === TIMEOUTS_TO_STOP && first.every((o) => o.verdict === "TLE") ? { verdict: "TLE", message: NOT_RUN } : null;
+}
+
+/** Outcomes for every case: those that ran, then the same one for the rest when they cannot differ. */
+export function withRest(ran: ExecOutcome[], total: number): ExecOutcome[] {
+  const rest = ran.length < total ? restOfCases(ran) : null;
+  return rest ? [...ran, ...Array.from({ length: total - ran.length }, () => ({ ...rest }))] : ran;
 }
 
 /** Decodes base64 program output: OLE beyond the case size limit, NOT_UTF8 for binary output. */

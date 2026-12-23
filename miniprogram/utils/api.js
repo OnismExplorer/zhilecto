@@ -100,6 +100,8 @@ function decode(response, sentToken) {
   throw Object.assign(new Error(errors.join("；") || result?.message || "服务暂时无法完成操作，请重试。"), result || {});
 }
 
+const JUDGED = ["practice-code-run", "practice-code-submit", "exam-submit"];
+
 function send(operation, body = null, extra = {}) {
   return new Promise((resolve, reject) => {
     const current = token();
@@ -107,7 +109,8 @@ function send(operation, body = null, extra = {}) {
       url: endpoint(operation),
       method: "POST",
       data: body instanceof ArrayBuffer ? body : JSON.stringify(body),
-      timeout: 60000,
+      // Judging a question's cases can take minutes; everything else answers at once.
+      timeout: JUDGED.includes(operation) ? 300000 : 60000,
       header: { ...authHeader(), "Content-Type": "application/json", ...extra },
       success(response) {
         try { resolve(decode(response, current)); } catch (error) { reject(error); }

@@ -8,7 +8,7 @@
 
 1. **个人 / 小规模**：SQLite 即可，`DATABASE_DRIVER=sqlite`，把 `SQLITE_PATH` 放在持久化磁盘上。只运行 **一个** 应用进程（写入按进程串行化，实时推送在进程内）。
 2. **托管 / 多实例**：PostgreSQL ≥ 15（自建、Supabase、Neon、RDS 等）。创建 schema 所有者与应用角色（参考 `db/bootstrap-local.sql`，强密码，应用角色不授予 `BYPASSRLS`）。多实例之间通过 `LISTEN/NOTIFY` 实时推送。
-3. 设置环境变量，执行 `npm ci && npm run db:migrate && npm run build`，运行 `npm start`（`PORT` 可改端口），前置 HTTPS 反向代理并设置 `APP_URL`。反向代理需允许 `/api/events` 的长连接（SSE，已带 `X-Accel-Buffering: no`）。
+3. 设置环境变量，执行 `npm ci && npm run db:migrate && npm run build`，运行 `npm start`（`PORT` 可改端口），前置 HTTPS 反向代理并设置 `APP_URL`。反向代理需允许 `/api/events`（SSE）和 `/api/judge/`（判题进度，最长约 10 分钟）的长连接，并且不缓冲它们的响应（两者都已带 `X-Accel-Buffering: no`，判题时每 10 秒发送一次空行保持连接）。
 4. 用 `npm run user -- create ...` 创建账号，或开启 GitHub 登录。
 5. 运维：`GET /api/health` 在应用与数据库连接正常时返回 200（否则 503），Docker 镜像已据此配置 `HEALTHCHECK`，负载均衡也可用它探活。服务器处理请求时的错误与浏览器上报的内容安全策略拦截记录在「管理后台 → 错误日志」（保留 30 天），错误页显示的「错误编号」可以直接搜索；配置发信后，错误在短时间内明显增多会邮件提醒管理员（`ERROR_ALERT_THRESHOLD`）。「管理后台 → 系统状态」汇总应用版本与提交、数据库版本与大小、未执行的迁移、每个定时任务最近一次的结果、备份，以及邮件、推送、判题、AI、登录方式是否可用（镜像里没有 git，构建时用 `--build-arg APP_COMMIT=$(git rev-parse --short HEAD)` 带上提交号）。经 HTTPS 访问时附带 HSTS。用 `npm run db:backup` 定时做数据库级备份。
 6. 费用依赖：一台 Node.js 主机（+ 可选的 PostgreSQL 实例）。可选的第三方服务：GitHub OAuth（免费）、Anthropic API（按量计费，仅在使用 AI 助手时产生费用）。没有分析或追踪 SDK。
