@@ -9,6 +9,7 @@ import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
+import { SynonymHint } from "@/features/search/components/synonym-hint";
 import { requireUser } from "@/lib/auth/session";
 import { withUser } from "@/lib/db";
 import { describeDue } from "@/lib/time";
@@ -71,6 +72,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/questi
         topics={nestedTopics(topics).map((t) => ({ value: t.id, label: t.label }))}
         tags={tags.map((t) => ({ value: t.id, label: t.name }))}
       />
+      <SynonymHint synonyms={list.synonyms} />
       {list.partial && (
         <Alert tone="info" className="mb-4">
           没有同时包含所有关键词（{list.terms.join("、")}）的题目，下面按匹配程度列出部分匹配的结果。
@@ -120,9 +122,9 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/questi
               <Link href={`/questions/${q.id}`} transitionTypes={NAV_FORWARD} className="group block min-w-0 flex-1 px-3 py-4 sm:px-4">
                 <p className="line-clamp-2 text-body font-medium leading-relaxed text-ink group-hover:text-pine">
                   {q.starredAt && <Star className="mr-1.5 mb-0.5 inline size-3.5 fill-hard text-hard" aria-label="已收藏" />}
-                  <Highlight text={mdToPlain(q.prompt, 300)} terms={list.terms} />
+                  <Highlight text={mdToPlain(q.prompt, 300)} terms={list.marks} />
                 </p>
-                {q.match && <MatchLine match={q.match} terms={list.terms} className="mt-1.5" />}
+                {q.match && <MatchLine match={q.match} terms={list.marks} className="mt-1.5" />}
                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-ink-3">
                   {q.type !== "essay" && <Badge tone="outline">{TYPE_LABEL[q.type]}</Badge>}
                   <TaxonomyLabel kind="topic" name={q.topicName ?? "未分类"} color={q.topicColor} />

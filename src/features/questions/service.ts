@@ -6,7 +6,8 @@ import { LIMITS } from "@/lib/validation/limits";
 import type { Difficulty, QuestionData } from "@/lib/validation/schemas";
 import { ensureTags, ensureTopic, inTopicTree, type Tag } from "@/features/taxonomy/service";
 import type { LabelColor } from "@/lib/taxonomy";
-import { matchSnippet, searchTerms, type MatchSnippet } from "@/lib/search";
+import { matchSnippet, searchPlan, type MatchSnippet, type SearchPlan } from "@/lib/search";
+import { planSearch } from "@/features/search/synonyms";
 import { mdToPlain } from "@/lib/plain-text";
 import type { AnswerKey, ChoiceOption, QuestionType } from "@/lib/question-types";
 import { searchPage } from "@/lib/search-page";
@@ -92,13 +93,19 @@ function termMatch(tx: Tx, term: string) {
 
 /**
  * WHERE clause for the question filters (shared by the list and by filtered practice).
- * Search requires every term (`partial` relaxes this to any term, for the fallback).
+ * Search requires every term or a synonym of it (`partial` relaxes this to any, for the fallback);
+ * `plan` is the query with the account's synonyms (see planSearch).
  */
-export function questionWhere(tx: Tx, f: Omit<QuestionFilters, "page" | "sort">, partial = false) {
+export function questionWhere(tx: Tx, f: Omit<QuestionFilters, "page" | "sort">, { partial = false, plan }: { partial?: boolean; plan?: SearchPlan } = {}) {
   const conds = [tx.owner("q"), f.status === "archived" ? tx`q.archived_at IS NOT NULL` : tx`q.archived_at IS NULL`];
   if (f.q) {
-    const terms = searchTerms(f.q).map((t) => termMatch(tx, t));
-    conds.push(partial ? tx`(${tx.join(terms, " OR ")})` : tx.join(terms, " AND "));
+    const each = (list: string[], sep: string) => tx.join(list.map((t) => termMatch(tx, t)), sep);
+    const p = plan ?? searchPlan(f.q);
+    conds.push(
+      partial
+        ? tx`(${each(p.marks, " OR ")})`
+        : tx.join(p.groups.map((g) => (g.alts.length ? tx`((${each(g.typed, " AND ")}) OR ${each(g.alts, " OR ")})` : each(g.typed, " AND "))), " AND "),
+    );
   }
   if (f.starred) conds.push(tx`q.starred_at IS NOT NULL`);
   if (f.plan) conds.push(inTopicTree(tx, "q.topic_id", tx`SELECT topic_id FROM study_plan_topics WHERE ${tx.owner()} AND plan_id = ${f.plan}`));
@@ -124,17 +131,22 @@ export function questionWhere(tx: Tx, f: Omit<QuestionFilters, "page" | "sort">,
 export type QuestionList = {
   items: QuestionListItem[];
   total: number;
-  /** Search keywords used for matching and highlighting. */
+  /** Search keywords as typed. */
   terms: string[];
+  /** What to highlight: the keywords and their synonyms. */
+  marks: string[];
+  /** Synonyms the search also looked for. */
+  synonyms: string[];
   /** No question contained every keyword; these match some of them, best first. */
   partial: boolean;
 };
 
 export async function listQuestions(tx: Tx, f: QuestionFilters): Promise<QuestionList> {
-  const terms = f.q ? searchTerms(f.q) : [];
-  if (terms.length) {
+  const plan = f.q ? await planSearch(tx, f.q) : null;
+  if (plan) {
+    const { terms, marks, synonyms } = plan;
     const found = await searchPage<Omit<QuestionListItem, "tags">>(tx, {
-      terms, fields: FIELD_WEIGHTS,
+      plan, fields: FIELD_WEIGHTS,
       select: tx`q.id, q.type, substr(COALESCE(NULLIF(q.title,''),q.prompt), 1, 280) AS prompt, q.difficulty, q.topic_id, t.name AS topic_name, t.color AS topic_color,
         q.updated_at, q.created_at, q.archived_at, q.starred_at, rs.last_rating, rs.due_at`,
       from: tx`questions q LEFT JOIN topics t ON t.id = q.topic_id LEFT JOIN review_states rs ON rs.question_id = q.id`,
@@ -145,7 +157,7 @@ export async function listQuestions(tx: Tx, f: QuestionFilters): Promise<Questio
         : f.sort === "created" ? "h.created_at DESC, h.id" : "h.updated_at DESC, h.id"),
       page: f.page, pageSize: f.size ?? LIMITS.pageSize,
     });
-    return { ...found, terms, items: await attachMatches(tx, await attachTags(tx, found.items), terms) };
+    return { ...found, terms, marks, synonyms, items: await attachMatches(tx, await attachTags(tx, found.items), marks) };
   }
   const [{ total }] = await tx<{ total: number }[]>`
       SELECT count(*) AS total FROM questions q
@@ -170,7 +182,7 @@ export async function listQuestions(tx: Tx, f: QuestionFilters): Promise<Questio
       LIMIT ${f.size ?? LIMITS.pageSize} OFFSET ${(f.page - 1) * (f.size ?? LIMITS.pageSize)}`;
   };
   const rows = total ? await run() : [];
-  return { items: await attachTags(tx, rows), total, terms, partial: false };
+  return { items: await attachTags(tx, rows), total, terms: [], marks: [], synonyms: [], partial: false };
 }
 
 /** Search hits outside the prompt shown (in the full prompt, key points or answer), for this page only. */

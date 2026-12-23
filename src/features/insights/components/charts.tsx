@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { TYPE_LABEL, type QuestionType } from "@/lib/question-types";
 import { Tooltip } from "@/components/ui/tooltip";
+import { ChartEmpty } from "@/components/ui/empty-state";
 
 /** Accuracy per question type: horizontal bars (one hue), value always printed. */
 export function AccuracyBars({ rows }: { rows: { type: QuestionType; answered: number; accuracy: number }[] }) {
@@ -15,7 +16,7 @@ export function AccuracyBars({ rows }: { rows: { type: QuestionType; answered: n
           <Tooltip key={r.type} content={`${TYPE_LABEL[r.type]}：${r.answered} 次作答，正确率 ${pct}%`}>
           <li className="grid grid-cols-[4.5rem_1fr_3.5rem] items-center gap-3 text-sm">
             <span className="truncate text-ink-2">{TYPE_LABEL[r.type]}</span>
-            <span className="relative h-2.5 overflow-hidden rounded-full bg-paper-2" aria-hidden="true">
+            <span className="relative h-2.5 overflow-hidden rounded-full bg-wash-3" aria-hidden="true">
               <span className="animate-grow absolute inset-y-0 left-0 origin-left rounded-full bg-pine" style={{ width: `${pct}%`, animationDelay: `${150 + i * 70}ms` }} />
             </span>
             <span className="tabular text-right">
@@ -51,11 +52,11 @@ export function ExamTrend({ points }: { points: { id: string; title: string; dat
       </div>
       <div className="relative h-44" onPointerLeave={() => setHover(null)}>
         {[0, 50, 100].map((g) => (
-          <div key={g} className="absolute inset-x-0 border-t border-dashed border-line" style={{ bottom: `${g}%` }}>
-            <span className="tabular absolute -top-2 -left-0.5 -translate-x-full pr-1 text-3xs text-ink-3">{g}</span>
+          <div key={g} className="absolute inset-x-0 ml-6 border-t border-dashed border-line" style={{ bottom: `${g}%` }}>
+            <span className="tabular absolute -top-2 -left-1 -translate-x-full text-3xs text-ink-3">{g}</span>
           </div>
         ))}
-        <div className="absolute inset-0 ml-4 flex items-end gap-1.5">
+        <div className="absolute inset-0 ml-6 flex items-end gap-1.5">
           {points.map((p, i) => {
             const pct = p.score === null ? 0 : Math.round(p.score * 100);
             return (
@@ -71,13 +72,13 @@ export function ExamTrend({ points }: { points: { id: string; title: string; dat
                   className="animate-grow block w-full max-w-9 origin-bottom rounded-t-sm transition-colors"
                   style={{ height: `${Math.max(pct, 2)}%`, background: hover === i ? "var(--pine)" : "var(--rate-2)", animationName: "zl-grow-y", animationDelay: `${120 + i * 50}ms` }}
                 />
-                {i === points.length - 1 && p.score !== null && <span className="tabular absolute -top-4 text-2xs font-medium text-ink">{pct}%</span>}
+                {i === points.length - 1 && p.score !== null && <span className="tabular absolute text-2xs font-medium text-ink" style={{ bottom: `calc(${Math.max(pct, 2)}% + 2px)` }}>{pct}%</span>}
               </Link>
             );
           })}
         </div>
         {hover !== null && points[hover] && (
-          <div className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full rounded-xl border border-line bg-surface px-3 py-2 text-xs shadow-float" style={{ left: `calc(1rem + ${((hover + 0.5) / points.length) * 100}% - ${((hover + 0.5) / points.length) * 1}rem)` }}>
+          <div className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full rounded-xl border border-line bg-surface px-3 py-2 text-xs shadow-float" style={{ left: `calc(1.5rem + ${((hover + 0.5) / points.length) * 100}% - ${((hover + 0.5) / points.length) * 1.5}rem)` }}>
             <div className="max-w-48 truncate font-medium text-ink">{points[hover].title}</div>
             <div className="tabular text-ink-3">
               {points[hover].date} · {points[hover].score === null ? "待自评" : `${Math.round(points[hover].score! * 100)}%`} · {points[hover].total} 道
@@ -85,9 +86,9 @@ export function ExamTrend({ points }: { points: { id: string; title: string; dat
           </div>
         )}
       </div>
-      <div className="mt-1 ml-4 flex justify-between text-3xs text-ink-3">
+      <div className={`mt-1 ml-6 flex text-3xs text-ink-3 ${points.length > 1 ? "justify-between" : "justify-center"}`}>
         <span>{points[0]?.date}</span>
-        <span>{points.at(-1)?.date}</span>
+        {points.length > 1 && <span>{points.at(-1)?.date}</span>}
       </div>
     </div>
   );
@@ -116,11 +117,13 @@ export function ForecastChart({ days, overdue, newRemaining, dailyNewLimit }: { 
   const h = hover !== null ? days[hover] : null;
   const pos = hover !== null ? ((hover + 0.5) / days.length) * 100 : 0;
 
+  const planned = totals.some((n) => n > 0);
+
   return (
     <div className="[--forecast-cards:color-mix(in_oklab,var(--pine)_38%,var(--surface))]">
       <dl className="mb-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
         <Stat label="今天" value={`${totals[0]} 道`} hint={overdue ? `含逾期 ${overdue}` : "没有逾期"} />
-        <Stat label="未来 7 天" value={`${week} 道`} hint={`日均 ${week / 7 >= 10 ? Math.round(week / 7) : (week / 7).toFixed(1)}`} />
+        <Stat label="未来 7 天" value={`${week} 道`} hint={week ? `日均 ${week / 7 >= 10 ? Math.round(week / 7) : (week / 7).toFixed(1)}` : "暂无安排"} />
         <Stat label="最忙的一天" value={totals[peak] ? `${totals[peak]} 道` : "—"} hint={totals[peak] ? `${dayLabel(days[peak].date)} ${weekday(days[peak].date)}` : "暂无安排"} />
         <Stat label="未学的新题" value={`${newRemaining} 道`} hint={newRemaining ? (newDays ? `每日 ${dailyNewLimit} 道约 ${newDays} 天学完` : "每日新题上限为 0") : "全部学过"} />
       </dl>
@@ -136,55 +139,61 @@ export function ForecastChart({ days, overdue, newRemaining, dailyNewLimit }: { 
           </span>
         </div>
       )}
-      <div className="relative h-44" onPointerLeave={() => setHover(null)}>
-        {[0, 0.5, 1].map((g) => (
-          <div key={g} className="absolute inset-x-0 ml-6 border-t border-dashed border-line" style={{ bottom: `${g * 100}%` }}>
-            <span className="tabular absolute -top-2 -left-1 -translate-x-full text-3xs text-ink-3">{Math.round(top * g)}</span>
-          </div>
-        ))}
-        <div className="absolute inset-0 ml-6 flex items-end gap-[2px] sm:gap-1" role="list" aria-label="未来 30 天每天的复习量">
-          {days.map((d, i) => {
-            const total = d.questions + d.cards;
-            return (
-              <span
-                key={d.date}
-                role="listitem"
-                tabIndex={0}
-                onPointerEnter={() => setHover(i)}
-                onFocus={() => setHover(i)}
-                onBlur={() => setHover(null)}
-                aria-label={`${dayLabel(d.date)} ${weekday(d.date)}：题目 ${d.questions} 道${hasCards ? `，知识卡片 ${d.cards} 张` : ""}`}
-                className="flex h-full min-w-0 flex-1 flex-col items-stretch justify-end rounded-t-sm outline-none focus-visible:ring-2 focus-visible:ring-pine/40"
-              >
-                <span
-                  className="animate-grow flex origin-bottom flex-col justify-end gap-[2px] transition-opacity"
-                  style={{ height: `${(total / top) * 100}%`, animationName: "zl-grow-y", animationDelay: `${80 + i * 18}ms`, opacity: hover === null || hover === i ? 1 : 0.45 }}
-                >
-                  {d.cards > 0 && <span className="rounded-t-sm" style={{ flexGrow: d.cards, background: "var(--forecast-cards)" }} />}
-                  {d.questions > 0 && <span className={d.cards ? "" : "rounded-t-sm"} style={{ flexGrow: d.questions, background: i === 0 && overdue ? "var(--hard)" : "var(--pine)" }} />}
-                </span>
-              </span>
-            );
-          })}
-        </div>
-        {h && (
-          // Anchored by the same share of its own width as its position, so it never leaves the chart.
-          <div className="pointer-events-none absolute -top-2 z-10 -translate-y-full rounded-xl border border-line bg-surface px-3 py-2 text-xs whitespace-nowrap shadow-float" style={{ left: `calc(1.5rem + (100% - 1.5rem) * ${pos / 100})`, transform: `translate(-${pos}%, -100%)` }}>
-            <div className="font-medium text-ink">
-              {hover === 0 ? "今天" : dayLabel(h.date)} · {weekday(h.date)}
+      {planned ? (
+        <>
+          <div className="relative h-44" onPointerLeave={() => setHover(null)}>
+            {[0, 0.5, 1].map((g) => (
+              <div key={g} className="absolute inset-x-0 ml-6 border-t border-dashed border-line" style={{ bottom: `${g * 100}%` }}>
+                <span className="tabular absolute -top-2 -left-1 -translate-x-full text-3xs text-ink-3">{Math.round(top * g)}</span>
+              </div>
+            ))}
+            <div className="absolute inset-0 ml-6 flex items-end gap-[2px] sm:gap-1" role="list" aria-label="未来 30 天每天的复习量">
+              {days.map((d, i) => {
+                const total = d.questions + d.cards;
+                return (
+                  <span
+                    key={d.date}
+                    role="listitem"
+                    tabIndex={0}
+                    onPointerEnter={() => setHover(i)}
+                    onFocus={() => setHover(i)}
+                    onBlur={() => setHover(null)}
+                    aria-label={`${dayLabel(d.date)} ${weekday(d.date)}：题目 ${d.questions} 道${hasCards ? `，知识卡片 ${d.cards} 张` : ""}`}
+                    className="flex h-full min-w-0 flex-1 flex-col items-stretch justify-end rounded-t-sm outline-none focus-visible:ring-2 focus-visible:ring-pine/40"
+                  >
+                    <span
+                      className="animate-grow flex origin-bottom flex-col justify-end gap-[2px] transition-opacity"
+                      style={{ height: `${(total / top) * 100}%`, animationName: "zl-grow-y", animationDelay: `${80 + i * 18}ms`, opacity: hover === null || hover === i ? 1 : 0.45 }}
+                    >
+                      {d.cards > 0 && <span className="rounded-t-sm" style={{ flexGrow: d.cards, background: "var(--forecast-cards)" }} />}
+                      {d.questions > 0 && <span className={d.cards ? "" : "rounded-t-sm"} style={{ flexGrow: d.questions, background: i === 0 && overdue ? "var(--hard)" : "var(--pine)" }} />}
+                    </span>
+                  </span>
+                );
+              })}
             </div>
-            <div className="tabular text-ink-2">
-              题目 {h.questions} 道{hover === 0 && overdue ? `（含逾期 ${overdue}）` : ""}
-              {hasCards && ` · 知识卡片 ${h.cards} 张`}
-            </div>
+            {h && (
+              // Anchored by the same share of its own width as its position, so it never leaves the chart.
+              <div className="pointer-events-none absolute -top-2 z-10 -translate-y-full rounded-xl border border-line bg-surface px-3 py-2 text-xs whitespace-nowrap shadow-float" style={{ left: `calc(1.5rem + (100% - 1.5rem) * ${pos / 100})`, transform: `translate(-${pos}%, -100%)` }}>
+                <div className="font-medium text-ink">
+                  {hover === 0 ? "今天" : dayLabel(h.date)} · {weekday(h.date)}
+                </div>
+                <div className="tabular text-ink-2">
+                  题目 {h.questions} 道{hover === 0 && overdue ? `（含逾期 ${overdue}）` : ""}
+                  {hasCards && ` · 知识卡片 ${h.cards} 张`}
+                </div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <div className="mt-1 ml-6 flex justify-between text-3xs text-ink-3" aria-hidden="true">
-        {[0, 7, 14, 21, days.length - 1].map((i) => (
-          <span key={i}>{i === 0 ? "今天" : dayLabel(days[i].date)}</span>
-        ))}
-      </div>
+          <div className="mt-1 ml-6 flex justify-between text-3xs text-ink-3" aria-hidden="true">
+            {[0, 7, 14, 21, days.length - 1].map((i) => (
+              <span key={i}>{i === 0 ? "今天" : dayLabel(days[i].date)}</span>
+            ))}
+          </div>
+        </>
+      ) : (
+        <ChartEmpty>还没有安排复习。学过的题会按掌握程度排到之后的日子，在这里看到每天的量。</ChartEmpty>
+      )}
       {overdue > 0 && <p className="mt-3 text-xs text-ink-3">今天的柱子以橙色显示，表示其中有逾期未复习的题目。</p>}
       <table className="sr-only">
         <caption>未来 30 天复习量</caption>

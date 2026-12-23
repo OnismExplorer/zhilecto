@@ -9,10 +9,10 @@ import { Highlight, MatchLine } from "@/components/content/highlight";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
+import { SynonymHint } from "@/features/search/components/synonym-hint";
 import { requireUser } from "@/lib/auth/session";
 import { withUser } from "@/lib/db";
 import { LIMITS } from "@/lib/validation/limits";
-import { FilterBar } from "@/features/questions/components/filter-bar";
 import { knowledgeFilterQuery, parseKnowledgeFilters } from "@/features/knowledge/filters";
 import { listKnowledge } from "@/features/knowledge/service";
 import { listTags, listTopics } from "@/features/taxonomy/service";
@@ -47,7 +47,7 @@ export default async function KnowledgePage({ searchParams }: PageProps<"/knowle
             <Link href="/knowledge/quick" className={buttonClass("secondary")}>
               <Timer className="size-4" aria-hidden="true" />3 分钟速览
             </Link>
-            <Link href="/manage/import?type=batch" className={buttonClass("ghost")}>
+            <Link href="/manage/import?type=batch" className={buttonClass("ghost", "md", "max-sm:hidden")}>
               <FileUp className="size-4" aria-hidden="true" />
               导入
             </Link>
@@ -67,7 +67,7 @@ export default async function KnowledgePage({ searchParams }: PageProps<"/knowle
           .map((t) => ({ id: t.id, name: t.label, color: t.color, count: t.total }))}
         tags={tags.filter((t) => t.knowledgeCount > 0 || t.id === f.tag).map((t) => ({ id: t.id, name: t.name, color: t.color, count: t.knowledgeCount }))}
       />
-      <FilterBar topics={[]} showMastery={false} showSort={false} showType={false} placeholder="搜索标题、总结或正文" />
+      <SynonymHint synonyms={list.synonyms} />
       {list.partial && (
         <Alert tone="info" className="mb-4">
           没有同时包含所有关键词（{list.terms.join("、")}）的知识点，下面按匹配程度列出部分匹配的结果。
@@ -106,13 +106,13 @@ export default async function KnowledgePage({ searchParams }: PageProps<"/knowle
                 <ViewTransition name={`knowledge-title-${k.id}`} share="zl-morph" default="none">
                   <span className="text-base font-semibold leading-snug group-hover:text-pine">
                     {k.starredAt && <Star className="mr-1.5 mb-0.5 inline size-3.5 fill-hard text-hard" aria-label="已收藏" />}
-                    <Highlight text={k.title} terms={list.terms} />
+                    <Highlight text={k.title} terms={list.marks} />
                   </span>
                 </ViewTransition>
                 <span className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-ink-3">
-                  {k.summary ? <Highlight text={k.summary} terms={list.terms} /> : "（未填写总结）"}
+                  {k.summary ? <Highlight text={k.summary} terms={list.marks} /> : "（未填写总结）"}
                 </span>
-                {k.match && <MatchLine match={k.match} terms={list.terms} className="mt-1.5" />}
+                {k.match && <MatchLine match={k.match} terms={list.marks} className="mt-1.5" />}
                 <span className="mt-auto flex items-center gap-2 pt-4 text-xs text-ink-3">
                   <TaxonomyLabel kind="topic" name={k.topicName ?? "未分类"} color={k.topicColor} />
                   {k.questionCount > 0 && <span>关联 {k.questionCount} 道题</span>}

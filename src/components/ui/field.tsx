@@ -1,7 +1,7 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Children, cloneElement, isValidElement, useState, type InputHTMLAttributes, type ReactElement, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { Children, cloneElement, isValidElement, useState, type InputHTMLAttributes, type ReactElement, type ReactNode, type Ref, type TextareaHTMLAttributes } from "react";
 
 export { controlClass } from "./control";
 import { controlClass } from "./control";
@@ -53,18 +53,25 @@ export function Field({
       </div>
       {control}
       {error ? (
-        <p className="flex animate-reveal items-start gap-1.5 text-meta text-again" role="alert" id={messageId}>
-          <span className="mt-[3px] flex size-3.5 shrink-0 items-center justify-center rounded-full bg-again text-3xs font-bold leading-none text-surface" aria-hidden="true">
-            !
-          </span>
-          {error}
-        </p>
+        <FieldError id={messageId}>{error}</FieldError>
       ) : hint ? (
         <p className="text-meta text-ink-3" id={messageId}>
           {hint}
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** The message under a control that needs fixing (Field shows it; groups without a Field use it directly). */
+export function FieldError({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <p className="mt-0.5 flex animate-reveal items-start gap-1.5 text-meta text-again" role="alert" id={id}>
+      <span className="mt-[3px] flex size-3.5 shrink-0 items-center justify-center rounded-full bg-again text-3xs font-bold leading-none text-surface" aria-hidden="true">
+        !
+      </span>
+      {children}
+    </p>
   );
 }
 
@@ -97,7 +104,7 @@ const lengthOf = (v: unknown) => (typeof v === "string" ? v.length : typeof v ==
  * once full, in red); `showCount={false}` turns that off. With a count, `wrapperClassName` sizes
  * the wrapper (put widths there, not in className).
  */
-export function Input({ className, showCount, wrapperClassName, ...rest }: InputHTMLAttributes<HTMLInputElement> & { showCount?: boolean; wrapperClassName?: string }) {
+export function Input({ className, showCount, wrapperClassName, ...rest }: InputHTMLAttributes<HTMLInputElement> & { showCount?: boolean; wrapperClassName?: string; ref?: Ref<HTMLInputElement> }) {
   const [typed, setTyped] = useState(() => lengthOf(rest.defaultValue));
   const counted = (showCount ?? (rest.type === undefined || rest.type === "text" || rest.type === "search")) && rest.maxLength !== undefined;
   if (!counted) return <input className={clsx(controlClass, "h-11", className)} {...rest} />;

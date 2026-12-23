@@ -172,6 +172,9 @@
   }
 }
 
+/* Laptop-height windows: the sidebar tightens so every section fits without scrolling. */
+@custom-variant short (@media (height < 60rem));
+
 /* Topic and tag colours (src/lib/taxonomy.ts): text and background per theme. */
 /* A custom colour (#rrggbb from the picker): text and background keep its hue and some of its
    chroma at fixed lightness, so any pick stays legible (about 6:1 light, 9:1 dark). */

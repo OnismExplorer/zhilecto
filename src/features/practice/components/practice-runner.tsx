@@ -240,6 +240,7 @@ export function PracticeRunner({
       if (res.data.sessionCompleted) setClosed(true);
       if (!res.data.replayed) {
         toast({
+          key: "rating",
           tone: "success",
           title: `已记为「${RATING_LABEL[rating]}」`,
           description: `下次复习：${describeInterval(item.previews[rating])}后`,
@@ -258,7 +259,7 @@ export function PracticeRunner({
     setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, status: "pending", rating: null, stateVersion: res.data.stateVersion } : i)));
     setRevealedFor(item.id);
     setClosed(false);
-    toast({ tone: "info", title: "已撤销，重新选择掌握程度" });
+    toast({ key: "rating", tone: "info", title: "已撤销，重新选择掌握程度" });
   }
 
   async function skip() {
@@ -486,7 +487,7 @@ export function PracticeRunner({
             </Button>
             <div className="flex flex-1 items-center gap-3">
               <span className="text-sm font-semibold text-again">错题回顾</span>
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-paper-2" aria-hidden="true">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-wash-3" aria-hidden="true">
                 <div className="h-full rounded-full bg-again/70 transition-[width] duration-300" style={{ width: `${((wrongIndex + 1) / wrongItems.length) * 100}%` }} />
               </div>
               <span className="tabular shrink-0 text-sm font-medium text-ink-2">
@@ -537,7 +538,7 @@ export function PracticeRunner({
           </Button>
           <div className="flex flex-1 items-center gap-3" data-tour="practice-progress">
             <div
-              className="h-1.5 flex-1 overflow-hidden rounded-full bg-paper-2"
+              className="h-1.5 flex-1 overflow-hidden rounded-full bg-wash-3"
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={total}
@@ -584,7 +585,7 @@ export function PracticeRunner({
             aiReview={<AiReviewPanel enabled={aiEnabled} sessionId={session.id} itemId={viewed.id} questionId={viewed.questionId} review={viewed.aiReview} similar={SIMILAR_TYPES.includes(viewed.type)} onReview={(r) => setItems((prev) => prev.map((i) => (i.id === viewed.id ? { ...i, aiReview: r } : i)))} />}
           />
         ) : (
-          <article key={current.id} className="zl-swap" style={{ ["--dir" as string]: stepDir } as React.CSSProperties}>
+          <article key={current.id} className={stepDir ? "zl-swap" : undefined} style={{ ["--dir" as string]: stepDir } as React.CSSProperties}>
             <div className="mb-4 flex flex-wrap items-center gap-2">
               <TaxonomyLabel kind="topic" name={current.topicName ?? "未分类"} color={current.topicColor} />
               <Badge tone="outline">{TYPE_LABEL[current.type]}</Badge>
@@ -1008,7 +1009,7 @@ function RecallPanel({ check }: { check: RecallCheck }) {
           覆盖 <span className="tabular font-semibold text-pine">{check.covered}</span> / {check.points.length} 个要点
         </span>
       </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-paper-2" aria-hidden="true">
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-wash-3" aria-hidden="true">
         <div className="zl-recall-meter h-full w-full origin-left rounded-full bg-gradient-to-r from-jade to-pine" style={{ ["--fill" as string]: Math.max(0.04, check.score) }} />
       </div>
       <ul className="zl-cascade mt-4 space-y-2.5">

@@ -58,7 +58,7 @@ function History({ history, week }: { history: ChallengePageData["history"]; wee
       {history.map((h) => (
         <div key={h.week} className="grid grid-cols-[4.5rem_minmax(0,1fr)_6.5rem] items-center gap-2 text-xs tabular">
           <span className={h.week === week ? "font-medium text-ink" : "text-ink-3"}>{shortLabel(h.label)}</span>
-          <span className="h-2 overflow-hidden rounded-full bg-paper-2" role="img" aria-label={`${h.label} 对了 ${h.correct} / ${h.total}`}>
+          <span className="h-2 overflow-hidden rounded-full bg-wash-3" role="img" aria-label={`${h.label} 对了 ${h.correct} / ${h.total}`}>
             <span className={`block h-full rounded-full ${h.week === week ? "bg-pine" : "bg-pine/45"}`} style={{ width: `${h.total ? (h.correct / h.total) * 100 : 0}%` }} />
           </span>
           <span className="text-right text-ink-3">
@@ -88,8 +88,14 @@ export default async function ChallengePage({ searchParams }: PageProps<"/challe
     return (
       <div>
         <PageHeader title="每周挑战" description={description} />
-        <EmptyState icon={<Zap className="size-6" aria-hidden="true" />} title="还没有每周挑战">
-          需要管理员在官方题库里准备至少 {CHALLENGE_SIZE} 道能自动判分的题（单选、多选、判断、填空、排序）。
+        <EmptyState icon={<Zap className="size-6" aria-hidden="true" />} title="本周还没有挑战"
+          actions={
+            <Link href="/exams/new" className={buttonClass("secondary")}>
+              先自己考一场
+            </Link>
+          }
+        >
+          官方题库里有至少 {CHALLENGE_SIZE} 道能自动判分的题后，每周一会自动出题。需要的话可以联系站点管理员准备。
         </EmptyState>
       </div>
     );

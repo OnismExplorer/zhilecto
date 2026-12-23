@@ -78,7 +78,7 @@ export function QuickReview({ items }: { items: QuickItem[] }) {
   return (
     <div className="pb-36">
       <div className="mb-6 flex items-center gap-3 text-sm text-ink-3">
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-paper-2" role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={index} aria-label="速览进度">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-wash-3" role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={index} aria-label="速览进度">
           <div className="h-full rounded-full bg-jade transition-[width]" style={{ width: `${(index / items.length) * 100}%` }} />
         </div>
         <span className="tabular">

@@ -23,7 +23,7 @@ test("author coding title, markdown starter, samples, limits and hidden cases", 
   await login(page, email);
   await go(page, "/questions/new");
   await ready(page);
-  await page.getByLabel("题目", { exact: true }).fill("两数之和 · Java");
+  await page.getByLabel("标题（可选）", { exact: true }).fill("两数之和 · Java");
   await page.locator("#prompt").fill("## 题目描述\n读取两个整数，输出它们的和。");
   await page.getByRole("radio", { name: "编程题", exact: true }).click();
   await selectValue(page.getByLabel("默认语言", { exact: true }), "java");
@@ -71,7 +71,7 @@ test("import test data from a ZIP, generate missing outputs with a reference sol
   await login(page, email);
   await go(page, "/questions/new");
   await ready(page);
-  await page.getByLabel("题目", { exact: true }).fill("平方");
+  await page.getByLabel("标题（可选）", { exact: true }).fill("平方");
   await page.locator("#prompt").fill("读取一个整数 n，输出 n 的平方。");
   await page.getByRole("radio", { name: "编程题", exact: true }).click();
   await page.locator("#answerMd").fill("```python\nn = int(input())\nprint(n * n)\n```");
@@ -138,7 +138,7 @@ test("draft hidden cases with AI, then compute their outputs with the reference 
   await login(page, email);
   await go(page, "/questions/new");
   await ready(page);
-  await page.getByLabel("题目", { exact: true }).fill("AI 平方");
+  await page.getByLabel("标题（可选）", { exact: true }).fill("AI 平方");
   await page.locator("#prompt").fill("读取一个整数 n（1 ≤ n ≤ 1000），输出 n 的平方。");
   await page.getByRole("radio", { name: "编程题", exact: true }).click();
   await page.locator("#answerMd").fill("```python\nn = int(input())\nprint(n * n)\n```");

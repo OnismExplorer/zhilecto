@@ -232,7 +232,12 @@
 /* Snapshots are drawn above the whole page; on a phone they must not cover the top bar and the
    tab bar, which stay where they are (and remain tappable) while the page between them changes. */
 @media not (width >= 64rem) {
-  :root:has([data-tabbar])::view-transition {
+  /* The whole page is never a snapshot here: React leaves it in whenever something outside the
+     page changes too (a toast), and it would hide the live bars the clip below lets through. */
+  :root:not(.zl-theme-vt) {
+    view-transition-name: none;
+  }
+  :root:not(.zl-theme-vt):has([data-tabbar])::view-transition {
     /* …and 今日's lens, which stands above the bar in its middle. */
     --vt-bar: calc(100% - 4rem - env(safe-area-inset-bottom));
     clip-path: polygon(

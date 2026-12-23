@@ -14,8 +14,10 @@ export type ToastOptions = {
   action?: { label: string; onClick: () => void };
   /** ms; 0 keeps it until dismissed. */
   duration?: number;
+  /** A toast with the same key replaces the one showing (e.g. one rating after another). */
+  key?: string;
 };
-type Item = ToastOptions & { id: number; leaving?: boolean };
+type Item = Omit<ToastOptions, "key"> & { slot?: string; id: number; leaving?: boolean };
 
 const Ctx = createContext<((t: ToastOptions) => number) | null>(null);
 const ICON = { success: CheckCircle2, error: XCircle, info: Info };
@@ -32,9 +34,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((list) => list.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
     setTimeout(() => setItems((list) => list.filter((t) => t.id !== id)), 200);
   }, []);
-  const push = useCallback((t: ToastOptions) => {
+  const push = useCallback(({ key: slot, ...t }: ToastOptions) => {
     const id = ++seq.current;
-    setItems((list) => [...list.slice(-3), { ...t, id }]);
+    setItems((list) => [...list.filter((x) => !slot || x.slot !== slot).slice(-3), { ...t, slot, id }]);
     return id;
   }, []);
   return (
@@ -78,6 +80,8 @@ function ToastView({ item, onDone }: { item: Item; onDone: () => void }) {
       onPointerEnter={() => setPaused(true)}
       onPointerLeave={() => setPaused(false)}
       onPointerDown={(e) => {
+        // Capturing the pointer would take the click away from 撤销 and the close button.
+        if ((e.target as HTMLElement).closest("button")) return;
         drag.current = { x: e.clientX, dx: 0 };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}

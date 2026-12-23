@@ -6,7 +6,7 @@ import { sharerName } from "@/features/share/service";
 import { recapPeriods } from "@/features/share/recap";
 import { defaultRecapMonth } from "@/features/share/recap-text";
 
-/** The recap first offered: last month's, or this month's when only this month has study so far. */
+/** The recap first offered: last month's, or the latest month with study when that one has none. */
 export default async function RecapIndex() {
   const user = await requireUser();
   const month = await withUser(user.id, async (tx) => {

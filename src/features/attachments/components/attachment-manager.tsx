@@ -55,7 +55,7 @@ export function AttachmentManager({ items, used, quota }: { items: Item[]; used:
           <span className="font-medium">已用 {formatBytes(used)}</span>
           <span className="text-ink-3">共 {formatBytes(quota)}</span>
         </div>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-paper-2" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="附件空间">
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-wash-3" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="附件空间">
           <div className={clsx("h-full rounded-full", pct > 90 ? "bg-again" : "bg-pine")} style={{ width: `${pct}%` }} />
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">

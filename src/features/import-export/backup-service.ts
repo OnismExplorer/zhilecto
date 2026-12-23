@@ -1,4 +1,5 @@
 import "server-only";
+import { readSynonyms, SYNONYM_LIMITS } from "@/lib/synonyms";
 import { createHash, randomUUID } from "node:crypto";
 import { strFromU8, strToU8, Zip, ZipPassThrough } from "fflate";
 import { unpackArchive } from "@/lib/archive-worker";
@@ -129,8 +130,8 @@ async function snapshot(userId: string, saveFile?: (name: string, bytes: Uint8Ar
   return withUser(
     userId,
     async (tx) => {
-      const [p] = await tx<{ timezone: string; dailyNewLimit: number; scheduler: string; schedulerParams: unknown }[]>`
-        SELECT timezone, daily_new_limit, scheduler, scheduler_params FROM profiles WHERE ${tx.owner()}`;
+      const [p] = await tx<{ timezone: string; dailyNewLimit: number; scheduler: string; schedulerParams: unknown; searchSynonyms: string | null }[]>`
+        SELECT timezone, daily_new_limit, scheduler, scheduler_params, search_synonyms FROM profiles WHERE ${tx.owner()}`;
       const tables = {} as Record<TableName, Record<string, unknown>[]>;
       for (const [key, query] of Object.entries(TABLE_QUERIES) as [TableName, (tx: Tx) => PromiseLike<Record<string, unknown>[]>][]) {
         tables[key] = snakeRows(await query(tx));
@@ -148,7 +149,7 @@ async function snapshot(userId: string, saveFile?: (name: string, bytes: Uint8Ar
         excludes: BACKUP_EXCLUSIONS,
         counts: Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length])),
         profile: p
-          ? { timezone: p.timezone, daily_new_limit: p.dailyNewLimit, scheduler: p.scheduler, scheduler_params: p.schedulerParams ?? {} }
+          ? { timezone: p.timezone, daily_new_limit: p.dailyNewLimit, scheduler: p.scheduler, scheduler_params: p.schedulerParams ?? {}, search_synonyms: readSynonyms(p.searchSynonyms) }
           : null,
       };
       const json = JSON.stringify({ ...head, ...tables });
@@ -264,6 +265,7 @@ const backupSchema = z.object({
       daily_new_limit: z.number().int().min(0).max(20),
       scheduler: z.enum(["fixed", "fsrs"]).optional().default("fixed"),
       scheduler_params: z.record(z.string(), z.unknown()).optional().default({}),
+      search_synonyms: z.array(z.array(z.string().max(SYNONYM_LIMITS.word)).max(SYNONYM_LIMITS.words)).max(SYNONYM_LIMITS.groups).optional().default([]),
     })
     .nullable()
     .optional(),
@@ -868,11 +870,11 @@ export async function commitRestore(
   // Profile: restored into an empty account; a merge keeps the current preferences.
   if (backup.profile && mode === "empty") {
     await tx`
-      INSERT INTO profiles (owner_id, timezone, daily_new_limit, scheduler, scheduler_params)
+      INSERT INTO profiles (owner_id, timezone, daily_new_limit, scheduler, scheduler_params, search_synonyms)
       VALUES (${ownerId}, ${backup.profile.timezone}, ${backup.profile.daily_new_limit}, ${backup.profile.scheduler},
-        ${tx.json(backup.profile.scheduler_params)})
+        ${tx.json(backup.profile.scheduler_params)}, ${backup.profile.search_synonyms.length ? JSON.stringify(backup.profile.search_synonyms) : null})
       ON CONFLICT (owner_id) DO UPDATE SET timezone = EXCLUDED.timezone, daily_new_limit = EXCLUDED.daily_new_limit,
-        scheduler = EXCLUDED.scheduler, scheduler_params = EXCLUDED.scheduler_params,
+        scheduler = EXCLUDED.scheduler, scheduler_params = EXCLUDED.scheduler_params, search_synonyms = EXCLUDED.search_synonyms,
         updated_at = ${tx.now}, version = profiles.version + 1`;
   }
 

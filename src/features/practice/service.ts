@@ -10,7 +10,7 @@ import { loadSchedulerConfig, recordQuestionRating } from "@/features/review/ser
 import { recordAttempt } from "@/features/wrongbook/service";
 import { DEFAULT_TIMEZONE, startOfLocalDay, startOfNextLocalDay } from "@/lib/time";
 import { questionWhere } from "@/features/questions/service";
-import { searchTerms } from "@/lib/search";
+import { planSearch } from "@/features/search/synonyms";
 import type { QuestionFilters } from "@/features/questions/filters";
 import type { CodingCase } from "@/lib/coding-task";
 import { questionPracticeCases } from "@/features/questions/coding-judge";
@@ -184,11 +184,12 @@ export async function buildDailyQueue(tx: Tx, ownerId: string, size: number, typ
 export async function buildCustomQueue(tx: Tx, filters: Omit<QuestionFilters, "page" | "sort">, size: number) {
   const active = { ...filters, status: "active" as const };
   let partial = false;
-  if (filters.q && searchTerms(filters.q).length > 1) {
-    const exact = await tx`SELECT q.id FROM questions q LEFT JOIN review_states rs ON rs.question_id = q.id WHERE ${questionWhere(tx, active)} LIMIT 1`;
+  const plan = filters.q ? await planSearch(tx, filters.q) : undefined;
+  if (plan && plan.terms.length > 1) {
+    const exact = await tx`SELECT q.id FROM questions q LEFT JOIN review_states rs ON rs.question_id = q.id WHERE ${questionWhere(tx, active, { plan })} LIMIT 1`;
     partial = exact.length === 0;
   }
-  const where = questionWhere(tx, active, partial);
+  const where = questionWhere(tx, active, { partial, plan });
   const rows = await tx<{ id: string }[]>`
     SELECT q.id FROM questions q LEFT JOIN review_states rs ON rs.question_id = q.id
     WHERE ${where}

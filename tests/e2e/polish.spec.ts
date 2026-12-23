@@ -14,6 +14,7 @@ test("colour picker: a custom colour by HEX or RGB becomes the tag's colour", as
   await ready(page);
   await page.getByRole("button", { name: "编辑 HTTP" }).click();
   const dialog = page.getByRole("dialog", { name: "编辑标签" });
+  await dialog.getByRole("button", { name: "自定义颜色" }).click();
   await dialog.getByLabel("HEX").fill("6c5ce7");
   await expect(dialog.getByLabel("R 通道")).toHaveValue("108");
   await dialog.getByLabel("R 通道").fill("255");
@@ -25,7 +26,7 @@ test("colour picker: a custom colour by HEX or RGB becomes the tag's colour", as
   await expect(page.getByText("已保存标签「HTTP」")).toBeVisible();
   const label = page.getByRole("region", { name: "标签列表" }).locator('[data-label="custom"]').filter({ hasText: "HTTP" });
   await expect(label).toHaveAttribute("style", /--label-base:\s*#6c5ce7/);
-  // Reopened, the picker shows it again; a palette colour is one click away.
+  // Reopened, the picker starts at the custom colour; a palette colour is one click away.
   await page.getByRole("button", { name: "编辑 HTTP" }).click();
   await expect(dialog.getByLabel("HEX")).toHaveValue("6c5ce7");
   await expect(dialog.getByText("最近使用")).toBeVisible();

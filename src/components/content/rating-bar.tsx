@@ -22,7 +22,7 @@ export function RatingBar({ again, hard, good }: { again: number; hard: number; 
 export function Meter({ value, max, label }: { value: number; max: number; label: string }) {
   const pct = max ? Math.min(100, (value / max) * 100) : 0;
   return (
-    <div className="h-2 overflow-hidden rounded-full bg-paper-2" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
+    <div className="h-2 overflow-hidden rounded-full bg-wash-3" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
       <div className="h-full rounded-full bg-pine" style={{ width: `${pct}%` }} />
     </div>
   );

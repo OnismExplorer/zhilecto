@@ -333,7 +333,7 @@ export function Segmented<T extends string>({
             className={clsx(
               "zl-press relative z-10 flex flex-col items-center justify-center rounded-lg font-medium [--press-tint:300ms] disabled:opacity-40",
               size === "sm" && "h-8 px-3 text-meta pointer-coarse:h-10",
-              size === "md" && "h-9 px-4 text-sm pointer-coarse:h-11",
+              size === "md" && clsx("h-9 text-sm whitespace-nowrap pointer-coarse:h-11", grid ? "px-1" : "px-4"),
               size === "lg" && "h-14 min-w-[88px] px-4",
               on ? "text-ink" : "text-ink-3 hover:text-ink-2",
             )}

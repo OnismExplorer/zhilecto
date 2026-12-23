@@ -189,7 +189,7 @@ export function QuestionForm({
         </Alert>
       )}
 
-      <Field label="题目" htmlFor="title" hint="简短标题；旧题可以保留为空，题库会显示题干摘要。" error={err("title")}>
+      <Field label="标题（可选）" htmlFor="title" hint="给题目起个短名，方便查找；留空时题库显示题干摘要。" error={err("title")}>
         <Input id="title" value={values.title ?? ""} onChange={(e) => set("title", e.target.value)} maxLength={LIMITS.titleMax} placeholder="例如：两数之和" autoFocus={mode === "create"} />
       </Field>
       <Field label="题干" htmlFor="prompt" required error={err("prompt")} aside={<Counter n={values.prompt.length} max={LIMITS.promptMax} />}>
@@ -304,7 +304,7 @@ export function QuestionForm({
         )}
       </div>
 
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:bg-surface/95 sm:px-5 lg:bottom-4">
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-paper/95 px-4 pt-3 pb-9 backdrop-blur lg:pb-3 sm:mx-0 sm:rounded-2xl sm:border sm:bg-surface/95 sm:px-5 lg:bottom-4">
         <SaveStatus status={form.status} />
         <div className="ml-auto flex gap-2">
           <Button variant="ghost" onClick={() => router.back()}>

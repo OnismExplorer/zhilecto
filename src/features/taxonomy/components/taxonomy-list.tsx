@@ -163,7 +163,7 @@ export function TaxonomyList({ kind, items }: { kind: "topic" | "tag"; items: Ta
               onChange={(on) => setSelected(on ? new Set([...selected, ...rows.map((i) => i.id)]) : new Set([...selected].filter((id) => !rows.some((i) => i.id === id))))}
               aria-label={`全选本页的${label}`}
             />
-            <span>{asTree ? `共 ${items.length} 个，点击箭头折叠子专题` : `匹配 ${shown.length} / ${items.length} 个`}</span>
+            <span>{asTree ? `共 ${items.length} 个${childCount.size ? "，点击箭头折叠子专题" : ""}` : `匹配 ${shown.length} / ${items.length} 个`}</span>
           </div>
           <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
             {rows.map((it) => {
@@ -204,7 +204,7 @@ export function TaxonomyList({ kind, items }: { kind: "topic" | "tag"; items: Ta
                       {it.knowledgeCount} 知识
                     </Link>
                   </span>
-                  <Button size="sm" variant="ghost" aria-label={`编辑 ${it.name}`} title="编辑名称、颜色和说明" onClick={() => controls.edit(it)} className="size-9 px-0">
+                  <Button size="sm" variant="ghost" aria-label={`编辑 ${it.name}`} title="编辑名称、颜色和说明" onClick={() => controls.edit(it)} className="w-9 px-0!">
                     <Pencil className="size-4" aria-hidden="true" />
                   </Button>
                   <Menu

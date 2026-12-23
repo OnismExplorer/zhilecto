@@ -42,11 +42,12 @@ export function Swap({ k, order, children, className }: { k: string; order?: str
 }
 
 /**
- * Which way a sequence just moved (1: forward, -1: back), for direction-aware entrances such as
+ * Which way a sequence just moved (1: forward, -1: back; 0: not yet — the page's own entrance is
+ * motion enough for the first item), for direction-aware entrances such as
  * the next question sliding in from the right and the previous one from the left.
  */
 export function useStepDirection(index: number) {
-  const [seen, setSeen] = useState({ index, dir: 1 });
+  const [seen, setSeen] = useState({ index, dir: 0 });
   if (seen.index !== index) setSeen({ index, dir: index > seen.index ? 1 : -1 });
   return seen.index !== index ? (index > seen.index ? 1 : -1) : seen.dir;
 }

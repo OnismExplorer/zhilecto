@@ -38,6 +38,11 @@ describe("recap month", () => {
     expect(defaultRecapMonth("2026-01-03", ["2026-01", "2025-10"])).toBe("2026-01");
   });
 
+  it("opens the latest month with study after a longer break", () => {
+    expect(defaultRecapMonth("2026-12-20", ["2026-09", "2026-06"])).toBe("2026-09");
+    expect(defaultRecapMonth("2026-12-20", ["2025-03"])).toBe("2025-03");
+  });
+
   it("keeps last month when there is no study at all", () => {
     expect(defaultRecapMonth("2026-01-03", [])).toBe("2025-12");
   });
