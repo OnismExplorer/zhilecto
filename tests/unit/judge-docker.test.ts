@@ -69,6 +69,16 @@ describe("local Docker execution", () => {
     } finally { clock.mockRestore(); }
     expect((JSON.parse(runsOf(some)[0][1]!) as WorkerRequest).seconds).toBe(4);
   });
+  it("starts a container whatever fraction of a second is left", async () => {
+    const clock = vi.spyOn(Date, "now");
+    try {
+      for (let late = 0; late < 40; late++) {
+        const now = 1_800_000_000_000;
+        clock.mockReset().mockReturnValueOnce(now).mockReturnValue(now + late);
+        expect(await createDockerRunner({ command: mockCommand() }).execute({ ...request, budgetMs: 4000 }, problem)).toHaveLength(2);
+      }
+    } finally { clock.mockRestore(); }
+  });
   it("fills in the rest after a compile error or three timeouts, unless asked for what ran", async () => {
     const many = { ...problem, cases: Array.from({ length: 6 }, () => problem.cases[0]) };
     const tle = () => dockerWith(() => [{ verdict: "TLE" }, { verdict: "TLE" }, { verdict: "TLE" }]);

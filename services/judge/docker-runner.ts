@@ -94,7 +94,8 @@ export function createDockerExecutor(options: Options = {}) {
     const memory = String(Math.max(problem.memoryKb + 192 * 1024, 448 * 1024) * 1024);
     // Whether this container failed, and whether the docker CLI itself was cut off (aborted or crashed).
     let failed = false, interrupted = false;
-    const limit = options.containerTimeoutMs ?? (15 + seconds + problem.wallSeconds + 15) * 1000;
+    // Whole milliseconds: AbortSignal.timeout() refuses 34995.00000000001.
+    const limit = options.containerTimeoutMs ?? Math.ceil((15 + seconds + problem.wallSeconds + 15) * 1000);
     try {
       // No workspace mounts, Docker socket, host env or answers.
       const args = ["run", "--rm", "--pull=never", "--name", name, "--label", "zhilecto.judge=local",
