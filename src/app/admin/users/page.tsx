@@ -119,7 +119,7 @@ function UserRow({ u, self, now }: { u: AdminUserRow; self: boolean; now: Date }
         <div className="truncate text-xs text-ink-3">{u.email}</div>
       </div>
       <div className="hidden w-28 text-xs text-ink-3 md:block">{methods || "—"}</div>
-      <div className="hidden w-24 text-right text-xs text-ink-3 sm:block">
+      <div className="hidden w-32 shrink-0 text-right text-xs whitespace-nowrap text-ink-3 sm:block">
         <div>{formatAgo(u.lastSeenAt, now)}</div>
         <div className="mt-0.5">注册 {formatDate(u.createdAt, "Asia/Shanghai")}</div>
       </div>

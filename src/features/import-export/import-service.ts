@@ -11,6 +11,7 @@ import { attachmentUrl } from "@/features/attachments/media";
 import { parseAnkiPackage } from "./anki";
 import { readBatch, rewriteLocalImages, type BatchDoc, type BatchFile } from "./markdown-batch";
 import { resolveMarkdownTaxonomy } from "./markdown";
+import { releaseExternalIds } from "@/features/trash/service";
 import { normalizePrompt, parseQuestionCsv, parseQuestionXlsx, type CsvParseResult, type CsvQuestionRow, type DuplicateDecision } from "./csv";
 
 export type DuplicateMatch = { kind: "external_id" | "prompt"; existingId: string; existingPrompt: string };
@@ -34,7 +35,7 @@ async function resolveImportedKnowledge(tx: Tx, rows: CsvQuestionRow[]) {
   // Bound parameter counts even when 1,000 rows each reference many different titles.
   for (let i = 0; i < titles.length; i += 500) {
     matches.push(...await tx<{ id: string; title: string }[]>`
-      SELECT id, title FROM knowledge_items WHERE ${tx.owner()} AND title IN ${tx.in(titles.slice(i, i + 500))}`);
+      SELECT id, title FROM knowledge_items WHERE ${tx.owner()} AND deleted_at IS NULL AND title IN ${tx.in(titles.slice(i, i + 500))}`);
   }
   const byTitle = new Map<string, string[]>();
   for (const match of matches) byTitle.set(match.title, [...(byTitle.get(match.title) ?? []), match.id]);
@@ -79,7 +80,7 @@ async function findDuplicates(tx: Tx, rows: CsvQuestionRow[]): Promise<Map<numbe
   if (ext.length) {
     const found = await tx<{ id: string; externalId: string; prompt: string }[]>`
       SELECT id, external_id, substr(prompt, 1, 200) AS prompt FROM questions
-      WHERE ${tx.owner()} AND external_id IN ${tx.in(ext)}`;
+      WHERE ${tx.owner()} AND deleted_at IS NULL AND external_id IN ${tx.in(ext)}`;
     for (const f of found) byExt.set(f.externalId, f);
   }
   const prompts = rows.filter((r) => !r.externalId).map((r) => normalizePrompt(r.prompt));
@@ -90,7 +91,7 @@ async function findDuplicates(tx: Tx, rows: CsvQuestionRow[]): Promise<Map<numbe
       SELECT id, norm, prompt FROM (
         SELECT id, trim(replace(replace(prompt, ${"\r\n"}, ${"\n"}), ${"\r"}, ${"\n"})) AS norm,
           substr(prompt, 1, 200) AS prompt, created_at
-        FROM questions WHERE ${tx.owner()}
+        FROM questions WHERE ${tx.owner()} AND deleted_at IS NULL
       ) q WHERE norm IN ${tx.in(prompts)}
       ORDER BY created_at, id`;
     for (const f of found) if (!byPrompt.has(f.norm)) byPrompt.set(f.norm, f);
@@ -197,6 +198,7 @@ export async function commitQuestions(
   if (links.errors.length) throw new ActionFailure("VALIDATION", links.errors[0].message);
   const result: ImportResult = { created: 0, overwritten: 0, skipped: 0, answerChanged: [] };
 
+  await releaseExternalIds(tx, parsed.rows.map((r) => r.externalId));
   for (const [index, row] of parsed.rows.entries()) {
     const dup = dups.get(row.line);
     const decision = dup ? (input.decisions[String(row.line)] ?? input.defaultDecision) : null;
@@ -279,7 +281,7 @@ async function batchDuplicates(tx: Tx, docs: BatchDoc[]) {
   const existing = titles.length
     ? await tx<{ id: string; title: string; key: string }[]>`
         SELECT id, title, lower(trim(title)) AS key FROM knowledge_items
-        WHERE ${tx.owner()} AND lower(trim(title)) IN ${tx.in(titles)}`
+        WHERE ${tx.owner()} AND deleted_at IS NULL AND lower(trim(title)) IN ${tx.in(titles)}`
     : [];
   const byKey = new Map(existing.map((e) => [e.key, { id: e.id, title: e.title }]));
   const seen = new Set<string>();

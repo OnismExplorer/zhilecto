@@ -11,6 +11,7 @@ import { Badge, RatingBadge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/session";
 import { withUser } from "@/lib/db";
+import { TrashButton, TrashedNotice } from "@/features/trash/components/trash-actions";
 import { RATING_LABEL } from "@/lib/review/scheduler";
 import { StarButton } from "@/components/content/star-button";
 import { aiEnabled } from "@/features/ai/client";
@@ -81,7 +82,8 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
           复习进度没有自动变化。如果答案改动较大，希望从头开始复习，可以重置这道题的进度。
         </Alert>
       )}
-      {q.archivedAt && (
+      {q.deletedAt && <TrashedNotice kind="question" id={q.id} deletedAt={q.deletedAt} now={now} />}
+      {q.archivedAt && !q.deletedAt && (
         <Alert tone="warning" className="mb-6" title="这道题已归档">
           已归档的题目不会进入新的练习，复习历史仍保留。
         </Alert>
@@ -102,7 +104,7 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
             <Markdown className="prose-question">{q.prompt}</Markdown>
           </div>
           {q.type === "coding" && <CodingStatement coding={q.answerKey as CodingKey} />}
-          <div className="mt-5 flex flex-wrap gap-2">
+          {!q.deletedAt && <div className="mt-5 flex flex-wrap gap-2">
             {!q.archivedAt && <PracticeTheseButton questionIds={[q.id]} label="练这道题" variant="primary" />}
             <Link href={`/questions/${q.id}/edit`} className={buttonClass("secondary", "md")}>
               <Pencil className="size-4" aria-hidden="true" />
@@ -117,7 +119,8 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
               </>
             )}
             <ArchiveButton questionId={q.id} archived={!!q.archivedAt} />
-          </div>
+            <TrashButton kind="question" id={q.id} back="/questions" />
+          </div>}
 
           {(q.type === "single" || q.type === "multiple" || q.type === "ordering" || q.type === "output") && (
             <div className="mt-8">
@@ -171,10 +174,14 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
               ) : (
                 <p className="text-sm text-ink-3">
                   暂无关联。
-                  <Link href={`/questions/${q.id}/edit`} className="text-pine hover:underline">
-                    编辑题目
-                  </Link>
-                  以关联知识点。
+                  {!q.deletedAt && (
+                    <>
+                      <Link href={`/questions/${q.id}/edit`} className="text-pine hover:underline">
+                        编辑题目
+                      </Link>
+                      以关联知识点。
+                    </>
+                  )}
                 </p>
               )}
             </section>

@@ -79,7 +79,7 @@ function Shell({ user, unread, today, siteAdmin, sidebar, children }: { user: Cl
   const openSearch = useCommandPalette();
   const modKey = useModKey();
   const sideActive = activeHref(pathname, ALL.map((i) => i.href));
-  const [layout, setLayout] = useSidebarLayout(sidebar);
+  const [layout, setLayout] = useSidebarLayout(sidebar, user.id);
   const [customizing, setCustomizing] = useState(false);
   // What the account keeps on show, in its order; a folded section still shows the page one is on.
   const groups = SIDEBAR_GROUPS.map((g) => {

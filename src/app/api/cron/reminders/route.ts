@@ -5,6 +5,7 @@ import { runWinback } from "@/features/engagement/winback";
 import { runWeeklyNotices } from "@/features/engagement/weekly";
 import { checkErrorBurst } from "@/features/admin/error-alerts";
 import { pruneAudit } from "@/features/admin/audit";
+import { purgeExpiredTrash } from "@/features/trash/service";
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
@@ -12,7 +13,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
  * One pass of the scheduler (called by the server itself, or an external cron): study reminders,
  * 唤回提醒 for those away for days, 小组周报 and 每周挑战提醒,
  * the check that emails administrators when server errors pile up, and dropping audit log entries
- * past the site's retention.
+ * past the site's retention and items past their time in the trash.
  */
 export async function POST(request: Request) {
   const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -43,5 +44,11 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("audit log pruning failed", err);
   }
-  return Response.json({ ok: true, sent, winback, weekly, alert, pruned });
+  let trash = null;
+  try {
+    trash = await purgeExpiredTrash();
+  } catch (err) {
+    console.error("emptying the trash failed", err);
+  }
+  return Response.json({ ok: true, sent, winback, weekly, alert, pruned, trash });
 }

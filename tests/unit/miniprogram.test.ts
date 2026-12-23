@@ -295,3 +295,25 @@ describe("mini program practice ended early", () => {
     expect(page.data.current).toBeNull();
   });
 });
+
+describe("mini program trash", () => {
+  it("moves the open item to the trash and shows it as deleted", async () => {
+    let deletedAt: string | null = null;
+    const item = () => ({ id: "q1", type: "essay", title: "", prompt: "题目", answerMd: "", keyPointsMd: "", personalAnswerMd: "", pitfallsMd: "", tags: [], knowledge: [], archivedAt: deletedAt, deletedAt, version: 1 });
+    const mp = miniProgram({
+      question: () => mp.ok({ item: item(), history: [], notes: [] }),
+      trash: () => ((deletedAt = "2026-01-01T00:00:00.000Z"), mp.ok({ changed: 1 })),
+      "trash-restore": () => ((deletedAt = null), mp.ok({ changed: 1 })),
+    });
+    signedIn(mp.storage);
+    const page = (open = mp.instance("pages/detail/index.js"));
+    page.onLoad?.({ kind: "question", id: "q1" } as never);
+    page.onShow?.();
+    await until(() => page.data.item);
+    page.remove();
+    await until(() => (page.data.item as { deletedAt: string | null }).deletedAt);
+    expect(mp.requests.find((r) => r.operation === "trash")!.body).toEqual({ kind: "question", ids: ["q1"] });
+    page.restore();
+    await until(() => !(page.data.item as { deletedAt: string | null }).deletedAt);
+  });
+});

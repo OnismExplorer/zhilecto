@@ -31,19 +31,21 @@ export function ErrorFilter({ q, kind, canClear = false }: { q: string; kind: st
   };
   return (
     <form
-      className="flex flex-wrap items-center gap-2"
+      className="flex flex-col gap-2 sm:flex-row sm:items-center"
       onSubmit={(e) => {
         e.preventDefault();
         go({ q: text, kind });
       }}
     >
-      <SearchField value={text} onValueChange={setText} placeholder="错误编号、信息或路径" aria-label="搜索错误日志" className="w-64" />
-      <Select aria-label="按类型筛选" value={kind} clearable placeholder="全部类型" className="w-40" onChange={(e) => go({ q: text, kind: e.target.value })}>
+      <SearchField value={text} onValueChange={setText} placeholder="错误编号、信息或路径" aria-label="搜索错误日志" className="w-full sm:max-w-sm sm:flex-1" />
+      <div className="flex gap-2 sm:contents">
+      <Select aria-label="按类型筛选" value={kind} clearable placeholder="全部类型" className="min-w-0 flex-1 sm:w-40 sm:flex-none" onChange={(e) => go({ q: text, kind: e.target.value })}>
         <option value="">全部类型</option>
         <option value="server">{KIND_LABEL.server}</option>
         <option value="csp">{KIND_LABEL.csp}</option>
       </Select>
       {canClear && <ClearButton />}
+      </div>
     </form>
   );
 }

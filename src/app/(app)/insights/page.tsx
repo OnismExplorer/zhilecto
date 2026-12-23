@@ -16,6 +16,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { AccuracyBars, ExamTrend, ForecastChart } from "@/features/insights/components/charts";
 import { getEngagement } from "@/features/engagement/service";
 import { Heatmap, StreakBadge } from "@/features/engagement/components/engagement";
+import { mdToPlain } from "@/lib/plain-text";
 import { localDateKey } from "@/lib/time";
 import { knowledgeCounts } from "@/features/knowledge/review-service";
 
@@ -146,7 +147,7 @@ export default async function InsightsPage() {
                 {data.hardest.map((q) => (
                   <li key={q.id}>
                     <Link href={`/questions/${q.id}`} className="flex items-center gap-3 px-4 py-3">
-                      <span className="min-w-0 flex-1 truncate text-sm">{q.prompt}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm">{mdToPlain(q.prompt)}</span>
                       <span className="shrink-0 text-xs text-ink-3 tabular">不会 {q.again} 次</span>
                       <RatingBadge rating={q.lastRating as Rating | null} />
                     </Link>

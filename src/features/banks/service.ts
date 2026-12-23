@@ -139,7 +139,9 @@ async function pendingUpdates(tx: Tx, bankId: string) {
   const [row] = await tx<{ n: number }[]>`
     SELECT count(*) AS n FROM bank_questions bq
     LEFT JOIN questions q ON ${tx.owner("q")} AND q.origin_bank_question_id = bq.id
-    WHERE bq.bank_id = ${bankId} AND bq.archived_at IS NULL AND (q.id IS NULL OR q.origin_version < bq.version)`;
+    WHERE bq.bank_id = ${bankId} AND bq.archived_at IS NULL
+      AND ((q.id IS NULL AND NOT EXISTS (SELECT 1 FROM dismissed_bank_questions d WHERE ${tx.owner("d")} AND d.bank_question_id = bq.id))
+        OR (q.deleted_at IS NULL AND q.origin_version < bq.version))`;
   return row.n;
 }
 
@@ -381,16 +383,22 @@ export async function syncSubscription(tx: Tx, ownerId: string, bankId: string, 
     SELECT id, type, prompt, options, answer_key, key_points_md, answer_md, pitfalls_md, difficulty, topic_name, tag_names, version, archived_at
     FROM bank_questions WHERE bank_id = ${bankId}`;
   const local = upstream.length
-    ? await tx<{ id: string; origin: string; originVersion: number; originLocalVersion: number; version: number }[]>`
-        SELECT id, origin_bank_question_id AS origin, origin_version, origin_local_version, version FROM questions
+    ? await tx<{ id: string; origin: string; originVersion: number; originLocalVersion: number; version: number; deletedAt: Date | null }[]>`
+        SELECT id, origin_bank_question_id AS origin, origin_version, origin_local_version, version, deleted_at FROM questions
         WHERE ${tx.owner()} AND origin_bank_question_id IN ${tx.in(upstream.map((u) => u.id))}`
     : [];
   const byOrigin = new Map(local.map((l) => [l.origin, l]));
+  const dismissed = new Set((await tx<{ id: string }[]>`SELECT bank_question_id AS id FROM dismissed_bank_questions WHERE ${tx.owner()}`).map((d) => d.id));
   const out: SyncSummary = { created: 0, updated: 0, conflicts: 0, unchanged: 0, upstreamArchived: 0 };
   for (const bq of upstream) {
     const mine = byOrigin.get(bq.id);
     if (bq.archivedAt) {
       if (mine) out.upstreamArchived++;
+      continue;
+    }
+    // Deleted from the library: left alone until it is put back (or the bank subscribed to anew).
+    if (mine ? mine.deletedAt : dismissed.has(bq.id)) {
+      out.unchanged++;
       continue;
     }
     const topicId = await ensureTopic(tx, ownerId, bq.topicName);
@@ -437,6 +445,9 @@ export async function subscribe(userId: string, ref: { bankId: string } | { toke
             AND (b.official OR EXISTS (SELECT 1 FROM bank_members m WHERE m.bank_id = b.id AND m.user_id = ${userId}))`;
     if (!b) throw new ActionFailure("NOT_FOUND", "题库不存在或已停止分享。");
     if (!(await bankRole(tx, b.id))) await tx`INSERT INTO bank_members (bank_id, user_id, role, joined_at) VALUES (${b.id}, ${userId}, 'viewer', ${tx.now})`;
+    // Subscribing (not syncing) asks for the whole bank, also what was once deleted for good.
+    const [already] = await tx`SELECT 1 FROM bank_subscriptions WHERE ${tx.owner()} AND bank_id = ${b.id}`;
+    if (!already) await tx`DELETE FROM dismissed_bank_questions WHERE ${tx.owner()} AND bank_question_id IN (SELECT id FROM bank_questions WHERE bank_id = ${b.id})`;
     await tx`
       INSERT INTO bank_subscriptions (owner_id, bank_id, created_at) VALUES (${userId}, ${b.id}, ${tx.now})
       ON CONFLICT (owner_id, bank_id) DO NOTHING`;

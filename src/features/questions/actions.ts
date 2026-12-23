@@ -92,7 +92,7 @@ export async function setQuestionStarredAction(questionId: string, starred: bool
 const bulkInput = z.object({
   ids: z.array(z.uuid()).min(1, "请先选择题目").max(500),
   change: z.discriminatedUnion("op", [
-    z.object({ op: z.enum(["archive", "unarchive", "star", "unstar"]) }),
+    z.object({ op: z.enum(["archive", "unarchive", "star", "unstar", "delete"]) }),
     z.object({ op: z.literal("topic"), topic: topicName }),
     z.object({ op: z.literal("addTags"), tags: z.array(tagName.refine((t) => t.length > 0)).min(1).max(10) }),
     z.object({ op: z.literal("removeTags"), tags: z.array(z.string().trim().min(1).max(30)).min(1).max(10) }),

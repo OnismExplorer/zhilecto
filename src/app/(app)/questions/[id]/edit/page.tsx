@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireUser } from "@/lib/auth/session";
@@ -21,6 +21,8 @@ export default async function EditQuestionPage({ params }: PageProps<"/questions
     return { q, topics: await listTopics(tx), tags: await listTags(tx) };
   });
   if (!data) notFound();
+  // In the trash: put it back first (the page says how).
+  if (data.q.deletedAt) redirect(`/questions/${id}`);
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="编辑题目" description="编辑会自动保存为本机草稿，点击保存后才会同步。修改答案不会自动重置复习进度。" />

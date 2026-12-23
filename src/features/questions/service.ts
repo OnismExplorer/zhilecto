@@ -14,6 +14,7 @@ import { searchPage } from "@/lib/search-page";
 import type { QuestionFilters } from "./filters";
 import type { CodingCase } from "@/lib/coding-task";
 import { currentQuestion, keepRevision } from "@/features/revisions/service";
+import { moveToTrash, releaseExternalIds } from "@/features/trash/service";
 
 /** JSON column value, or SQL NULL. */
 export const jsonOrNull = (tx: Tx, v: unknown) => (v === null || v === undefined ? null : tx.json(v));
@@ -59,6 +60,8 @@ export type QuestionDetail = {
   sourceUrl: string | null;
   sourceNote: string | null;
   archivedAt: Date | null;
+  /** In the trash (src/features/trash). */
+  deletedAt: Date | null;
   starredAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -97,7 +100,7 @@ function termMatch(tx: Tx, term: string) {
  * `plan` is the query with the account's synonyms (see planSearch).
  */
 export function questionWhere(tx: Tx, f: Omit<QuestionFilters, "page" | "sort">, { partial = false, plan }: { partial?: boolean; plan?: SearchPlan } = {}) {
-  const conds = [tx.owner("q"), f.status === "archived" ? tx`q.archived_at IS NOT NULL` : tx`q.archived_at IS NULL`];
+  const conds = [tx.owner("q"), f.status === "archived" ? tx`(q.archived_at IS NOT NULL AND q.deleted_at IS NULL)` : tx`q.archived_at IS NULL`];
   if (f.q) {
     const each = (list: string[], sep: string) => tx.join(list.map((t) => termMatch(tx, t)), sep);
     const p = plan ?? searchPlan(f.q);
@@ -221,7 +224,7 @@ async function attachTags(tx: Tx, rows: Omit<QuestionListItem, "tags">[]): Promi
 export async function getQuestion(tx: Tx, id: string): Promise<QuestionDetail | null> {
   const [q] = await tx<Omit<QuestionDetail, "tags" | "knowledge" | "review">[]>`
     SELECT q.id, q.title, q.judge_cases, q.type, q.options, q.answer_key, q.prompt, q.key_points_md, q.answer_md, q.personal_answer_md, q.pitfalls_md, q.difficulty,
-      q.topic_id, t.name AS topic_name, t.color AS topic_color, q.external_id, q.source_url, q.source_note, q.archived_at, q.starred_at,
+      q.topic_id, t.name AS topic_name, t.color AS topic_color, q.external_id, q.source_url, q.source_note, q.archived_at, q.deleted_at, q.starred_at,
       q.created_at, q.updated_at, q.version
     FROM questions q LEFT JOIN topics t ON t.id = q.topic_id
     WHERE ${tx.owner("q")} AND q.id = ${id}`;
@@ -233,7 +236,7 @@ export async function getQuestion(tx: Tx, id: string): Promise<QuestionDetail | 
     tx<LinkedKnowledge[]>`
       SELECT k.id, k.title, k.summary, (k.archived_at IS NOT NULL) AS archived
       FROM question_knowledge qk JOIN knowledge_items k ON k.id = qk.knowledge_id
-      WHERE ${tx.owner("qk")} AND qk.question_id = ${id} ORDER BY qk.created_at`,
+      WHERE ${tx.owner("qk")} AND qk.question_id = ${id} AND k.deleted_at IS NULL ORDER BY qk.created_at`,
     tx<NonNullable<QuestionDetail["review"]>[]>`
       SELECT last_rating, familiar_streak, review_count, last_reviewed_at, due_at, version
       FROM review_states WHERE ${tx.owner()} AND question_id = ${id}`,
@@ -261,7 +264,9 @@ async function replaceTags(tx: Tx, ownerId: string, questionId: string, names: s
 }
 
 async function replaceKnowledgeLinks(tx: Tx, ownerId: string, questionId: string, knowledgeIds: string[]) {
-  await tx`DELETE FROM question_knowledge WHERE ${tx.owner()} AND question_id = ${questionId}`;
+  // Links to deleted items are not shown in the form, and are kept in case those are put back.
+  await tx`DELETE FROM question_knowledge WHERE ${tx.owner()} AND question_id = ${questionId}
+    AND knowledge_id NOT IN (SELECT id FROM knowledge_items WHERE ${tx.owner()} AND deleted_at IS NOT NULL)`;
   const unique = [...new Set(knowledgeIds)];
   if (unique.length) {
     await tx`
@@ -271,6 +276,7 @@ async function replaceKnowledgeLinks(tx: Tx, ownerId: string, questionId: string
 
 export async function createQuestion(tx: Tx, ownerId: string, data: QuestionData): Promise<{ id: string }> {
   const topicId = await ensureTopic(tx, ownerId, data.topic);
+  await releaseExternalIds(tx, [data.externalId]);
   const [row] = await tx<{ id: string }[]>`
     INSERT INTO questions (title, judge_cases, owner_id, topic_id, external_id, type, options, answer_key, prompt, key_points_md, answer_md,
       personal_answer_md, pitfalls_md, difficulty, source_url, source_note, created_at, updated_at)
@@ -317,6 +323,7 @@ export async function updateQuestion(
       { force },
     );
   }
+  await releaseExternalIds(tx, [data.externalId]);
   const [row] = await tx<{ version: number }[]>`
     UPDATE questions SET
       title = ${data.title ?? ""}, judge_cases = ${tx.json(data.type === "coding" ? data.judgeCases ?? [] : [])},
@@ -361,7 +368,7 @@ export async function setArchived(tx: Tx, id: string, archived: boolean) {
     ? await tx`UPDATE questions SET archived_at = ${tx.now}, updated_at = ${tx.now}, version = version + 1
         WHERE ${tx.owner()} AND id = ${id} AND archived_at IS NULL`
     : await tx`UPDATE questions SET archived_at = NULL, updated_at = ${tx.now}, version = version + 1
-        WHERE ${tx.owner()} AND id = ${id} AND archived_at IS NOT NULL`;
+        WHERE ${tx.owner()} AND id = ${id} AND archived_at IS NOT NULL AND deleted_at IS NULL`;
   if (res.count === 0) {
     const [exists] = await tx`SELECT 1 FROM questions WHERE ${tx.owner()} AND id = ${id}`;
     if (!exists) throw new ActionFailure("NOT_FOUND", "题目不存在。");
@@ -409,18 +416,20 @@ export async function setQuestionStarred(tx: Tx, id: string, starred: boolean) {
 }
 
 export type BulkOp =
-  | { op: "archive" | "unarchive" | "star" | "unstar" }
+  | { op: "archive" | "unarchive" | "star" | "unstar" | "delete" }
   | { op: "topic"; topic: string }
   | { op: "addTags"; tags: string[] }
   | { op: "removeTags"; tags: string[] };
 
 /** One change applied to many of the account's questions (question list selection). */
 export async function bulkUpdateQuestions(tx: Tx, ownerId: string, ids: string[], change: BulkOp): Promise<number> {
-  const rows = await tx<{ id: string }[]>`SELECT id FROM questions WHERE ${tx.owner()} AND id IN ${tx.in(ids)}${tx.forUpdate()}`;
+  const rows = await tx<{ id: string }[]>`SELECT id FROM questions WHERE ${tx.owner()} AND id IN ${tx.in(ids)} AND deleted_at IS NULL${tx.forUpdate()}`;
   const mine = rows.map((r) => r.id);
   if (!mine.length) return 0;
   const touch = tx`updated_at = ${tx.now}, version = version + 1`;
   switch (change.op) {
+    case "delete":
+      return moveToTrash(tx, "question", mine);
     case "archive":
       return (await tx`UPDATE questions SET archived_at = ${tx.now}, ${touch} WHERE ${tx.owner()} AND id IN ${tx.in(mine)} AND archived_at IS NULL`).count;
     case "unarchive":

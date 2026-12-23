@@ -1,11 +1,12 @@
 "use client";
 
-import { Archive, ArchiveRestore, FolderInput, Star, StarOff, Tags, X } from "lucide-react";
+import { Archive, ArchiveRestore, FolderInput, Star, StarOff, Tags, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useMemo, useState, useTransition, type ReactNode } from "react";
+import { useState, useTransition } from "react";
+import { useSelection } from "@/components/content/selection";
 import { TagInput } from "@/components/forms/tag-input";
 import { Button } from "@/components/ui/button";
-import { Checkbox, Segmented } from "@/components/ui/choice";
+import { Segmented } from "@/components/ui/choice";
 import { SuggestInput } from "@/components/ui/combobox";
 import { Dialog } from "@/components/ui/dialog";
 import { ActionBar } from "@/components/ui/feedback";
@@ -14,58 +15,15 @@ import { Menu } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { callAction } from "@/lib/result";
 import { PracticeTheseButton } from "@/features/practice/components/practice-these";
+import { useTrash } from "@/features/trash/components/use-trash";
 import { bulkQuestionsAction } from "../actions";
-
-type Ctx = { ids: string[]; selected: Set<string>; toggle: (id: string, on: boolean) => void; setAll: (on: boolean) => void; clear: () => void };
-const SelectionCtx = createContext<Ctx | null>(null);
-const useSelection = () => useContext(SelectionCtx)!;
-
-/** Selection of questions on the current page, for batch actions. */
-export function SelectionProvider({ ids, children }: { ids: string[]; children: ReactNode }) {
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const value = useMemo<Ctx>(
-    () => ({
-      ids,
-      selected,
-      toggle: (id, on) =>
-        setSelected((s) => {
-          const n = new Set(s);
-          if (on) n.add(id);
-          else n.delete(id);
-          return n;
-        }),
-      setAll: (on) => setSelected(on ? new Set(ids) : new Set()),
-      clear: () => setSelected(new Set()),
-    }),
-    [ids, selected],
-  );
-  return <SelectionCtx.Provider value={value}>{children}</SelectionCtx.Provider>;
-}
-
-export function RowCheck({ id, label }: { id: string; label: string }) {
-  const s = useSelection();
-  return <Checkbox checked={s.selected.has(id)} onChange={(on) => s.toggle(id, on)} aria-label={`选择：${label}`} />;
-}
-
-export function SelectAllCheck() {
-  const s = useSelection();
-  const all = s.ids.length > 0 && s.ids.every((i) => s.selected.has(i));
-  return (
-    <Checkbox
-      size="sm"
-      checked={all}
-      indeterminate={!all && s.selected.size > 0}
-      onChange={(on) => s.setAll(on)}
-      label={<span className="text-xs text-ink-3">{s.selected.size ? `已选 ${s.selected.size} 道` : `选择本页 ${s.ids.length} 道`}</span>}
-    />
-  );
-}
 
 /** Appears while something is selected: practise, re-file, tag, star or archive in one go. */
 export function BulkBar({ archivedView, topics, tags }: { archivedView: boolean; topics: string[]; tags: string[] }) {
   const s = useSelection();
   const router = useRouter();
   const toast = useToast();
+  const { trash } = useTrash();
   const [pending, start] = useTransition();
   const [dialog, setDialog] = useState<"topic" | "tags" | null>(null);
   const [topic, setTopic] = useState("");
@@ -85,6 +43,7 @@ export function BulkBar({ archivedView, topics, tags }: { archivedView: boolean;
   return (
     <>
       <ActionBar
+        className="mt-3"
         summary={
           <span className="flex items-center gap-2">
             <span>
@@ -112,7 +71,8 @@ export function BulkBar({ archivedView, topics, tags }: { archivedView: boolean;
             { label: "取消收藏", icon: <StarOff />, onSelect: () => run({ op: "unstar" }, "已取消收藏") },
             archivedView
               ? { label: "恢复", icon: <ArchiveRestore />, onSelect: () => run({ op: "unarchive" }, "已恢复") }
-              : { label: "归档", icon: <Archive />, tone: "danger" as const, onSelect: () => run({ op: "archive" }, "已归档") },
+              : { label: "归档", icon: <Archive />, onSelect: () => run({ op: "archive" }, "已归档") },
+            { label: "删除", hint: "移到回收站", icon: <Trash2 />, tone: "danger" as const, onSelect: () => trash("question", ids, () => (s.clear(), router.refresh())) },
           ]}
         />
       </ActionBar>

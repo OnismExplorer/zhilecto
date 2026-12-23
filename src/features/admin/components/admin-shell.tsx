@@ -125,7 +125,7 @@ export function AdminShell({
         </div>
         <div className="flex items-center gap-1 pb-2 pl-3 pr-2">
           <nav aria-label="后台导航" className="min-w-0 flex-1 overflow-x-auto [mask-image:linear-gradient(90deg,black_85%,transparent)] [scrollbar-width:none]">
-            <ul ref={row} className="flex gap-1 pr-6">
+            <ul ref={row} className="flex w-max gap-1 pr-12">
               {nav.map(({ href, label, exact, badge }) => {
                 const on = active(href, exact);
                 const n = count(badge);

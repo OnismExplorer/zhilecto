@@ -18,6 +18,7 @@ import { commitQuestionImportAction, previewQuestionImportAction } from "../acti
 import type { DuplicateDecision } from "../csv";
 import type { CsvPreview, ImportResult } from "../import-service";
 import { scrollArea } from "@/components/ui/scroll-area";
+import { mdToPlain } from "@/lib/plain-text";
 
 const DECISION_LABEL: Record<DuplicateDecision, string> = { skip: "跳过", overwrite: "覆盖内容", keep_both: "保留两份" };
 
@@ -313,7 +314,7 @@ function PreviewRows({
             <div className="flex items-start gap-3">
               <span className="tabular mt-0.5 w-12 shrink-0 text-xs text-ink-3">第 {r.line} 行</span>
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 text-sm font-medium">{r.prompt}</p>
+                <p className="line-clamp-2 text-sm font-medium">{mdToPlain(r.prompt, 300)}</p>
                 {!!r.knowledgeTitles?.length && <p className="mt-1 text-xs text-ink-3">关联知识点：{r.knowledgeTitles.join("、")}</p>}
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {r.type !== "essay" && <Badge tone="outline">{TYPE_LABEL[r.type]}</Badge>}

@@ -14,7 +14,7 @@ export async function GET() {
       (SELECT string_agg(tg.name, ', ' ORDER BY lower(tg.name)) FROM knowledge_tags kt JOIN tags tg ON tg.id = kt.tag_id
         WHERE kt.knowledge_id = k.id) AS tags
     FROM knowledge_items k LEFT JOIN topics t ON t.id = k.topic_id
-    WHERE ${tx.owner("k")}
+    WHERE ${tx.owner("k")} AND k.deleted_at IS NULL
     ORDER BY t.name NULLS LAST, k.title`);
   const files: Record<string, Uint8Array> = {
     "README.txt": strToU8(

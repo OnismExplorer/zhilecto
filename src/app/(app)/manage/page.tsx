@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowRight, DatabaseBackup, FileUp, FolderTree, Images, Inbox, Palette, ServerCog, Settings2, Sparkles, Tags, UserRound } from "lucide-react";
+import { ArrowRight, DatabaseBackup, FileUp, FolderTree, Images, Inbox, Palette, ServerCog, Settings2, Sparkles, Tags, Trash2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireUser } from "@/lib/auth/session";
@@ -24,6 +24,7 @@ const GROUPS = [
     entries: [
       { href: "/manage/import", icon: FileUp, title: "导入", desc: "CSV / Excel 题库，单篇或批量 Markdown（含图片 ZIP），先预览再确认。" },
       { href: "/manage/backup", icon: DatabaseBackup, title: "备份与导出", desc: "含附件的完整备份，恢复到空账号或合并；Excel、CSV、Markdown 导出。" },
+      { href: "/manage/trash", icon: Trash2, title: "回收站", desc: "删除的题目和知识点保留 30 天，可以原样恢复，也可以立即彻底删除。" },
       { href: "/manage/attachments", icon: Images, title: "附件", desc: "图片与录音、空间用量，外链图片转存。" },
     ],
   },

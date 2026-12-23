@@ -38,6 +38,7 @@ import { listPlans, planProgress } from "@/features/plans/service";
 import { accuracyByType, hardestQuestions, reviewForecast } from "@/features/insights/service";
 import { autoSyncOfficial, listOfficialBanks } from "@/features/banks/service";
 import { subscribeAction } from "@/features/banks/actions";
+import * as trash from "@/features/trash/actions";
 import { saveSettingsAction } from "@/features/settings/actions";
 import { saveSchedulerAction } from "@/features/settings/scheduler-actions";
 import { bothConfigs } from "@/lib/review/config";
@@ -247,6 +248,8 @@ const operations = {
   "exam-answer": exams.saveExamAnswerAction,
   "exam-submit": call(uuid, (id) => exams.submitExamAction(id)),
   "exam-rate": exams.rateExamItemAction,
+  trash: call(z.unknown(), trash.trashAction),
+  "trash-restore": call(z.unknown(), trash.restoreTrashAction),
   "exam-delete": call(uuid, exams.deleteExamAction),
   "import-preview": previewQuestionImportAction,
   "import-commit": commitQuestionImportAction,

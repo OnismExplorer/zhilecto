@@ -19,6 +19,7 @@ import { TypeEditor } from "@/features/questions/components/type-editor";
 import { EMPTY_QUESTION, typeFieldsFromData, typeFieldsToPayload, type QuestionFormValues } from "@/features/questions/form-values";
 import { archiveBankQuestionAction, publishToBankAction, saveBankQuestionAction, searchMyQuestionsAction } from "../actions";
 import { scrollArea } from "@/components/ui/scroll-area";
+import { mdToPlain } from "@/lib/plain-text";
 import { LIMITS } from "@/lib/validation/limits";
 
 type Q = {
@@ -152,7 +153,7 @@ function PublishPicker({ bankId, onDone }: { bankId: string; onDone: () => void 
                 else next.delete(r.id);
                 setPicked(next);
               }}
-              label={<span className="line-clamp-2">{r.prompt}</span>}
+              label={<span className="line-clamp-2">{mdToPlain(r.prompt)}</span>}
               description={r.topicName ?? "未分类"}
             />
           </li>
@@ -195,7 +196,7 @@ function QuestionRow({ bankId, q, canEdit }: { bankId: string; q: Q; canEdit: bo
       <button type="button" className="flex w-full items-start gap-2 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <ChevronDown className={`mt-1 size-4 shrink-0 text-ink-3 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
         <span className="min-w-0 flex-1">
-          <span className="block font-medium leading-relaxed">{q.prompt}</span>
+          <span className="block font-medium leading-relaxed">{mdToPlain(q.prompt, 600)}</span>
           <span className="mt-1 flex flex-wrap gap-1.5">
             {q.type !== "essay" && <Badge tone="outline">{TYPE_LABEL[q.type]}</Badge>}
             <Badge tone="pine">{q.topicName || "未分类"}</Badge>
