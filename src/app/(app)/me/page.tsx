@@ -70,7 +70,7 @@ export default async function MePage() {
     {
       title: "资料",
       items: [
-        { href: "/manage/import", label: "导入", desc: "CSV / Excel、Markdown 与 ZIP", icon: FileUp },
+        { href: "/manage/import", label: "导入", desc: "表格、Anki、Markdown、编程题题目包", icon: FileUp },
         { href: "/manage/backup", label: "备份与导出", desc: "完整备份、恢复与导出", icon: Database },
         { href: "/manage/attachments", label: "附件", desc: "图片与录音", icon: Images },
         { href: "/manage/topics", label: "专题与标签", desc: "整理分类", icon: Tags },

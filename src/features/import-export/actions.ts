@@ -8,6 +8,7 @@ import { LIMITS } from "@/lib/validation/limits";
 import { findKnowledgeByTitle } from "@/features/knowledge/service";
 import { duplicateDecision } from "./csv";
 import { commitQuestions, previewQuestions } from "./import-service";
+import { findProblemDuplicates, importProblem, problemImportInput } from "./problem-service";
 
 const fileName = z.string().max(255).nullable();
 const source = z.discriminatedUnion("format", [
@@ -40,4 +41,24 @@ export async function commitQuestionImportAction(input: unknown) {
 
 export async function checkKnowledgeTitleAction(title: string) {
   return authed(async (user) => withUser(user.id, (tx) => findKnowledgeByTitle(tx, z.string().max(LIMITS.titleMax).parse(title))), { readOnly: true });
+}
+
+/** Which problems of a package the account has already. Writes nothing. */
+export async function problemDuplicatesAction(input: unknown) {
+  return authed(
+    async (user) => {
+      const list = z.array(z.object({ externalId: z.string().max(LIMITS.externalIdMax).nullable(), title: z.string().max(LIMITS.titleMax) })).max(500, "一次最多导入 500 道题").parse(input);
+      return withUser(user.id, (tx) => findProblemDuplicates(tx, list));
+    },
+    { readOnly: true },
+  );
+}
+
+/** Imports one problem of a package (the page sends them one after another); a retry is not imported twice. */
+export async function importProblemAction(input: unknown) {
+  return authed(async (user) => {
+    const data = problemImportInput.parse(input);
+    // The page refreshes once, after the last one.
+    return withUser(user.id, (tx) => importProblem(tx, user.id, data));
+  });
 }
