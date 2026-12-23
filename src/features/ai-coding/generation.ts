@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { CodingFailure, type ModelProfile } from "./schemas";
+import { withAdmin } from "@/lib/db/core";
+import { limitsOf, type AiCaller } from "@/features/ai/usage";
 import { resolveModelConfig, type ModelConfig } from "@/features/ai/model-settings";
 import { requestModel } from "@/features/ai/provider";
 
@@ -15,6 +17,13 @@ export function configuredModelProfile(config: ModelConfig): ModelProfile {
 export async function resolveCodingProfile(userId: string): Promise<ModelProfile | null> {
   const config = await resolveModelConfig(userId);
   return config ? configuredModelProfile(config) : null;
+}
+
+/** What a new evaluation needs of the account: its model, and the limits its calls count toward. */
+export async function resolveCodingAccess(userId: string): Promise<{ profile: ModelProfile | null; caller: AiCaller }> {
+  const config = await resolveModelConfig(userId);
+  const limits = await withAdmin((tx) => limitsOf(tx, userId));
+  return { profile: config ? configuredModelProfile(config) : null, caller: { limits, shared: !!config?.shared } };
 }
 
 export function modelProfile(): ModelProfile {

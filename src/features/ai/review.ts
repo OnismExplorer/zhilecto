@@ -4,8 +4,8 @@ import { withUser } from "@/lib/db";
 import type { AnswerKey, ChoiceOption, QuestionType, Response } from "@/lib/question-types";
 import { TYPE_LABEL } from "@/lib/question-types";
 import { listTags, listTopics } from "@/features/taxonomy/service";
-import { aiEnabled, generate } from "./client";
-import { createDraft, reserveAiUsage } from "./service";
+import { generate, requireAi, reserveCall } from "./client";
+import { createDraft } from "./service";
 import { reviewOutput, SIMILAR_TYPES, splitOutput, type AiReview, type DraftQuestion } from "./schemas";
 
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -50,17 +50,13 @@ function describeResponse(r: Response | null, options: ChoiceOption[] | null): s
   }
 }
 
-async function requireAi(userId: string) {
-  if (!(await aiEnabled(userId))) throw new ActionFailure("VALIDATION", "请先配置自己的模型，或申请共享模型并等待审批。");
-}
-
 /**
  * Explains why a practice answer was wrong: where the reasoning went off, the likely
  * misconception and how to get it right next time. Saved with the session item.
  */
 export async function reviewWrongAnswer(userId: string, sessionId: string, itemId: string): Promise<AiReview> {
-  await requireAi(userId);
-  const item = await withUser(userId, async (tx) => {
+  const access = await requireAi(userId);
+  const { item, call } = await withUser(userId, async (tx) => {
     const [row] = await tx<{ type: QuestionType; prompt: string; title: string; options: ChoiceOption[] | null; answerKey: AnswerKey | null; answerMd: string; keyPointsMd: string; pitfallsMd: string; response: Response | null; isCorrect: boolean | null; rating: string | null }[]>`
       SELECT q.type, q.prompt, q.title, q.options, q.answer_key, q.answer_md, q.key_points_md, q.pitfalls_md, i.response, i.is_correct, i.rating
       FROM practice_session_items i JOIN questions q ON q.id = i.question_id
@@ -68,10 +64,10 @@ export async function reviewWrongAnswer(userId: string, sessionId: string, itemI
     if (!row) throw new ActionFailure("NOT_FOUND", "练习题项不存在。");
     const wrong = row.isCorrect === false || (row.isCorrect === null && (row.rating === "again" || row.rating === "hard"));
     if (!row.response || !wrong) throw new ActionFailure("VALIDATION", "只有答错（或自评不会、模糊）且写下了回答的题目可以分析错因。");
-    await reserveAiUsage(tx, "grade");
-    return row;
+    return { item: row, call: await reserveCall(tx, access, "wrong_review") };
   });
   const { data, model } = await generate(
+    call,
     `你是耐心的面试辅导老师，用简体中文帮助学习者理解自己为什么答错。
 - diagnosis：一两句话指出学习者的答案具体错在哪里（对照标准答案，点名选错 / 漏选 / 填错的部分）。
 - misconception：推测导致错误的误解或知识盲区；看不出来时留空字符串。
@@ -88,7 +84,6 @@ export async function reviewWrongAnswer(userId: string, sessionId: string, itemI
       `<learner_answer>\n${describeResponse(item.response, item.options).slice(0, 12_000)}\n</learner_answer>`,
     ].filter(Boolean).join("\n"),
     reviewOutput,
-    userId,
   );
   const review: AiReview = { ...data, model, at: new Date().toISOString() };
   await withUser(userId, (tx) => tx`UPDATE practice_session_items SET ai_review = ${tx.json(review)} WHERE ${tx.owner()} AND id = ${itemId}`);
@@ -100,7 +95,7 @@ export async function reviewWrongAnswer(userId: string, sessionId: string, itemI
  * They land in the drafts inbox (nothing is added until confirmed).
  */
 export async function draftSimilarQuestions(userId: string, questionId: string, count: number): Promise<{ draftId: string; count: number }> {
-  await requireAi(userId);
+  const access = await requireAi(userId);
   const ctx = await withUser(userId, async (tx) => {
     const [q] = await tx<{ type: QuestionType; prompt: string; title: string; options: ChoiceOption[] | null; answerKey: AnswerKey | null; answerMd: string; keyPointsMd: string; difficulty: string; topicName: string | null }[]>`
       SELECT q.type, q.prompt, q.title, q.options, q.answer_key, q.answer_md, q.key_points_md, q.difficulty, t.name AS topic_name
@@ -109,8 +104,8 @@ export async function draftSimilarQuestions(userId: string, questionId: string, 
     if (!SIMILAR_TYPES.includes(q.type)) throw new ActionFailure("VALIDATION", `${TYPE_LABEL[q.type]}暂不支持举一反三。`);
     const tags = await tx<{ name: string }[]>`SELECT t.name FROM question_tags qt JOIN tags t ON t.id = qt.tag_id WHERE ${tx.owner("qt")} AND qt.question_id = ${questionId}`;
     const [topics, allTags] = await Promise.all([listTopics(tx), listTags(tx)]);
-    await reserveAiUsage(tx, "draft");
-    return { q, tags: tags.map((t) => t.name), topics: topics.map((t) => t.name), allTags: allTags.map((t) => t.name) };
+    const call = await reserveCall(tx, access, "similar");
+    return { call, q, tags: tags.map((t) => t.name), topics: topics.map((t) => t.name), allTags: allTags.map((t) => t.name) };
   });
   const { q } = ctx;
   const typeRule =
@@ -118,6 +113,7 @@ export async function draftSimilarQuestions(userId: string, questionId: string, 
       ? "题型与原题相同：type=essay，answer_md 为完整答案。"
       : `题型与原题相同：type=${q.type}。${q.type === "single" ? "options 给出 4 个选项，correct 为唯一正确选项的下标（从 0 开始）" : q.type === "multiple" ? "options 给出 4–5 个选项，correct 为全部正确选项的下标" : q.type === "judge" ? "题干是一句陈述，judge 为 true 或 false" : "题干用 ___ 标出每个空，blanks 依次给出每个空可接受的答案"}；answer_md 写解析。`;
   const { data, model } = await generate(
+    ctx.call,
     `你在帮助用户“举一反三”：根据一道原题，出 ${count} 道考查同一知识点、但角度或情境不同的新题，用简体中文。
 - 不要只换数字或换说法，要从不同侧面考查（反向提问、换场景、对比相近概念、常见误区）。
 - 新题彼此不同，也不与原题重复；难度与原题相近（difficulty：easy / medium / hard）。
@@ -132,7 +128,6 @@ export async function draftSimilarQuestions(userId: string, questionId: string, 
       `<reference_explanation>\n${q.answerMd.slice(0, 8000)}\n</reference_explanation>`,
     ].filter(Boolean).join("\n"),
     splitOutput,
-    userId,
   );
   const questions = data.questions.slice(0, count).map((d) => ({ ...d, type: d.type ?? (q.type as DraftQuestion["type"]), topic: d.topic || q.topicName || "" }));
   if (!questions.length) throw new ActionFailure("ERROR", "AI 没有生成可用的题目，请重试。");

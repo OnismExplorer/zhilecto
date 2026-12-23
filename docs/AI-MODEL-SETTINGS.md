@@ -47,3 +47,13 @@ npm run user -- set-role --email member@example.com --role user
 同一把密钥也用来加密账号的两步验证密钥。**备份和迁移数据库时须同时保存密钥材料；多实例部署和独立 worker 必须共用 `AI_CONFIG_SECRET` 或同一个密钥目录。** 更换或丢失加密密钥后须重新填写已保存的模型密钥。
 
 环境变量 `AI_PROVIDER` 可选 `anthropic`（默认）、`openai`、`openai-compatible`、`openai-responses`、`gemini` 或 `off`。`AI_API_KEY`、`AI_MODEL`、`AI_BASE_URL` 作为共享模型的后备配置保留，同样受审批控制；也可按协议分别使用 `ANTHROPIC_API_KEY`、`OPENAI_API_KEY` 或 `GEMINI_API_KEY`。非 Anthropic 协议需明确设置 `AI_MODEL`。网页保存的共享配置优先；停用共享配置不会退回环境变量。新编程评测通过网页选择模型，原 `AI_CODING_MODEL` 等不再覆盖网页选择。
+
+## 用量与限额
+
+「后台 → AI 模型 → 用量与限额」（`ai.manage` 权限）按天、功能、模型、用户统计近 7 / 30 / 90 天的调用次数、token 和失败数。每次调用在发出前先记一行（失败和中途放弃的也算），完成后补上模型、token 与结果；不记录任何内容，明细保留半年。
+
+- **每人每小时**：默认 30 次，个人模型和共享模型都算。
+- **共享模型每人每天**：默认不限；打开后按 24 小时计算，只限制共享模型，用自己密钥的不受影响。
+- **单独限额**：在用量页的用户行或用户详情页，为某个用户单独设置，优先于全站限额。
+
+修改限额会记入操作日志，下一次调用起生效。用户在「AI 助手」页能看到自己已用的次数。

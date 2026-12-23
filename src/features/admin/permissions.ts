@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   "community.moderate": { label: "社区审核", group: "站点", description: "审核题解、处理举报、维护审核词库，开关题解区" },
   "ai.manage": { label: "AI 模型", group: "站点", description: "配置共享模型、审批使用申请；自己可以直接使用共享模型" },
   "settings.manage": { label: "站点设置", group: "站点", description: "部署模式（是否开放注册）和操作日志的保留时间" },
+  "system.view": { label: "系统状态", group: "记录", description: "查看版本、数据库、定时任务与备份的状态；备份中断或失败时收到提醒邮件" },
   "audit.view": { label: "操作日志", group: "记录", description: "查看管理员的操作日志" },
   "errors.view": { label: "错误日志", group: "记录", description: "查看服务器错误；错误激增时收到提醒邮件" },
   "errors.clear": { label: "清空错误日志", group: "记录", description: "清空全部错误日志", implies: ["errors.view"] },
@@ -49,6 +50,7 @@ export const PAGE_PERMISSION = {
   "/admin/community": "community.moderate",
   "/admin/ai": "ai.manage",
   "/admin/settings": "settings.manage",
+  "/admin/system": "system.view",
   "/admin/audit": "audit.view",
   "/admin/errors": "errors.view",
 } as const satisfies Record<string, Permission>;

@@ -3,6 +3,7 @@ import { withUser, type Tx } from "@/lib/db/core";
 import { getJudge, type JudgeRequest, type JudgeResult } from "@/lib/judge";
 import { taskManifest } from "./catalog";
 import { generateCode, type Generation } from "./generation";
+import { finishAiUsage } from "@/features/ai/usage";
 import { getSubmission } from "./service";
 import { CodingFailure, type CodingSubmission, type ModelProfile, type Trial } from "./schemas";
 import { resolveModelConfig } from "@/features/ai/model-settings";
@@ -53,14 +54,21 @@ export async function runNextSubmission(userId: string, deps: Dependencies = {})
     const trials: Trial[] = [...job.trials];
     for (let index = trials.length; index < job.plannedTrials; index++) {
       signal.throwIfAborted();
+      const note = (ok: boolean, g?: Generation) => job.mode === "prompt" ? finishAiUsage(userId, { refId: job.id }, { ok, model: job.snapshot.profile!.model, inputTokens: g?.inputTokens, outputTokens: g?.outputTokens }) : undefined;
       let produced: Generation;
       if (job.mode === "artifact") produced = { code: job.content, inputTokens: 0, outputTokens: 0 };
       else if (deps.generate) produced = await deps.generate(job.snapshot.profile!, job.content, job.snapshot.language, job.snapshot.starter, signal);
       else {
         const config = await resolveModelConfig(userId);
         if (!config) throw new CodingFailure(403, "模型未配置或共享模型权限已被撤销，请检查 AI 助手设置");
-        produced = await generateCode(job.snapshot.profile!, job.content, job.snapshot.language, job.snapshot.starter, signal, config);
+        try {
+          produced = await generateCode(job.snapshot.profile!, job.content, job.snapshot.language, job.snapshot.starter, signal, config);
+        } catch (error) {
+          await note(false);
+          throw error;
+        }
       }
+      await note(!!produced.code, produced);
       signal.throwIfAborted();
       let trial: Trial;
       if (!produced.code) trial = { index: index + 1, passed: 0, total: job.snapshot.cases, code: "", outcome: "invalid_artifact", inputTokens: produced.inputTokens, outputTokens: produced.outputTokens };

@@ -11,6 +11,8 @@ COPY public ./public
 COPY services ./services
 COPY scripts ./scripts
 COPY db ./db
+# Shown in 后台 → 系统状态: docker build --build-arg APP_COMMIT=$(git rev-parse --short HEAD)
+ARG APP_COMMIT=
 RUN npm run build && mkdir -p data && chown -R node:node .next data
 
 ENV NODE_ENV=production

@@ -7,10 +7,11 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Alert } from "@/components/ui/alert";
 import { buttonClass } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/session";
-import { withUser } from "@/lib/db";
+import { withAdmin, withUser } from "@/lib/db";
 import { aiConfig } from "@/features/ai/client";
 import { modelSettingsView } from "@/features/ai/model-settings";
-import { AI_HOURLY_LIMIT, listDrafts } from "@/features/ai/service";
+import { listDrafts } from "@/features/ai/service";
+import { aiUsed, limitsOf } from "@/features/ai/usage";
 import { AiTools } from "@/features/ai/components/ai-tools";
 import { DraftInbox } from "@/features/ai/components/draft-inbox";
 import { listTopics } from "@/features/taxonomy/service";
@@ -25,14 +26,15 @@ export default async function AiPage() {
   const view = cfg ? null : await modelSettingsView(user.id);
   const request = view?.requests.find((r) => r.status !== "rejected");
   const waitingForShared = request?.status === "approved" && !view?.sharedAvailable;
-  const { drafts, done, unclassified, topics } = await withUser(user.id, async (tx) => {
+  const limits = await withAdmin((tx) => limitsOf(tx, user.id));
+  const { drafts, done, unclassified, topics, used } = await withUser(user.id, async (tx) => {
     const [drafts, done, [{ n }], topics] = await Promise.all([
       listDrafts(tx, "pending"),
       listDrafts(tx, "done"),
       tx<{ n: number }[]>`SELECT count(*) AS n FROM questions WHERE ${tx.owner()} AND archived_at IS NULL AND topic_id IS NULL`,
       listTopics(tx),
     ]);
-    return { drafts, done, unclassified: n, topics };
+    return { drafts, done, unclassified: n, topics, used: await aiUsed(tx) };
   });
   return (
     <div>
@@ -58,7 +60,16 @@ export default async function AiPage() {
       ) : (
         <>
           <p className="mb-6 text-sm text-ink-3">
-            当前模型 <span className="font-medium text-ink-2">{cfg.model}</span> · 只有在你点击按钮时，所选材料才会发送给模型服务；不会自动上传题库。每小时最多 {AI_HOURLY_LIMIT} 次。
+            当前模型 <span className="font-medium text-ink-2">{cfg.model}</span> · 只有在你点击按钮时，所选材料才会发送给模型服务；不会自动上传题库。
+            <span className="mt-1 block">
+              最近一小时已用 <span className="tabular font-medium text-ink-2">{used.hour} / {limits.hourly}</span> 次
+              {cfg.shared && limits.daily != null && (
+                <>
+                  ，24 小时内使用共享模型 <span className="tabular font-medium text-ink-2">{used.day} / {limits.daily}</span> 次
+                </>
+              )}
+              。
+            </span>
           </p>
           <AiTools unclassified={unclassified} topics={topics.map((t) => t.name)} />
         </>

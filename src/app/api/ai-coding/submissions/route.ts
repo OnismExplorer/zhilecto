@@ -5,7 +5,7 @@ import { jsonError, PRIVATE_HEADERS, routeUser, sameOrigin } from "@/lib/http";
 import { readBodyLimited, BodyLimitError } from "@/lib/request-body";
 import { createSubmission, listSubmissions, publicReport } from "@/features/ai-coding/service";
 import { CodingFailure } from "@/features/ai-coding/schemas";
-import { resolveCodingProfile } from "@/features/ai-coding/generation";
+import { resolveCodingAccess } from "@/features/ai-coding/generation";
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return jsonError(403, "FORBIDDEN", "请求来源无效");
@@ -13,8 +13,8 @@ export async function POST(request: Request) {
   if (!user) return jsonError(401, "UNAUTHENTICATED", "请先登录");
   try {
     const body = JSON.parse(Buffer.from(await readBodyLimited(request, 450000)).toString("utf8"));
-    const profile = body?.mode === "prompt" ? await resolveCodingProfile(user.id) : null;
-    const row = await withUser(user.id, (tx) => createSubmission(tx, body, profile));
+    const access = body?.mode === "prompt" ? await resolveCodingAccess(user.id) : null;
+    const row = await withUser(user.id, (tx) => createSubmission(tx, body, access?.profile ?? null, access?.caller));
     return NextResponse.json({ ok: true, data: publicReport(row) }, { status: 202, headers: PRIVATE_HEADERS });
   } catch (error) {
     if (error instanceof CodingFailure) return jsonError(error.status, "VALIDATION", error.message);

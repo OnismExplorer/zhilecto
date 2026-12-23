@@ -1,8 +1,6 @@
 import "server-only";
 import { z } from "zod";
 import type { Tx } from "@/lib/db";
-import { randomUUID } from "node:crypto";
-import { lockAccount } from "@/lib/db/account-lock";
 import { ActionFailure } from "@/lib/action";
 import { questionInput } from "@/lib/validation/schemas";
 import { createQuestion } from "@/features/questions/service";
@@ -21,18 +19,6 @@ export type Draft = {
   createdAt: Date;
   version: number;
 };
-
-export const AI_HOURLY_LIMIT = 30;
-
-/** 调用模型前原子预占；模型失败也计入，不能根据成功草稿数量估算调用量。 */
-export async function reserveAiUsage(tx: Tx, kind: "draft" | "grade" = "draft") {
-  await lockAccount(tx);
-  const [{ n }] = await tx<{ n: number }[]>`
-    SELECT count(*) AS n FROM ai_usage WHERE ${tx.owner()} AND created_at > ${new Date(tx.now.getTime() - 3600_000)}`;
-  if (n >= AI_HOURLY_LIMIT) throw new ActionFailure("VALIDATION", `每小时最多使用 ${AI_HOURLY_LIMIT} 次 AI 助手，请稍后再试。`);
-  await tx`DELETE FROM ai_usage WHERE ${tx.owner()} AND created_at <= ${new Date(tx.now.getTime() - 3600_000)}`;
-  await tx`INSERT INTO ai_usage (id, owner_id, kind, created_at) VALUES (${randomUUID()}, ${tx.userId}, ${kind}, ${tx.now})`;
-}
 
 export async function createDraft(
   tx: Tx,

@@ -7,7 +7,9 @@ import type { AnswerKey, ChoiceOption, QuestionType } from "@/lib/question-types
 export async function resetDatabase() {
   await withAdmin(async (tx) => {
     await tx`DELETE FROM ai_model_settings`;
-    await tx`UPDATE system_settings SET deployment_mode='private', error_alert_at = NULL, audit_keep_create = 365, audit_keep_update = 365, audit_keep_delete = 730 WHERE id=1`;
+    await tx`UPDATE system_settings SET deployment_mode='private', error_alert_at = NULL, audit_keep_create = 365, audit_keep_update = 365, audit_keep_delete = 730,
+      backup_alert_hours = 48, backup_alert_at = NULL, ai_hourly_limit = 30, ai_daily_limit = NULL, maintenance = ${false}, maintenance_message = '', maintenance_at = NULL WHERE id=1`;
+    await tx`DELETE FROM system_jobs`;
     // Console roles are site-wide (the two seeded ones too): each test makes the ones it needs.
     await tx`DELETE FROM admin_roles`;
     // Not tied to an account, so nothing cascades to it.

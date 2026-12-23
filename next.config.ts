@@ -1,6 +1,18 @@
+import { execFileSync } from "node:child_process";
 import type { NextConfig } from "next";
 
+/** The commit this build was made from (后台 → 系统状态): APP_COMMIT, or git's answer. */
+function buildCommit() {
+  if (process.env.APP_COMMIT) return process.env.APP_COMMIT.slice(0, 12);
+  try {
+    return execFileSync("git", ["rev-parse", "--short=8", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "";
+  }
+}
+
 const nextConfig: NextConfig = {
+  env: { ZL_BUILD_COMMIT: buildCommit() },
   // Every page is private and per-user, so pages render dynamically per request and
   // nothing user-specific enters a shared cache (GOAL §10.2).
   cacheComponents: false,

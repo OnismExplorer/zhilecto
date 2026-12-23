@@ -8,7 +8,7 @@ import { notify } from "@/features/notifications/service";
 import { decryptSecret as decryptKey, encryptSecret as encryptKey } from "@/lib/secret-box";
 import { DEFAULT_BASE_URLS, MODEL_PROTOCOLS, type ModelProtocol } from "./protocol";
 
-export type ModelConfig = { apiKey: string; model: string; baseURL?: string; provider: ModelProtocol };
+export type ModelConfig = { apiKey: string; model: string; baseURL?: string; provider: ModelProtocol; /** The site's shared model (rather than the account's own). */ shared?: boolean };
 type StoredModel = { scope: string; model: string; baseUrl: string | null; encryptedKey: string; enabled: boolean; source: "personal" | "system"; provider: ModelProtocol };
 export type ModelSummary = { model: string; baseUrl: string; hasKey: boolean; enabled: boolean; source: "personal" | "system"; provider: ModelProtocol };
 export type AccessRequest = { userId: string; email: string; status: "pending" | "approved" | "rejected"; reason: string; reviewNote: string };
@@ -55,7 +55,8 @@ export async function resolveModelConfig(userId: string): Promise<ModelConfig | 
       if (!(await tx`SELECT user_id FROM ai_access_requests WHERE user_id=${userId} AND status='approved'`).length) return null;
     }
     const shared = rows.find((r) => r.scope === "system");
-    return shared ? shared.enabled ? decode(shared) : null : environmentConfig();
+    const config = shared ? shared.enabled ? decode(shared) : null : environmentConfig();
+    return config && { ...config, shared: true };
   });
 }
 function decode(row: StoredModel): ModelConfig {

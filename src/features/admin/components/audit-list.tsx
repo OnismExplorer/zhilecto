@@ -60,5 +60,10 @@ function AuditDetail({ detail }: { detail: Record<string, unknown> }) {
     const r = detail.retention as Partial<Record<AuditKind, number | null>>;
     parts.push((Object.keys(AUDIT_KINDS) as AuditKind[]).map((k) => `${AUDIT_KINDS[k].label} ${r[k] ? `${r[k]} 天` : "永久"}`).join(" · "));
   }
+  if (detail.limits && typeof detail.limits === "object") {
+    const l = detail.limits as { hourly?: number | null; daily?: number | null };
+    parts.push(l.hourly == null && l.daily == null ? "跟随全站" : [l.hourly != null && `每小时 ${l.hourly} 次`, l.daily != null && `共享每天 ${l.daily} 次`].filter(Boolean).join(" · "));
+  }
+  if (typeof detail.to === "number") parts.push(detail.to ? `超过 ${detail.to} 小时` : "不提醒");
   return parts.length ? <span className="ml-2 text-xs text-ink-3">（{parts.join("，")}）</span> : null;
 }
