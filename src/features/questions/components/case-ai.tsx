@@ -71,7 +71,7 @@ export function CaseAiDialog({
     after.length > CODING_LIMITS.cases
       ? `添加后共 ${after.length} 个用例，超过 ${CODING_LIMITS.cases} 个的上限。`
       : casesBytes(after) > CODING_LIMITS.totalBytes
-        ? `添加后测试数据共 ${formatBytes(casesBytes(after))}，超过 ${CODING_LIMITS.totalBytes / 1000} KB 的上限。`
+        ? `添加后测试数据共 ${formatBytes(casesBytes(after))}，超过 ${formatBytes(CODING_LIMITS.totalBytes)} 的上限。`
         : null;
 
   const generate = async () => {

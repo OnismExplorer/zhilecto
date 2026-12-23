@@ -2,13 +2,30 @@ import { z } from "zod";
 import { sameValue, splitFunctionOutput } from "./coding-function";
 
 /** Test data limits: per case (characters), per question (cases, and bytes of the serialised list). */
-export const CODING_LIMITS = { caseChars: 65536, cases: 50, totalBytes: 512_000 } as const;
+export const CODING_LIMITS = { caseChars: 65536, cases: 1000, totalBytes: 4_000_000 } as const;
 
 export const codingCaseSchema = z.object({ stdin: z.string().max(CODING_LIMITS.caseChars), expected: z.string().max(CODING_LIMITS.caseChars) }).strict();
 export const codingCasesSchema = z.array(codingCaseSchema).max(CODING_LIMITS.cases);
 
-/** Inputs per request when running a reference solution on the judge service (progress shows between requests). */
-export const EXECUTE_CHUNK = 10;
+/** Inputs per request when running code on the judge service: at most so many, and so many bytes (at least one). */
+export const EXECUTE_LIMITS = { cases: 200, bytes: 600_000 } as const;
+/** How many of the next inputs go into one request. */
+export function nextInputs(stdins: string[], from = 0): string[] {
+  let to = from, bytes = 0;
+  while (to < stdins.length && to - from < EXECUTE_LIMITS.cases) {
+    bytes += new TextEncoder().encode(JSON.stringify(stdins[to])).length;
+    if (to > from && bytes > EXECUTE_LIMITS.bytes) break;
+    to++;
+  }
+  return stdins.slice(from, to);
+}
+
+/** Runs that hit the time limit may take this long together; the cases after that are not run. */
+export const TIMEOUT_BUDGET_MS = 120_000;
+export const TIMEOUTS_USED_UP = `超时的用例已累计运行 ${TIMEOUT_BUDGET_MS / 60_000} 分钟，没有再运行这个用例`;
+/** After how many timeouts a run ends, when each takes `limitMs` (at least the three that end it at the start). */
+export const maxTimeouts = (limitMs: number) => Math.max(3, Math.ceil(TIMEOUT_BUDGET_MS / limitMs));
+
 /** How many test cases AI can draft in one request. */
 export const AI_CASE_COUNTS = [5, 10, 25, 50] as const;
 /** Size of test data as it is stored and sent to the judge. */

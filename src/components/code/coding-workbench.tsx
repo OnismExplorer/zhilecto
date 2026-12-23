@@ -14,7 +14,8 @@ import { outputMatches, VERDICT_LABEL, type CodingCase, type Verdict } from "@/l
 import { draftKey, readDraft, writeDraft } from "@/lib/drafts";
 import { CODING_LANGUAGES, type CodingKey, type CodingLanguage } from "@/lib/question-types";
 import { callAction } from "@/lib/result";
-import { runCodeAction, runCustomCodeAction } from "@/features/practice/actions";
+import { callJudge, progressText } from "@/lib/judge/client";
+import { runCustomCodeAction, type runCodeAction } from "@/features/practice/actions";
 import { CodeEditor } from "./code-editor";
 import { runInBrowser, RunStopped } from "./browser-runner";
 import { CASE_LABELS, CaseResults, Output, OutputCompare, type CaseResult } from "./case-results";
@@ -158,7 +159,9 @@ export function CodingWorkbench({
     try {
       if (route === "server") {
         setRunning("正在判题…");
-        const res = await callAction(() => runCodeAction({ questionId, language: value.language, code: value.code, scope: "samples" }));
+        const signal = run.start();
+        const res = await callJudge<Extract<Awaited<ReturnType<typeof runCodeAction>>, { ok: true }>["data"]>("practice-run", { questionId, language: value.language, code: value.code, scope: "samples" }, { signal, onProgress: (p) => setRunning(progressText(p, "运行")) });
+        if (signal.aborted) return;
         if (!res.ok) return setRunError(res.message);
         setRuns(res.data.map((r, i) => ({ label: `样例 ${i + 1}`, verdict: r.verdict, input: samples[i].stdin, expected: samples[i].expected, actual: r.output, logs: r.logs, message: r.message, timeMs: r.timeMs })));
       } else {
@@ -170,7 +173,7 @@ export function CodingWorkbench({
           style,
           sqlOrdered: coding.sqlOrdered,
           signal: run.start(),
-          onProgress: (n) => setRunning(`正在运行 ${Math.min(n + 1, samples.length)} / ${samples.length}…`),
+          onProgress: (n) => setRunning(progressText({ done: Math.min(n + 1, samples.length), total: samples.length }, "运行")),
         });
         setRuns(results.map((r, i) => sampleResult(samples[i], i, r)));
       }
@@ -260,7 +263,7 @@ export function CodingWorkbench({
         </div>
       )}
 
-      {running && <RunStatus text={running} onStop={route === "browser" ? run.stop : undefined} />}
+      {running && <RunStatus text={running} onStop={run.stop} />}
       {runError && (
         <p className="flex items-start gap-2 rounded-xl bg-again-soft px-3 py-2 text-sm text-again" role="alert">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

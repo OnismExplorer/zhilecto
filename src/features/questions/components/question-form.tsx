@@ -19,7 +19,7 @@ import { LIMITS } from "@/lib/validation/limits";
 import { DIFFICULTIES, DIFFICULTY_LABEL, type Difficulty } from "@/lib/validation/schemas";
 import { searchKnowledgeAction } from "@/features/knowledge/actions";
 import { createQuestionAction, updateQuestionAction } from "../actions";
-import type { QuestionDetail } from "../service";
+import type { EditableQuestion } from "../service";
 import { EMPTY_QUESTION, questionToFormValues, typeFieldsToPayload, type QuestionFormValues } from "../form-values";
 import { TypeEditor } from "./type-editor";
 
@@ -32,7 +32,7 @@ function toPayload(v: QuestionFormValues) {
   return { ...rest, ...typeFieldsToPayload({ ...EMPTY_QUESTION, ...v }), knowledgeIds: knowledge.map((k) => k.id) };
 }
 
-type Conflict = { server: QuestionDetail };
+type Conflict = { server: EditableQuestion };
 
 export function QuestionForm({
   mode,
@@ -96,7 +96,7 @@ export function QuestionForm({
     form.setStatus({ kind: "error", message: res.code === "VALIDATION" ? "请修正标记的字段" : res.message });
     if (res.fieldErrors) setErrors(res.fieldErrors);
     if (res.code === "CONFLICT" && res.server) {
-      setConflict({ server: res.server as QuestionDetail });
+      setConflict({ server: res.server as EditableQuestion });
     } else if (res.code === "UNAUTHENTICATED") {
       setFormError({ message: res.message, auth: true });
     } else if (res.code !== "VALIDATION") {

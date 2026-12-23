@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 const OPEN: Record<string, string> = {
   "src/app/api/cron/reminders/route.ts": "decides itself which jobs run",
   "src/app/api/csp-report/route.ts": "only writes to the server's log",
+  "src/app/api/judge/[task]/route.ts": "calls guarded actions",
   "src/app/api/miniprogram/[operation]/route.ts": "signs in; everything else calls guarded actions and routes",
   "src/app/api/unsubscribe/route.ts": "a mail client does not try again",
   "src/features/engagement/unsubscribe-actions.ts": "leaving a mailing list always works",

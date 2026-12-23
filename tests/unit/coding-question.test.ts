@@ -15,10 +15,11 @@ describe("coding question authoring", () => {
     expect(questionInput.parse(q).answerKey).toMatchObject({ samples: [{ stdin: " 1 2\n", expected: "3\n" }] });
     expect(questionInput.safeParse({ ...q, answerKey: { ...q.answerKey, timeLimitMs: 0 } }).success).toBe(false);
     expect(questionInput.safeParse({ ...q, answerKey: { ...q.answerKey, memoryLimitMb: 501 } }).success).toBe(false);
-    // With the one sample: 49 hidden cases fit, 50 exceed the limit of 50.
-    expect(questionInput.safeParse({ ...q, judgeCases: Array.from({ length: 49 }, () => ({ stdin: "", expected: "" })) }).success).toBe(true);
-    expect(questionInput.safeParse({ ...q, judgeCases: Array.from({ length: 50 }, () => ({ stdin: "", expected: "" })) }).success).toBe(false);
-    expect(questionInput.safeParse({ ...q, judgeCases: Array.from({ length: 9 }, () => ({ stdin: "x".repeat(60000), expected: "" })) }).success).toBe(false);
+    // With the one sample: 999 hidden cases fit, 1000 exceed the limit of 1000.
+    expect(questionInput.safeParse({ ...q, judgeCases: Array.from({ length: 999 }, () => ({ stdin: "", expected: "" })) }).success).toBe(true);
+    expect(questionInput.safeParse({ ...q, judgeCases: Array.from({ length: 1000 }, () => ({ stdin: "", expected: "" })) }).success).toBe(false);
+    expect(questionInput.safeParse({ ...q, judgeCases: Array.from({ length: 66 }, () => ({ stdin: "x".repeat(60000), expected: "" })) }).success).toBe(true);
+    expect(questionInput.safeParse({ ...q, judgeCases: Array.from({ length: 67 }, () => ({ stdin: "x".repeat(60000), expected: "" })) }).success).toBe(false);
   });
   it("distinguishes ACM all-or-nothing from OI partial credit", () => {
     expect(codingScore(1, 2, "acm")).toEqual({ correct: false, score: 0 });

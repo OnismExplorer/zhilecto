@@ -28,7 +28,7 @@ import {
 import { QUESTION_TYPES, responseSchema } from "@/lib/question-types";
 import { gradeOpenAnswer } from "@/features/ai/grade";
 import { getJudge } from "@/lib/judge";
-import { judgeQuestionCode, runCustomOnJudge, runOnJudge, serverJudgeLanguages, type CaseOutcome } from "@/features/questions/coding-judge";
+import { judgePractice, judgeQuestionCode, questionPracticeCases, runCustomOnJudge, runOnJudge, serverJudgeLanguages, type PracticeRun } from "@/features/questions/coding-judge";
 import { CODING_LANGUAGES, type CodingKey } from "@/lib/question-types";
 import { CODING_LIMITS, VERDICTS } from "@/lib/coding-task";
 import { judgeRoute } from "@/lib/coding-languages";
@@ -230,6 +230,20 @@ export async function runCustomCodeAction(input: unknown) {
   );
 }
 
+/** The test cases practice judges a coding item on, for judging it in the browser. */
+export async function practiceCasesAction(sessionId: string, itemId: string) {
+  return authed(
+    async (user) =>
+      withUser(user.id, async (tx) => {
+        const [item] = await tx<{ questionId: string }[]>`
+          SELECT question_id FROM practice_session_items WHERE ${tx.owner()} AND id = ${id.parse(itemId)} AND session_id = ${id.parse(sessionId)}`;
+        if (!item) throw new ActionFailure("NOT_FOUND", "练习题项不存在。");
+        return questionPracticeCases(tx, item.questionId);
+      }),
+    { readOnly: true },
+  );
+}
+
 /**
  * Submits a coding answer in practice, judged on the first 60 % of the test cases. When the judge
  * service runs the language, the server judges it (and returns what each case printed); otherwise
@@ -248,7 +262,7 @@ export async function submitCodeAction(input: unknown) {
         expectedStateVersion: z.number().int().min(0),
         elapsedMs: elapsed,
         result: z
-          .object({ verdict: z.enum(VERDICTS), passed: z.number().int().min(0), total: z.number().int().min(1).max(CODING_LIMITS.cases * 2) })
+          .object({ verdict: z.enum(VERDICTS), passed: z.number().int().min(0), total: z.number().int().min(1).max(CODING_LIMITS.cases) })
           .refine((r) => r.passed <= r.total && (r.verdict === "AC") === (r.passed === r.total))
           .optional(),
       })
@@ -259,17 +273,16 @@ export async function submitCodeAction(input: unknown) {
     if (!item) throw new ActionFailure("NOT_FOUND", "练习题项不存在。");
     const route = judgeRoute("server", data.language, serverJudgeLanguages(), item.answerKey?.style);
     let result = data.result;
-    let cases: CaseOutcome[] | undefined;
+    let run: PracticeRun | undefined;
     if (route === "server") {
-      // The judge runs outside the transaction (it may take seconds).
-      const [run] = await runOnJudge(user.id, item.questionId, data.language, data.code, "practice");
+      // The judge runs outside the transaction (it may take minutes).
+      run = await judgePractice(user.id, item.questionId, data.language, data.code);
       result = { verdict: run.verdict, passed: run.passed, total: run.total };
-      cases = run.cases;
     }
     if (!result) throw new ActionFailure("VALIDATION", route ? "缺少判题结果。" : "这种语言在这里不能自动评测。");
     const res = await withUser(user.id, (tx) => submitCode(tx, user.id, { ...data, result: result!, judgedBy: route === "server" ? "server" : "browser" }));
     if (res.rated) revalidatePath("/today");
-    return { ...res, ...(cases ? { cases } : {}) };
+    return { ...res, ...(run?.cases ? { cases: run.cases } : {}), ...(run?.stuck ? { stuck: run.stuck } : {}) };
   });
 }
 

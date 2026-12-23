@@ -1,7 +1,7 @@
 import type { PickerItem } from "@/components/forms/link-picker";
 import type { AnswerKey, BlankKey, ChoiceOption, CodingKey, CodingLanguage, OrderingKey, OutputKey, QuestionType } from "@/lib/question-types";
 import type { Difficulty } from "@/lib/validation/schemas";
-import type { QuestionDetail } from "./service";
+import type { EditableQuestion } from "./service";
 import { starterSource, type Checker, type CodingCase, type CodingStyle, type Comparison } from "@/lib/coding-task";
 
 /** Form values shared by server pages (initial data) and the client form. */
@@ -162,10 +162,10 @@ export function typeFieldsFromData(type: QuestionType, options: ChoiceOption[] |
   };
 }
 
-export function questionToFormValues(q: QuestionDetail): QuestionFormValues {
+export function questionToFormValues(q: EditableQuestion): QuestionFormValues {
   return {
     ...typeFieldsFromData(q.type, q.options, q.answerKey),
-    title: q.title ?? "", judgeCases: q.judgeCases ?? [],
+    title: q.title ?? "", judgeCases: q.judgeCases,
     prompt: q.prompt,
     keyPointsMd: q.keyPointsMd,
     answerMd: q.answerMd,

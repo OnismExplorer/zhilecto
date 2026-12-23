@@ -1,22 +1,23 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Play } from "lucide-react";
-import { useState } from "react";
+import { CircleStop, Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { CodeEditor } from "@/components/code/code-editor";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/choice";
 import { Dialog } from "@/components/ui/dialog";
+import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
 import { referenceCode } from "@/lib/coding-case-files";
 import { BROWSER_LANGUAGES, LANGUAGE_LABEL, LANGUAGE_TEMPLATE, languagesFor } from "@/lib/coding-languages";
-import { CODING_LIMITS, EXECUTE_CHUNK, programOutput, VERDICT_LABEL, type CodingStyle } from "@/lib/coding-task";
+import { CODING_LIMITS, maxTimeouts, nextInputs, programOutput, TIMEOUTS_USED_UP, VERDICT_LABEL, type CodingStyle } from "@/lib/coding-task";
 import { supportsFunctionStyle, withFunctionHarness } from "@/lib/coding-function";
 import { CODING_LANGUAGES, type CodingLanguage } from "@/lib/question-types";
 import { callAction } from "@/lib/result";
 import { executeCasesAction } from "../actions";
-import type { CaseKind, CaseRow } from "./case-manager";
+import type { CaseKind, CaseRow } from "../case-list";
 
 export type GeneratorCode = { language: CodingLanguage; code: string };
 type Runtime = "browser" | "server";
@@ -27,6 +28,8 @@ const EXEC_LABEL = { CE: VERDICT_LABEL.CE, RE: VERDICT_LABEL.RE, TLE: VERDICT_LA
 /** Languages a reference solution can run in: the browser's, plus the judge service's. */
 export const runnableLanguages = (judgeLanguages: readonly string[]) => CODING_LANGUAGES.filter((l) => BROWSER_LANGUAGES.includes(l) || judgeLanguages.includes(l));
 
+/** Rows of the result table: a page of them, those that need a look first. */
+const PAGE = 10;
 const firstLine = (s: string) => s.split("\n").find((l) => l.trim()) ?? "";
 
 /**
@@ -80,6 +83,9 @@ export function CaseGenerator({
   const [progress, setProgress] = useState<{ done: number; total: number; loading: boolean } | null>(null);
   const [outcomes, setOutcomes] = useState<Outcome[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const running = useRef<AbortController | null>(null);
+  useEffect(() => () => running.current?.abort(), []);
   const targets = scope === "empty" && empty.length ? empty : rows;
   const set = (next: GeneratorCode) => (onCode(next), setOutcomes(null));
 
@@ -94,26 +100,35 @@ export function CaseGenerator({
     };
   };
 
-  const runInBrowserTargets = async () => {
+  const runInBrowserTargets = async (signal: AbortSignal) => {
     const { prepareRuntime, runInBrowser } = await import("@/components/code/browser-runner");
-    await prepareRuntime(current.language);
+    await prepareRuntime(current.language, signal);
     setProgress({ done: 0, total: targets.length, loading: false });
-    const runs = await runInBrowser(current.language, current.code, targets.map((r) => r.c), { timeLimitMs, style, sqlOrdered, judge: false, onProgress: (done) => setProgress({ done, total: targets.length, loading: false }) });
+    const runs = await runInBrowser(current.language, current.code, targets.map((r) => r.c), { timeLimitMs, style, sqlOrdered, judge: false, signal, onProgress: (done) => setProgress({ done, total: targets.length, loading: false }) });
     // AC / WA only compare with the old output: either way the program ran.
     return runs.map((r, i) => outcome(targets[i], r.verdict === "AC" || r.verdict === "WA", r.stdout, VERDICT_LABEL[r.verdict], r.message));
   };
 
-  const runOnServer = async () => {
+  const runOnServer = async (signal: AbortSignal) => {
     const out: Outcome[] = [];
-    for (let i = 0; i < targets.length; i += EXECUTE_CHUNK) {
-      const chunk = targets.slice(i, i + EXECUTE_CHUNK);
-      const program = style === "function" ? withFunctionHarness(current.language, current.code, "server") : current.code;
-      const res = await callAction(() => executeCasesAction({ language: current.language, code: program, stdins: chunk.map((r) => r.c.stdin), timeLimitMs, memoryLimitMb }));
+    const program = style === "function" ? withFunctionHarness(current.language, current.code, "server") : current.code;
+    const stdins = targets.map((r) => r.c.stdin);
+    let timeouts = 0;
+    // The service answers with as many as it got to in a few seconds, and is asked again for the rest.
+    while (out.length < targets.length) {
+      const res = await callAction(() => executeCasesAction({ language: current.language, code: program, stdins: nextInputs(stdins, out.length), timeLimitMs, memoryLimitMb }));
+      signal.throwIfAborted();
       if (!res.ok) throw new Error(res.message);
-      res.data.results.forEach((r, j) => {
+      for (const r of res.data.results) {
+        const row = targets[out.length];
         const shown = programOutput(r.stdout ?? "", style);
-        out.push(r.verdict === "OK" && shown.returned ? outcome(chunk[j], true, shown.output, "") : outcome(chunk[j], false, "", r.verdict === "OK" ? VERDICT_LABEL.RE : EXEC_LABEL[r.verdict], r.verdict === "OK" ? "函数没有返回结果" : r.message || EXEC_LABEL[r.verdict]));
-      });
+        if (r.verdict === "TLE") timeouts++;
+        out.push(r.verdict === "OK" && shown.returned ? outcome(row, true, shown.output, "") : outcome(row, false, "", r.verdict === "OK" ? VERDICT_LABEL.RE : EXEC_LABEL[r.verdict], r.verdict === "OK" ? "函数没有返回结果" : r.message || EXEC_LABEL[r.verdict]));
+      }
+      // The rest cannot differ, or is not worth waiting for.
+      const last = out[out.length - 1];
+      const stop = out[0].label === EXEC_LABEL.CE ? out[0].message : timeouts >= 3 && timeouts === out.length ? "前面的用例都超时，没有再运行这个用例" : timeouts >= maxTimeouts(timeLimitMs) ? TIMEOUTS_USED_UP : null;
+      if (stop) for (const row of targets.slice(out.length)) out.push({ ...last, row, message: stop });
       setProgress({ done: out.length, total: targets.length, loading: false });
     }
     return out;
@@ -122,11 +137,13 @@ export function CaseGenerator({
   const run = async () => {
     setFailure(null);
     setOutcomes(null);
+    setPage(1);
     setProgress({ done: 0, total: targets.length, loading: runtime === "browser" && current.language === "python" });
+    const { signal } = (running.current = new AbortController());
     try {
-      setOutcomes(runtime === "server" ? await runOnServer() : await runInBrowserTargets());
+      setOutcomes(runtime === "server" ? await runOnServer(signal) : await runInBrowserTargets(signal));
     } catch (e) {
-      setFailure(e instanceof Error ? e.message : String(e));
+      if (!signal.aborted) setFailure(e instanceof Error ? e.message : String(e));
     } finally {
       setProgress(null);
     }
@@ -135,6 +152,8 @@ export function CaseGenerator({
   const changes = (outcomes ?? []).filter((o) => o.ok && o.output !== o.row.c.expected);
   const compileError = outcomes?.[0] && outcomes.every((o) => !o.ok) && outcomes[0].label === VERDICT_LABEL.CE ? (outcomes[0].message === EXEC_LABEL.CE ? "判题服务没有返回编译信息，可以在本地编译检查。" : outcomes[0].message) : null;
   const failed = (outcomes ?? []).filter((o) => !o.ok).length;
+  const rank = (o: Outcome) => (!o.ok ? 0 : o.label === "相同" ? 2 : 1);
+  const listed = [...(outcomes ?? [])].sort((a, b) => rank(a) - rank(b));
   const busy = !!progress;
 
   return (
@@ -219,6 +238,12 @@ export function CaseGenerator({
               {progress.loading ? "正在加载 Python 运行环境（首次约 12 MB）…" : `${runtime === "server" ? "判题服务运行中" : "运行中"} ${progress.done} / ${progress.total}`}
             </span>
           )}
+          {progress && (
+            <Button variant="ghost" size="sm" onClick={() => running.current?.abort()}>
+              <CircleStop className="size-4" aria-hidden="true" />
+              停止
+            </Button>
+          )}
         </div>
 
         {failure && (
@@ -247,7 +272,7 @@ export function CaseGenerator({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
-                    {outcomes.map((o) => (
+                    {listed.slice((page - 1) * PAGE, page * PAGE).map((o) => (
                       <tr key={`${o.row.kind}-${o.row.index}`} className="align-top">
                         <td className="tabular px-3 py-2 font-medium">{o.row.no}</td>
                         <td className={clsx("px-2 py-2 text-meta", o.ok ? (o.label === "相同" ? "text-ink-3" : "text-good") : "text-again")}>{o.label}</td>
@@ -261,6 +286,7 @@ export function CaseGenerator({
                   </tbody>
                 </table>
               </div>
+              {listed.length > PAGE && <Pagination page={page} total={listed.length} pageSize={PAGE} pageSizeOptions={[]} unit="个" onChange={setPage} />}
             </section>
           )
         )}

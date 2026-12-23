@@ -36,7 +36,7 @@ export function createJudgeServer({ token, catalog, run, execute, maxConcurrent 
     try {
       const chunks: Buffer[] = [];
       let size = 0;
-      const bodyLimit = allowInlineTasks ? 1_000_000 : 450000;
+      const bodyLimit = allowInlineTasks ? 2_000_000 : 450000;
       if (Number(request.headers["content-length"]) > bodyLimit) throw new JudgeFailure(413, "代码请求过大");
       // Do not trust Content-Length: enforce a byte cap while consuming chunked requests too.
       for await (const chunk of request) {

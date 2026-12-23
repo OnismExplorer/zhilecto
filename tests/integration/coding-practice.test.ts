@@ -5,7 +5,7 @@ import { setJudgeForTesting } from "@/lib/judge";
 import { createQuestion } from "@/features/questions/service";
 import { createSession, openSessionView } from "@/features/practice/service";
 import { acceptedRating, submitCode } from "@/features/practice/coding";
-import { judgeQuestionCode, runOnJudge } from "@/features/questions/coding-judge";
+import { judgeQuestionCode, questionPracticeCases, runOnJudge } from "@/features/questions/coding-judge";
 import { createUser, QUESTION, setupCleanDatabase } from "./helpers";
 
 setupCleanDatabase();
@@ -47,9 +47,9 @@ describe("coding practice", () => {
   it("keeps every submission, rates once on the first accepted one and allows resubmitting", async () => {
     const u = await createUser();
     const { q, sessionId, item } = await practise(u);
-    // Practice judges the first 60 % of the 5 cases (samples first): the view carries those 3.
-    expect(item.practiceCases).toEqual([...CODING.answerKey.samples, CODING.judgeCases[0]]);
-    expect(item.caseTotal).toBe(5);
+    // Practice judges the first 60 % of the 5 cases (samples first): the view counts them, and they are fetched to be judged.
+    expect(item).toMatchObject({ caseCount: 3, caseTotal: 5 });
+    expect(await withUser(u, (tx) => questionPracticeCases(tx, q.id))).toEqual([...CODING.answerKey.samples, CODING.judgeCases[0]]);
 
     const wrong = await withUser(u, (tx) => submitCode(tx, u, submission(sessionId, item.id, "WA", 2)));
     expect(wrong.rated).toBeNull();
@@ -62,7 +62,7 @@ describe("coding practice", () => {
     const view = (await withUser(u, (tx) => openSessionView(tx, sessionId)))!;
     expect(view.items[0]).toMatchObject({ status: "rated", rating: "hard", isCorrect: true, response: { kind: "code", language: "javascript" } });
     expect(view.items[0].submissions!.map((s) => s.verdict)).toEqual(["AC", "AC", "WA"]);
-    expect(view.items[0].practiceCases).toHaveLength(3);
+    expect(view.items[0].caseCount).toBe(3);
     const [{ n }] = await withUser(u, (tx) => tx<{ n: number }[]>`SELECT count(*) AS n FROM review_logs WHERE question_id = ${q.id}`);
     expect(Number(n)).toBe(1);
   });
