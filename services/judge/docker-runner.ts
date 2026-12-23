@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { availableParallelism } from "node:os";
 import { z } from "zod";
 import { decodeOutput, judgeOutcomes, JudgeFailure, restOfCases, said, TIMEOUTS_TO_STOP, withRest, type Catalog, type ExecOutcome, type RunResult, type Submission } from "./contracts";
 
@@ -36,8 +37,23 @@ export const dockerCommand: Command = (args, input, signal, outputLimit = 160000
 });
 
 type Cleanup = { attempts: number; timeoutMs: number; delayMs: number; resweepMs: number[] };
-type Options = { image?: string; timeoutMs?: number; command?: Command; containerTimeoutMs?: number; cleanup?: Partial<Cleanup> };
+type Options = {
+  /**
+   * How many containers may run at the same time. A request with many cases shares them among as
+   * many as are free, each with a processor of its own; every request gets at least one.
+   */
+  containers?: number;
+  image?: string; 
+  timeoutMs?: number;
+  command?: Command;
+  containerTimeoutMs?: number;
+  cleanup?: Partial<Cleanup>;
+};
 
+/** Leaves a processor to the website and Docker itself. */
+export const defaultContainers = () => Math.max(1, Math.min(8, availableParallelism() - 1));
+/** Fewer cases than this per container are not worth compiling the program once more. */
+const CASES_PER_CONTAINER = 15;
 /** How long one container goes on starting cases when the request sets no budget. */
 const CONTAINER_SECONDS = 100;
 /** What a container may print: a few megabytes of outcomes (the worker stops there) and one more case. */
@@ -81,20 +97,23 @@ export function createDockerExecutor(options: Options = {}) {
   const image = options.image ?? "zhilecto-judge-local:1";
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,240}$/.test(image)) throw new Error("Invalid local judge image");
   const command = options.command ?? dockerCommand;
+  const containers = options.containers ?? defaultContainers();
+  if (!Number.isInteger(containers) || containers < 1 || containers > 64) throw new Error("Invalid number of judge containers");
+  let running = 0;
   const cleanup = { ...CLEANUP, ...options.cleanup };
 
   /**
-   * Runs the next cases in one fresh container (compiled once there), and returns the outcomes of
-   * as many as it got to: at least one.
+   * Runs inputs in one fresh container (compiled once there), and returns the outcomes of as many
+   * as it got to: at least one. It ends early when the first `stopAfterTimeouts` all time out.
    */
-  async function container(req: Submission, problem: Catalog[string], from: number, seconds: number, combined: AbortSignal): Promise<ExecOutcome[]> {
+  async function container(req: Submission, problem: Catalog[string], inputs: string[], stopAfterTimeouts: number, seconds: number, combined: AbortSignal): Promise<ExecOutcome[]> {
     const name = `zhilecto-judge-${randomUUID()}`;
-    const inputs = problem.cases.slice(from).map((c) => c.stdin);
     // The worker holds the program to the question's memory; the container has room for the compiler and runtime too.
     const memory = String(Math.max(problem.memoryKb + 192 * 1024, 448 * 1024) * 1024);
     // Whether this container failed, and whether the docker CLI itself was cut off (aborted or crashed).
     let failed = false, interrupted = false;
-    const limit = options.containerTimeoutMs ?? (15 + seconds + problem.wallSeconds + 15) * 1000;
+    // Whole milliseconds: AbortSignal.timeout() refuses 34995.00000000001.
+    const limit = options.containerTimeoutMs ?? Math.ceil((15 + seconds + problem.wallSeconds + 15) * 1000);
     try {
       // No workspace mounts, Docker socket, host env or answers.
       const args = ["run", "--rm", "--pull=never", "--name", name, "--label", "zhilecto.judge=local",
@@ -107,7 +126,7 @@ export function createDockerExecutor(options: Options = {}) {
         "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=16m,uid=10001,gid=10001,mode=700",
         "-i", image];
       const own = AbortSignal.any([combined, AbortSignal.timeout(limit)]);
-      const result = await command(args, JSON.stringify({ code: req.code, language: req.language, inputs, seconds, stopAfterTimeouts: from ? 0 : TIMEOUTS_TO_STOP,
+      const result = await command(args, JSON.stringify({ code: req.code, language: req.language, inputs, seconds, stopAfterTimeouts,
         cpuSeconds: problem.cpuSeconds, wallSeconds: problem.wallSeconds, memoryKb: problem.memoryKb }), own, REPLY_LIMIT).catch((error: unknown) => {
         interrupted = true;
         // This container's own limit (not the whole request's): say so rather than blame the image.
@@ -135,21 +154,63 @@ export function createDockerExecutor(options: Options = {}) {
     }
   }
 
+  /** The outcomes of the first cases, up to the first one that has none yet. */
+  const known = (outcomes: (ExecOutcome | undefined)[]) => {
+    const end = outcomes.findIndex((o) => !o);
+    return (end < 0 ? outcomes : outcomes.slice(0, end)) as ExecOutcome[];
+  };
+
   return async (req: Submission, problem: Catalog[string], signal?: AbortSignal): Promise<ExecOutcome[]> => {
     if (!LANGUAGES.has(req.language) || !Object.hasOwn(problem.languages, req.language)) throw new JudgeFailure(422, "本地判题不支持此题的编程语言");
+    // Ends every lane: one failed, or the rest of the cases need not run (`settled`).
+    const end = new AbortController();
+    let settled = false, failure: { error: unknown } | undefined;
     const deadline = AbortSignal.timeout(options.timeoutMs ?? 150_000);
-    const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    const asked = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    const combined = AbortSignal.any([asked, end.signal]);
     const until = Date.now() + (req.budgetMs ?? Infinity);
-    const ran: ExecOutcome[] = [];
-    try {
-      // Normally one container: another when the last one ran out of memory, time or room for its answer.
-      while (ran.length < problem.cases.length && !restOfCases(ran) && (!ran.length || Date.now() < until)) {
-        combined.throwIfAborted();
-        ran.push(...await container(req, problem, ran.length, req.budgetMs === undefined ? CONTAINER_SECONDS : Math.max(0, until - Date.now()) / 1000, combined));
+    const total = problem.cases.length;
+    const outcomes = Array.from({ length: total }, (): ExecOutcome | undefined => undefined);
+    const lanes = 1 + Math.max(0, Math.min(Math.ceil(total / CASES_PER_CONTAINER), containers - running) - 1);
+    const firstTimeouts = Math.ceil(TIMEOUTS_TO_STOP / lanes);
+
+    /** Every `lanes`-th case, so that the cases that are done are the first ones whenever time is up. */
+    async function lane(first: number) {
+      try {
+        let next = first, began = false;
+        // Normally one container: another when the last one ran out of memory, time or room for its answer.
+        while (next < total && (!began || Date.now() < until)) {
+          combined.throwIfAborted();
+          const inputs: string[] = [];
+          for (let i = next; i < total; i += lanes) inputs.push(problem.cases[i].stdin);
+          const seconds = req.budgetMs === undefined ? CONTAINER_SECONDS : Math.max(0, until - Date.now()) / 1000;
+          for (const outcome of await container(req, problem, inputs, began ? 0 : firstTimeouts, seconds, combined)) {
+            outcomes[next] = outcome;
+            next += lanes;
+          }
+          began = true;
+          if (restOfCases(known(outcomes))) {
+            settled = true;
+            return end.abort();
+          }
+        }
+      } catch (error) {
+        if (settled) return;
+        // The first one says why; the others only that they were ended.
+        failure ??= { error };
+        end.abort();
       }
-      return req.budgetMs === undefined ? withRest(ran, problem.cases.length) : ran;
+    }
+
+    running += lanes;
+    try {
+      // Every lane is waited for, so that no container is left when this one has answered.
+      await Promise.all(Array.from({ length: lanes }, (_, k) => lane(k).finally(() => { running--; })));
+      if (failure) throw failure.error;
+      const ran = known(outcomes);
+      return req.budgetMs === undefined ? withRest(ran, total) : ran;
     } catch (error) {
-      if (combined.aborted) throw new JudgeFailure(504, "本地判题等待超时或已取消");
+      if (asked.aborted) throw new JudgeFailure(504, "本地判题等待超时或已取消");
       if (error instanceof JudgeFailure) throw error;
       throw new JudgeFailure(503, "本地判题失败，请检查 Docker、镜像和资源配额");
     }

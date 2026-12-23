@@ -58,7 +58,8 @@ describe("real local judge containers (requires prebuilt image)", () => {
   }, 60_000);
   it("answers in time with the first cases when given a budget", async () => {
     const cases = Array.from({ length: 40 }, (_, i) => ({ stdin: String(i), expected: "" }));
-    const outcomes = await run.execute({ questionId: "sum", language: "python", code: "import time\ntime.sleep(0.4)\nprint(input())", budgetMs: 2000 }, { ...problem, cases });
+    const { execute } = createDockerRunner({ image, containers: 1 });
+    const outcomes = await execute({ questionId: "sum", language: "python", code: "import time\ntime.sleep(0.4)\nprint(input())", budgetMs: 2000 }, { ...problem, cases });
     expect(outcomes.length).toBeGreaterThan(1);
     expect(outcomes.length).toBeLessThan(15);
     expect(outcomes.map((o) => o.stdout)).toEqual(outcomes.map((_, i) => `${i}\n`));
@@ -202,6 +203,16 @@ print('isolated')`;
       await Promise.all(servers.map((s) => new Promise<void>((resolve) => { s.close(() => resolve()); s.closeAllConnections(); })));
       vi.unstubAllEnvs(); setJudgeForTesting(null);
     }
+  });
+  it("shares many cases among containers, in order, without waiting for a hopeless program", async () => {
+    const many = { ...problem, cases: Array.from({ length: 120 }, (_, i) => ({ stdin: `${i} ${i}\n`, expected: "" })) };
+    const { execute } = createDockerRunner({ image, containers: 3 });
+    const outcomes = await execute({ questionId: "sum", language: "cpp", code: programs[1][1] }, many);
+    expect(outcomes.map((o) => Number(o.stdout))).toEqual(many.cases.map((_, i) => 2 * i));
+    const started = Date.now();
+    const hopeless = await execute({ questionId: "sum", language: "cpp", code: "int main(){for(;;);}", budgetMs: 30_000 }, many);
+    expect(hopeless.slice(0, 3).map((o) => o.verdict)).toEqual(["TLE", "TLE", "TLE"]);
+    expect(Date.now() - started).toBeLessThan(15_000);
   });
   it("cancels an active container at once and leaves no labeled containers", async () => {
     const controller = new AbortController();

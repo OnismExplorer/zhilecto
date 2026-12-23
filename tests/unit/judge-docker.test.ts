@@ -69,6 +69,16 @@ describe("local Docker execution", () => {
     } finally { clock.mockRestore(); }
     expect((JSON.parse(runsOf(some)[0][1]!) as WorkerRequest).seconds).toBe(4);
   });
+  it("starts a container whatever fraction of a second is left", async () => {
+    const clock = vi.spyOn(Date, "now");
+    try {
+      for (let late = 0; late < 40; late++) {
+        const now = 1_800_000_000_000;
+        clock.mockReset().mockReturnValueOnce(now).mockReturnValue(now + late);
+        expect(await createDockerRunner({ command: mockCommand() }).execute({ ...request, budgetMs: 4000 }, problem)).toHaveLength(2);
+      }
+    } finally { clock.mockRestore(); }
+  });
   it("fills in the rest after a compile error or three timeouts, unless asked for what ran", async () => {
     const many = { ...problem, cases: Array.from({ length: 6 }, () => problem.cases[0]) };
     const tle = () => dockerWith(() => [{ verdict: "TLE" }, { verdict: "TLE" }, { verdict: "TLE" }]);
@@ -77,6 +87,84 @@ describe("local Docker execution", () => {
     expect(filled[5]).toMatchObject({ verdict: "TLE", message: expect.stringContaining("没有再运行") });
     expect(await createDockerRunner({ command: tle() }).execute({ ...request, budgetMs: 4000 }, many)).toHaveLength(3);
     expect(await createDockerRunner({ command: mockCommand("CE") }).execute({ ...request, budgetMs: 4000 }, many)).toEqual([{ verdict: "CE" }]);
+  });
+  describe("with containers to spare", () => {
+    const cases = (n: number) => ({ ...problem, cases: Array.from({ length: n }, (_, i) => ({ stdin: String(i), expected: String(i) })) });
+    const echo = () => dockerWith((asked) => asked.inputs.map((stdout) => ({ verdict: "OK", stdout })));
+    const inputsOf = (command: ReturnType<typeof dockerWith>) => runsOf(command).map((c) => (JSON.parse(c[1]!) as WorkerRequest).inputs);
+
+    it("shares many cases among them, and keeps their order", async () => {
+      const command = echo();
+      const outcomes = await createDockerRunner({ command, containers: 3 }).execute(request, cases(100));
+      expect(outcomes.map((o) => Number(o.stdout))).toEqual(Array.from({ length: 100 }, (_, i) => i));
+      expect(inputsOf(command).map((x) => [x.length, x[0], x[1]])).toEqual([[34, "0", "3"], [33, "1", "4"], [33, "2", "5"]]);
+      // A few cases are not worth compiling twice.
+      const few = echo();
+      await createDockerRunner({ command: few, containers: 3 }).execute(request, cases(15));
+      expect(runsOf(few)).toHaveLength(1);
+    });
+
+    it("gives every request one, and what is free to the first", async () => {
+      let release = () => {};
+      const open = new Promise<void>((r) => { release = r; });
+      const inner = echo();
+      const command = vi.fn<Command>(async (args, input) => { if (args[0] === "run") await open; return inner(args, input); });
+      const { execute } = createDockerRunner({ command, containers: 3 });
+      const both = [execute(request, cases(100)), execute(request, cases(100))];
+      await vi.waitFor(() => expect(command.mock.calls.filter((c) => c[0][0] === "run")).toHaveLength(4));
+      release();
+      expect((await Promise.all(both)).map((o) => o.length)).toEqual([100, 100]);
+      // All are free again.
+      command.mockClear();
+      await execute(request, cases(100));
+      expect(command.mock.calls.filter((c) => c[0][0] === "run")).toHaveLength(3);
+    });
+
+    it("answers with the first cases without a gap when time is up", async () => {
+      // One container is slower: it got to two of its cases, the others to four.
+      const command = dockerWith((asked) => asked.inputs.slice(0, asked.inputs[0] === "1" ? 2 : 4).map((stdout) => ({ verdict: "OK", stdout })));
+      const clock = vi.spyOn(Date, "now");
+      const now = Date.now();
+      let runs = 0;
+      command.mockImplementation(((inner) => async (...a: Parameters<Command>) => { const r = await inner(...a); if (a[0][0] === "run" && ++runs === 3) clock.mockReturnValue(now + 5000); return r; })(command.getMockImplementation()!));
+      clock.mockReturnValue(now);
+      try {
+        const outcomes = await createDockerRunner({ command, containers: 3 }).execute({ ...request, budgetMs: 4000 }, cases(100));
+        expect(outcomes.map((o) => o.stdout)).toEqual(["0", "1", "2", "3", "4", "5", "6"]);
+      } finally { clock.mockRestore(); }
+    });
+
+    it("stops when the first cases all time out, not when only those of one container do", async () => {
+      // Whoever is first goes on in a new container, which ends as soon as the others have timed out too.
+      const all = vi.fn<Command>(async (args, input, signal) => {
+        if (args[0] !== "run") return response();
+        const asked = JSON.parse(input!) as WorkerRequest;
+        if (asked.stopAfterTimeouts) return response(0, lines(asked.inputs.slice(0, asked.stopAfterTimeouts).map(() => ({ verdict: "TLE" }))));
+        return new Promise((_, reject) => { const stop = () => reject(new Error("Docker command aborted")); if (signal!.aborted) stop(); else signal!.addEventListener("abort", stop); });
+      });
+      const stopped = await createDockerRunner({ command: all, containers: 3 }).execute(request, cases(60));
+      expect(stopped).toHaveLength(60);
+      expect(stopped.every((o) => o.verdict === "TLE")).toBe(true);
+      expect(stopped[59].message).toContain("没有再运行");
+      const some = dockerWith((asked) => (asked.stopAfterTimeouts && asked.inputs[0] === "1" ? [{ verdict: "TLE" }] : asked.inputs.map((stdout) => ({ verdict: "OK", stdout }))));
+      const outcomes = await createDockerRunner({ command: some, containers: 3 }).execute(request, cases(60));
+      expect(outcomes.map((o) => o.verdict)).toEqual(Array.from({ length: 60 }, (_, i) => (i === 1 ? "TLE" : "OK")));
+      const broken = await createDockerRunner({ command: mockCommand("CE"), containers: 3 }).execute({ ...request, budgetMs: 4000 }, cases(60));
+      expect(broken[0]).toEqual({ verdict: "CE" });
+    });
+
+    it("ends the other containers when one fails, and says why it failed", async () => {
+      const ended: string[] = [];
+      const command = vi.fn<Command>(async (args, input, signal) => {
+        if (args[0] !== "run") return response();
+        const first = (JSON.parse(input!) as WorkerRequest).inputs[0];
+        if (first === "1") return response(125);
+        return new Promise((_, reject) => signal!.addEventListener("abort", () => { ended.push(first); reject(new Error("Docker command aborted")); }));
+      });
+      await expect(createDockerRunner({ command, containers: 3 })(request, cases(60))).rejects.toMatchObject({ status: 503, message: expect.stringContaining("本地执行器异常") });
+      expect(ended.sort()).toEqual(["0", "2"]);
+      expect(command.mock.calls.filter((c) => c[0][0] === "rm")).toHaveLength(3);
+    });
   });
   it("refuses lines that are not the worker's, in order", async () => {
     const wrong = [
