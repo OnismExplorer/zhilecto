@@ -1,6 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { catalogSchema } from "../../services/judge/contracts";
-import { createDockerRunner, type Command } from "../../services/judge/docker-runner";
+import { createDockerRunner, dockerCommand, type Command } from "../../services/judge/docker-runner";
 
 const problem = catalogSchema.parse({ sum: { languages: { java: 62, cpp: 54 }, cases: [{ stdin: "1 2", expected: "3" }, { stdin: "2 2", expected: "4" }] } }).sum;
 const request = { questionId: "sum", language: "java", code: "public class Main {}" };
@@ -154,5 +157,24 @@ describe("local Docker cleanup when the CLI stalls", () => {
     const command = vi.fn<Command>(async (args, _input, signal) => args[0] === "run" ? response(0, lines([{ verdict: "OK" }])) : hang(signal));
     await expect(createDockerRunner({ command, cleanup: fast })(request, one)).rejects.toMatchObject({ status: 503, message: expect.stringContaining("未能清理") });
     expect(removals(command)).toHaveLength(3);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("the docker CLI", () => {
+  it("is ended at once when it is cancelled, although `docker run` ignores a polite request", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "zhilecto-docker-"));
+    try {
+      writeFileSync(path.join(dir, "docker"), "#!/usr/bin/env node\nprocess.on('SIGTERM', () => {}); process.stdout.write('up'); setTimeout(() => {}, 8000);\n", { mode: 0o755 });
+      vi.stubEnv("PATH", `${dir}${path.delimiter}${process.env.PATH}`);
+      const started = Date.now();
+      await expect(dockerCommand(["run"], "", AbortSignal.timeout(1000))).rejects.toThrow("aborted");
+      expect(Date.now() - started).toBeLessThan(4000);
+      // Printing more than allowed ends it too.
+      await expect(dockerCommand(["run"], "", undefined, 1)).rejects.toThrow("too large");
+      expect(Date.now() - started).toBeLessThan(6000);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

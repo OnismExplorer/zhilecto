@@ -118,7 +118,6 @@ export function CaseManager({
   const view = views.some((v) => v.value === picked) ? picked : "all";
   const searchable = total >= SEARCHABLE || !!query || view !== "all";
   const found = useMemo(() => findCases(rows, view, needle, repeated), [rows, view, needle, repeated]);
-  const narrowed = found.length < total;
   const showAll = () => (setQuery(""), setPicked("all"));
 
   const pages = Math.max(1, Math.ceil(found.length / pageSize));
@@ -255,9 +254,9 @@ export function CaseManager({
                 onValueChange={(v) => (setQuery(v), setPage(1))}
                 // Enter would hand in the whole question.
                 onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-                className="w-full sm:w-72"
+                className="w-full sm:w-80"
                 aria-label="搜索测试用例"
-                placeholder="搜索数据，或按编号 #12、#100-200"
+                placeholder="搜索数据，或编号 #12、#100-200"
               />
               {views.length > 1 && (
                 <Segmented
@@ -270,92 +269,91 @@ export function CaseManager({
               )}
             </div>
           )}
-          {chosen.length > 0 && (
-            <div role="toolbar" aria-label="所选用例" className="sticky top-16 z-10 md:top-3">
-              <div className="zl-popover animate-reveal flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl px-3 py-2">
-                <span className="flex items-center gap-1 text-sm text-ink-2" role="status">
-                  <span>
+          <div>
+            {/* Over the table's head, next to its checkbox: nothing moves when the first case is selected. */}
+            {chosen.length > 0 && (
+              <div role="toolbar" aria-label="所选用例" className="sticky top-16 z-10 -mb-10 mr-1 ml-10 flex h-10 items-center md:top-3">
+                <div className="flex h-9 min-w-0 flex-1 animate-fade items-center gap-1 rounded-xl bg-surface-2 px-1 text-sm text-ink-2 shadow-soft">
+                  <span className="px-1 whitespace-nowrap" role="status">
                     已选 <span className="tabular font-semibold text-ink">{chosen.length}</span> 个
                   </span>
-                  <button type="button" onClick={() => setSelected(new Set())} className="zl-press rounded-md p-1 text-ink-3 hover:text-ink" aria-label="取消选择">
+                  <ToolbarButton onClick={() => setSelected(new Set())} label="取消选择">
                     <X className="size-4" aria-hidden="true" />
-                  </button>
-                </span>
-                {chosen.length < found.length && (
-                  <Button size="sm" variant="ghost" onClick={() => select(found, true)}>
-                    {narrowed ? "选择全部筛选结果" : "选择全部"}（{found.length}）
-                  </Button>
-                )}
-                <Button size="sm" variant="danger" className="ml-auto" onClick={() => remove(chosen)}>
-                  <Trash2 className="size-4" aria-hidden="true" />
-                  删除所选
-                </Button>
+                  </ToolbarButton>
+                  {chosen.length < found.length && <ToolbarButton onClick={() => select(found, true)}>全选 {found.length} 个</ToolbarButton>}
+                  <ToolbarButton onClick={() => remove(chosen)} label="删除所选" className="ml-auto text-again hover:bg-again-soft">
+                    <Trash2 className="size-4" aria-hidden="true" />
+                    <span>
+                      删除<span className="max-sm:hidden">所选</span>
+                    </span>
+                  </ToolbarButton>
+                </div>
               </div>
-            </div>
-          )}
-          <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-            <table className="w-full table-fixed text-sm" aria-label="测试用例列表">
-              <thead className="bg-surface-2 text-left text-xs text-ink-3">
-                <tr>
-                  <th scope="col" className="w-10 py-2.5 pl-3">
-                    <Checkbox size="sm" checked={visible.length > 0 && pageChosen === visible.length} indeterminate={pageChosen > 0 && pageChosen < visible.length} disabled={!visible.length} onChange={(on) => select(visible, on)} aria-label="选择本页用例" />
-                  </th>
-                  <th scope="col" className="w-11 px-1 py-2.5 font-medium sm:w-14">#</th>
-                  <th scope="col" className="hidden w-16 px-2 py-2.5 font-medium sm:table-cell">类型</th>
-                  <th scope="col" className="px-2 py-2.5 font-medium">{labels.input}</th>
-                  <th scope="col" className="px-2 py-2.5 font-medium">{labels.expected}</th>
-                  <th scope="col" className="w-11 px-1 py-2.5 text-right font-medium sm:w-[84px]">
-                    <span className="sr-only">操作</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {visible.map((row) => (
-                  <tr key={`${row.kind}-${row.index}`} className={clsx("align-top", selected.has(row.c) ? "bg-pine-soft/50" : "hover:bg-surface-2/60")}>
-                    <td className="py-3 pl-3">
-                      <Checkbox size="sm" checked={selected.has(row.c)} onChange={(on) => select([row], on)} aria-label={`选择用例 ${row.no}`} />
-                    </td>
-                    <td className="px-1 py-2.5">
-                      <span className="tabular font-medium">{row.no}</span>
-                      <span className={clsx("block text-2xs sm:hidden", row.kind === "sample" ? "text-pine" : "text-ink-3")}>{KIND_LABEL[row.kind]}</span>
-                    </td>
-                    <td className="hidden px-2 py-2.5 sm:table-cell">
-                      <Badge tone={row.kind === "sample" ? "pine" : "neutral"}>{KIND_LABEL[row.kind]}</Badge>
-                    </td>
-                    <PreviewCell text={row.c.stdin} query={needle} onOpen={() => edit(row.kind, row.index, row.no)} />
-                    <PreviewCell text={row.c.expected} query={needle} missing={isMissing(row.c)} onOpen={() => edit(row.kind, row.index, row.no)} />
-                    <td className="px-1 py-1.5 text-right whitespace-nowrap">
-                      <IconButton label={`编辑用例 ${row.no}`} onClick={() => edit(row.kind, row.index, row.no)}>
-                        <Pencil className="size-4" aria-hidden="true" />
-                      </IconButton>
-                      {/* A phone has room for one button: there a case is deleted by selecting it. */}
-                      <IconButton label={`删除用例 ${row.no}`} onClick={() => remove([row])} danger className="max-sm:hidden">
-                        <Trash2 className="size-4" aria-hidden="true" />
-                      </IconButton>
-                    </td>
+            )}
+            <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+              <table className="w-full table-fixed text-sm" aria-label="测试用例列表">
+                <thead className="bg-surface-2 text-left text-xs text-ink-3">
+                  <tr>
+                    <th scope="col" className="w-10 py-2.5 pl-3">
+                      <Checkbox size="sm" checked={visible.length > 0 && pageChosen === visible.length} indeterminate={pageChosen > 0 && pageChosen < visible.length} disabled={!visible.length} onChange={(on) => select(visible, on)} aria-label="选择本页用例" />
+                    </th>
+                    <th scope="col" className="w-11 px-1 py-2.5 font-medium sm:w-14">#</th>
+                    <th scope="col" className="hidden w-16 px-2 py-2.5 font-medium sm:table-cell">类型</th>
+                    <th scope="col" className="px-2 py-2.5 font-medium">{labels.input}</th>
+                    <th scope="col" className="px-2 py-2.5 font-medium">{labels.expected}</th>
+                    <th scope="col" className="w-11 px-1 py-2.5 text-right font-medium sm:w-[84px]">
+                      <span className="sr-only">操作</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {!found.length && (
-              <div className="flex flex-col items-center gap-2 px-5 py-8 text-center text-sm text-ink-3">
-                没有符合条件的用例。
-                <Button size="sm" variant="secondary" onClick={showAll}>
-                  显示全部 {total} 个
-                </Button>
-              </div>
-            )}
-            {found.length > 10 && (
-              <Pagination
-                className="border-t border-line px-3 py-2"
-                page={current}
-                total={found.length}
-                pageSize={pageSize}
-                pageSizeOptions={[10, 20, 50, 100]}
-                unit="个"
-                onChange={(p, size) => (setPage(p), setPageSize(size))}
-              />
-            )}
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {visible.map((row) => (
+                    <tr key={`${row.kind}-${row.index}`} className={clsx("align-top", selected.has(row.c) ? "bg-pine-soft/30" : "hover:bg-surface-2/60")}>
+                      <td className="py-3 pl-3">
+                        <Checkbox size="sm" checked={selected.has(row.c)} onChange={(on) => select([row], on)} aria-label={`选择用例 ${row.no}`} />
+                      </td>
+                      <td className="px-1 py-2.5">
+                        <span className="tabular font-medium">{row.no}</span>
+                        <span className={clsx("block text-2xs sm:hidden", row.kind === "sample" ? "text-pine" : "text-ink-3")}>{KIND_LABEL[row.kind]}</span>
+                      </td>
+                      <td className="hidden px-2 py-2.5 sm:table-cell">
+                        <Badge tone={row.kind === "sample" ? "pine" : "neutral"}>{KIND_LABEL[row.kind]}</Badge>
+                      </td>
+                      <PreviewCell text={row.c.stdin} query={needle} onOpen={() => edit(row.kind, row.index, row.no)} />
+                      <PreviewCell text={row.c.expected} query={needle} missing={isMissing(row.c)} onOpen={() => edit(row.kind, row.index, row.no)} />
+                      <td className="px-1 py-1.5 text-right whitespace-nowrap">
+                        <IconButton label={`编辑用例 ${row.no}`} onClick={() => edit(row.kind, row.index, row.no)}>
+                          <Pencil className="size-4" aria-hidden="true" />
+                        </IconButton>
+                        {/* A phone has room for one button: there a case is deleted by selecting it. */}
+                        <IconButton label={`删除用例 ${row.no}`} onClick={() => remove([row])} danger className="max-sm:hidden">
+                          <Trash2 className="size-4" aria-hidden="true" />
+                        </IconButton>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!found.length && (
+                <div className="flex flex-col items-center gap-2 px-5 py-8 text-center text-sm text-ink-3">
+                  没有符合条件的用例。
+                  <Button size="sm" variant="secondary" onClick={showAll}>
+                    显示全部 {total} 个
+                  </Button>
+                </div>
+              )}
+              {found.length > 10 && (
+                <Pagination
+                  className="border-t border-line px-3 py-2"
+                  page={current}
+                  total={found.length}
+                  pageSize={pageSize}
+                  pageSizeOptions={[10, 20, 50, 100]}
+                  unit="个"
+                  onChange={(p, size) => (setPage(p), setPageSize(size))}
+                />
+              )}
+            </div>
           </div>
         </>
       )}
@@ -456,6 +454,14 @@ function PreviewCell({ text, query, missing, onOpen }: { text: string; query: st
         )}
       </button>
     </td>
+  );
+}
+
+function ToolbarButton({ label, onClick, className, children }: { label?: string; onClick: () => void; className?: string; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick} className={clsx("zl-press inline-flex h-9 shrink-0 items-center gap-1 rounded-lg px-1.5 font-medium sm:h-7 whitespace-nowrap hover:bg-wash-2", className)}>
+      {children}
+    </button>
   );
 }
 

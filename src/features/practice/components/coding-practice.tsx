@@ -207,12 +207,13 @@ type Outcome = { verdict: CaseResult["verdict"]; output?: string; logs?: string;
 
 /**
  * Results of a submission: every case with its verdict; the first one it fails on (where the
- * answer is stuck) opens with its input, and its expected and actual output compared.
+ * answer is stuck) opens with its input, and its expected and actual output compared. Hidden cases
+ * are numbered after the samples, as in the editor, so a failing one is found there by its number.
  */
 function caseResults(outcomes: Outcome[], samples: CodingCase[], hidden?: { index: number; input: string; expected: string }): CaseResult[] {
   const stuck = outcomes.findIndex((o) => o.verdict !== "AC");
   return outcomes.map((o, i) => {
-    const label = i < samples.length ? `样例 ${i + 1}` : `测试用例 ${i - samples.length + 1}`;
+    const label = i < samples.length ? `样例 ${i + 1}` : `测试用例 ${i + 1}`;
     const shown = i < samples.length ? { input: samples[i].stdin, expected: samples[i].expected } : hidden?.index === i ? { input: hidden.input, expected: hidden.expected } : null;
     return shown
       ? { label, verdict: o.verdict, ...shown, actual: o.output, logs: o.logs, message: o.message, timeMs: o.timeMs, open: i === stuck }

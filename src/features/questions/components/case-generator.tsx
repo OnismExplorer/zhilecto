@@ -96,7 +96,7 @@ export function CaseGenerator({
       ok: ok && !tooLong,
       output,
       message: tooLong ? `输出超过 ${CODING_LIMITS.caseChars} 字符` : message,
-      label: tooLong ? "输出过长" : ok ? (output === row.c.expected ? "相同" : row.c.expected ? "已变化" : "新输出") : label,
+      label: tooLong ? "输出过长" : ok ? (output === row.c.expected ? "相同" : !row.c.expected ? "新输出" : output.trimEnd() === row.c.expected.trimEnd() ? "仅末尾空白" : "已变化") : label,
     };
   };
 
@@ -152,7 +152,8 @@ export function CaseGenerator({
   const changes = (outcomes ?? []).filter((o) => o.ok && o.output !== o.row.c.expected);
   const compileError = outcomes?.[0] && outcomes.every((o) => !o.ok) && outcomes[0].label === VERDICT_LABEL.CE ? (outcomes[0].message === EXEC_LABEL.CE ? "判题服务没有返回编译信息，可以在本地编译检查。" : outcomes[0].message) : null;
   const failed = (outcomes ?? []).filter((o) => !o.ok).length;
-  const rank = (o: Outcome) => (!o.ok ? 0 : o.label === "相同" ? 2 : 1);
+  // What needs a look first: runs that failed, then outputs that would replace another.
+  const rank = (o: Outcome) => (!o.ok ? 0 : ["已变化", "新输出", "仅末尾空白", "相同"].indexOf(o.label) + 1);
   const listed = [...(outcomes ?? [])].sort((a, b) => rank(a) - rank(b));
   const busy = !!progress;
 
@@ -174,7 +175,7 @@ export function CaseGenerator({
             取消
           </Button>
           <Button variant="primary" disabled={!changes.length || busy} onClick={() => onApply(changes.map((o) => ({ kind: o.row.kind, index: o.row.index, expected: o.output })))}>
-            写入 {changes.length || ""} 个输出
+            {changes.length ? `写入 ${changes.length} 个输出` : "写入输出"}
           </Button>
         </>
       }
@@ -275,7 +276,7 @@ export function CaseGenerator({
                     {listed.slice((page - 1) * PAGE, page * PAGE).map((o) => (
                       <tr key={`${o.row.kind}-${o.row.index}`} className="align-top">
                         <td className="tabular px-3 py-2 font-medium">{o.row.no}</td>
-                        <td className={clsx("px-2 py-2 text-meta", o.ok ? (o.label === "相同" ? "text-ink-3" : "text-good") : "text-again")}>{o.label}</td>
+                        <td className={clsx("px-2 py-2 text-meta", o.ok ? (o.label === "相同" || o.label === "仅末尾空白" ? "text-ink-3" : "text-good") : "text-again")}>{o.label}</td>
                         <td className="min-w-0 px-2 py-2">
                           <code className="block truncate font-mono text-meta" title={o.ok ? o.output : o.message}>
                             {o.ok ? firstLine(o.output) || <span className="text-ink-3">（空）</span> : <span className="font-sans text-again">{o.message}</span>}

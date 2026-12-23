@@ -203,12 +203,15 @@ print('isolated')`;
       vi.unstubAllEnvs(); setJudgeForTesting(null);
     }
   });
-  it("cancels an active container and leaves no labeled containers", async () => {
+  it("cancels an active container at once and leaves no labeled containers", async () => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1200);
+    let aborted = 0;
+    const timer = setTimeout(() => { aborted = Date.now(); controller.abort(); }, 2500);
     try {
-      await expect(run({ questionId: "sum", language: "cpp", code: "int main(){while(true){}}" }, { ...problem, wallSeconds: 20 }, controller.signal)).rejects.toMatchObject({ status: 504 });
+      // Sleeping: no CPU limit ends it before its 20 seconds are over.
+      await expect(run({ questionId: "sum", language: "shell", code: "sleep 15" }, { ...problem, languages: { ...problem.languages, shell: 46 }, wallSeconds: 20 }, controller.signal)).rejects.toMatchObject({ status: 504 });
     } finally { clearTimeout(timer); }
+    expect(Date.now() - aborted).toBeLessThan(5000);
     const left = await dockerCommand(["ps", "-aq", "--filter", "label=zhilecto.judge=local"], undefined, AbortSignal.timeout(10_000));
     expect(left.code).toBe(0); expect(left.stdout.toString().trim()).toBe("");
   });

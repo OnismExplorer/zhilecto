@@ -6,7 +6,7 @@ import { ActionFailure, authed } from "@/lib/action";
 import { CODING_LIMITS, EXECUTE_LIMITS } from "@/lib/coding-task";
 import { CODING_LANGUAGES } from "@/lib/question-types";
 import { aiEnabled } from "@/features/ai/client";
-import { executeOnJudge, serverJudgeLanguages } from "./coding-judge";
+import { executeOnJudge, tidyMessage, serverJudgeLanguages } from "./coding-judge";
 import { withUser } from "@/lib/db";
 import { questionInput } from "@/lib/validation/schemas";
 import { NOTE_MAX, saveQuestionNote } from "./notes";
@@ -110,7 +110,8 @@ export async function executeCasesAction(input: unknown) {
         })
         .parse(input);
       if (!serverJudgeLanguages().includes(data.language)) throw new ActionFailure("VALIDATION", "判题服务不支持这种语言。");
-      return executeOnJudge(data.language, data.code, data.stdins, data, undefined, 6000);
+      const run = await executeOnJudge(data.language, data.code, data.stdins, data, undefined, 6000);
+      return { ...run, results: run.results.map((r) => (r.message ? { ...r, message: tidyMessage(r.message) } : r)) };
     },
     { readOnly: true },
   );

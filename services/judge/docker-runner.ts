@@ -14,10 +14,13 @@ export const dockerCommand: Command = (args, input, signal, outputLimit = 160000
   const stdout: Buffer[] = [], stderr: Buffer[] = [];
   let size = 0;
   let error: Error | undefined;
-  const stop = () => { error ??= new Error("Docker command aborted"); child.kill(); };
+  // `docker run` passes SIGTERM on to the container, whose first process ignores it, and waits for
+  // that to end by itself: only SIGKILL ends the CLI now (the container is then removed by name).
+  const end = (reason: string) => { error ??= new Error(reason); child.kill("SIGKILL"); };
+  const stop = () => end("Docker command aborted");
   const collect = (target: Buffer[]) => (chunk: Buffer) => {
     size += chunk.length;
-    if (size > outputLimit) { error ??= new Error("Docker response too large"); child.kill(); }
+    if (size > outputLimit) end("Docker response too large");
     else target.push(chunk);
   };
   child.stdout.on("data", collect(stdout)); child.stderr.on("data", collect(stderr));

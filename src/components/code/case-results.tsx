@@ -70,7 +70,7 @@ export function CaseResults({ title, results, summary, style = "stdio", anyAnswe
               { value: "all", label: `全部 ${results.length}` },
             ]}
           />
-          <span className="tabular text-xs text-ink-3">{kinds.join(" · ")}</span>
+          {kinds.length > 1 && <span className="tabular text-xs text-ink-3">{kinds.join(" · ")}</span>}
         </div>
       )}
       <ul className="space-y-1.5">
