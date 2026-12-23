@@ -58,6 +58,38 @@ describe("real local judge containers (requires prebuilt image)", () => {
   ])("returns %s from a real compiler or program", async (verdict, code) => {
     expect(await run({ questionId: "sum", language: "cpp", code }, problem)).toMatchObject({ passed: 0, total: 1, verdict });
   });
+  it("says why a program failed, in the learner's terms", async () => {
+    const one = async (language: string, code: string, over: Partial<typeof problem> = {}) => (await run.execute({ questionId: "sum", language, code }, { ...problem, ...over }))[0];
+    const [ce, python, segv, memory, noted] = await Promise.all([
+      one("cpp", "int main(){\n  foo();\n}"),
+      one("python", "def f():\n    return 1 // 0\nf()"),
+      one("c", "int main(void){int *p=0;*p=1;return 0;}"),
+      one("cpp", "#include <vector>\nint main(){std::vector<int> v(30000000,1);return v[5]-1;}", { memoryKb: 65536 }),
+      one("python", "import sys\nprint('note',file=sys.stderr)\nprint(3)"),
+    ]);
+    expect(ce).toMatchObject({ verdict: "CE", message: expect.stringContaining("main.cpp:2:3: error") });
+    expect(python).toMatchObject({ verdict: "RE", message: expect.stringContaining("ZeroDivisionError") });
+    expect(segv).toMatchObject({ verdict: "RE", message: expect.stringContaining("SIGSEGV") });
+    expect(memory).toMatchObject({ verdict: "RE", message: "超出内存限制（64 MiB）" });
+    expect(noted).toMatchObject({ verdict: "OK", stdout: "3\n", message: "note", timeMs: expect.any(Number) });
+  });
+  it("runs ES modules and modern TypeScript, and gives a small memory limit to the program, not the compiler or runtime", async () => {
+    const small = { ...problem, memoryKb: 32768 };
+    const accepted = await Promise.all([
+      run({ questionId: "sum", language: "javascript", code: "import fs from 'fs';\nconsole.log(fs.readFileSync(0,'utf8').split(' ').map(Number).reduce((a,b)=>a+b));" }, small),
+      run({ questionId: "sum", language: "typescript", code: "const name = 'x', status = [1, 2];\nconsole.log(status.at(0)! + status.at(-1)!);" }, small),
+      run({ questionId: "sum", language: "java", code: programs[0][1] }, small),
+      run({ questionId: "sum", language: "shell", code: "read -a x; [[ ${x[0]} == 1 ]] && echo $((x[0]+x[1]))" }, small),
+    ]);
+    expect(accepted.map((r) => r.verdict)).toEqual(["AC", "AC", "AC", "AC"]);
+  });
+  it("does not run every case of a program that cannot pass", async () => {
+    const cases = Array.from({ length: 12 }, () => problem.cases[0]);
+    const started = Date.now();
+    const result = await run({ questionId: "sum", language: "python", code: "while True: pass" }, { ...problem, cases });
+    expect(result).toMatchObject({ passed: 0, total: 12, verdict: "TLE" });
+    expect(Date.now() - started).toBeLessThan(15_000);
+  });
   it("enforces non-root, read-only root, no Docker socket, no host secrets, and no network", async () => {
     const code = `import os, socket
 assert os.getuid() == 10001

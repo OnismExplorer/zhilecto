@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { Field, Textarea } from "@/components/ui/field";
+import { useToast } from "@/components/ui/toast";
 import { callAction } from "@/lib/result";
 import { saveMaintenanceAction } from "../actions";
 
@@ -14,14 +15,17 @@ export function MaintenanceSettings({ on, message: initial, since }: { on: boole
   const router = useRouter();
   const confirm = useConfirm();
   const [message, setMessage] = useState(initial);
-  const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null);
+  const toast = useToast();
+  const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const save = (next: boolean, done: (exams: number) => string) => {
-    setNotice(null);
+    setError(null);
     start(async () => {
       const res = await callAction(() => saveMaintenanceAction({ on: next, message }));
-      setNotice(res.ok ? { ok: true, message: done(res.data.exams) } : { ok: false, message: res.message });
-      if (res.ok) router.refresh();
+      if (!res.ok) return setError(res.message);
+      // A toast: this card is mounted anew once the page shows the other state.
+      toast({ title: done(res.data.exams), tone: "success", duration: 8000 });
+      router.refresh();
     });
   };
   const turnOn = async () => {
@@ -49,11 +53,7 @@ export function MaintenanceSettings({ on, message: initial, since }: { on: boole
       <Field label="给用户的说明（可选）" htmlFor="maintenance-message" hint="显示在每个页面顶部和登录页，例如「正在升级数据库，预计 22:30 恢复」。">
         <Textarea id="maintenance-message" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={300} rows={2} />
       </Field>
-      {notice && (
-        <div role="status">
-          <Alert tone={notice.ok ? "success" : "error"}>{notice.message}</Alert>
-        </div>
-      )}
+      {error && <Alert tone="error">{error}</Alert>}
       <div className="flex flex-wrap justify-end gap-2">
         {on ? (
           <>

@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { readBodyLimited } from "../../src/lib/request-body";
-import { decodeOutput, judgeOutcomes, JudgeFailure, type Catalog, type ExecOutcome, type RunResult, type Submission } from "./contracts";
+import { decodeOutput, judgeOutcomes, JudgeFailure, said, type Catalog, type ExecOutcome, type RunResult, type Submission } from "./contracts";
 
 const token = z.string().regex(/^[a-zA-Z0-9-]{1,100}$/);
 const createdSchema = z.array(z.object({ token }));
@@ -9,9 +9,15 @@ const resultsSchema = z.object({ submissions: z.array(z.object({
   token,
   status_id: z.number().int().min(1).max(14),
   stdout: z.string().max(100000).nullable().optional(),
+  // Shown with the verdict: what the compiler or the program said, and Judge0's own reason.
+  stderr: z.string().max(200000).nullable().optional(),
+  compile_output: z.string().max(400000).nullable().optional(),
+  message: z.string().max(4000).nullable().optional(),
+  time: z.string().max(20).nullable().optional(),
 })) });
 
 const BATCH = 20;
+const decode = (encoded?: string | null) => (encoded ? Buffer.from(encoded.replace(/\s/g, ""), "base64").toString("utf8").replace(/[^\P{Cc}\n\t]/gu, "") : "");
 
 export type RunnerOptions = { url: string; token?: string; timeoutMs?: number; pollMs?: number; fetch?: typeof fetch };
 
@@ -42,7 +48,7 @@ export function createExecutor(options: RunnerOptions) {
         signal: combined, redirect: "error",
       });
       if (!response.ok) throw new JudgeFailure(502, "执行服务暂时不可用");
-      return JSON.parse(Buffer.from(await readBodyLimited(response, 3_000_000)).toString("utf8"));
+      return JSON.parse(Buffer.from(await readBodyLimited(response, 8_000_000)).toString("utf8"));
     }
     try {
       // Judge0 accepts at most 20 submissions per batch request by default (MAX_SUBMISSION_BATCH_SIZE).
@@ -70,7 +76,7 @@ export function createExecutor(options: RunnerOptions) {
       for (;;) {
         const submissions: z.infer<typeof resultsSchema>["submissions"] = [];
         for (const group of tokenGroups) {
-          const query = new URLSearchParams({ tokens: group.join(","), base64_encoded: "true", fields: "token,status_id,stdout" });
+          const query = new URLSearchParams({ tokens: group.join(","), base64_encoded: "true", fields: "token,status_id,stdout,stderr,compile_output,message,time" });
           submissions.push(...resultsSchema.parse(await call(`submissions/batch?${query}`)).submissions);
         }
         const byToken = new Map(submissions.map((s) => [s.token, s]));
@@ -82,11 +88,14 @@ export function createExecutor(options: RunnerOptions) {
         }
         return tokens.map((t): ExecOutcome => {
           const result = byToken.get(t)!;
-          if (result.status_id === 5) return { verdict: "TLE" };
-          if (result.status_id === 6) return { verdict: "CE" };
-          if (result.status_id >= 7) return { verdict: "RE" };
+          const seconds = Number(result.time ?? NaN);
+          const time = Number.isFinite(seconds) ? Math.round(seconds * 1000) : undefined;
+          if (result.status_id === 6) return { verdict: "CE", ...said(decode(result.compile_output) || decode(result.message), undefined, "start") };
+          const stderr = decode(result.stderr);
+          if (result.status_id === 5) return { verdict: "TLE", ...said(stderr, time) };
+          if (result.status_id >= 7) return { verdict: "RE", ...said([stderr.trim(), decode(result.message).trim()].filter(Boolean).join("\n"), time) };
           // 3 Accepted; 4 (Wrong Answer) needs expected_output, which is never sent.
-          return decodeOutput((result.stdout ?? "").replace(/\s/g, ""));
+          return { ...decodeOutput((result.stdout ?? "").replace(/\s/g, "")), ...said(stderr, time) };
         });
       }
     } catch (error) {

@@ -40,6 +40,20 @@
     box-shadow 240ms var(--ease-out-soft),
     transform 200ms var(--ease-out-soft);
 }
+/* On the dark bar of a code editor, in both themes (a utility only sets the colour under these layers). */
+.zl-field.zl-field-code {
+  --field-bg: color-mix(in oklab, white 9%, var(--color-code-bg));
+  --field-border: rgb(255 255 255 / 0.16);
+  --field-accent: var(--jade);
+  color: rgb(255 255 255 / 0.88);
+  box-shadow: none;
+}
+.zl-field.zl-field-code:hover:not(:disabled):not(:focus):not([data-open="true"]) {
+  --field-border: rgb(255 255 255 / 0.32);
+}
+.zl-field.zl-field-code svg {
+  color: rgb(255 255 255 / 0.55);
+}
 .zl-field::selection,
 .zl-field *::selection {
   background: color-mix(in oklab, var(--jade) 28%, transparent);

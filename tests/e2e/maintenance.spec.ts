@@ -82,7 +82,8 @@ test("maintenance: others can only read, exams wait, and everything goes on afte
   await page.locator("[data-maintenance]").getByRole("link", { name: "去关闭" }).click();
   await expect(page).toHaveURL(/\/admin\/settings/);
   await page.getByRole("button", { name: "关闭维护模式" }).click();
-  await expect(page.getByText("1 场进行中的考试补回了暂停的时间")).toBeVisible();
+  // Every running exam of the site is counted, and other specs may have left theirs open.
+  await expect(page.getByText(/(^|\D)[1-9]\d* 场进行中的考试补回了暂停的时间/)).toBeVisible();
   await expect(page.locator("[data-maintenance]")).toHaveCount(0);
 
   // The exam goes on where it stopped; the answer given meanwhile is saved.

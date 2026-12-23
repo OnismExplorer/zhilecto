@@ -5,8 +5,8 @@ import { GitCompare, History, Send } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { LineDiff } from "@/components/content/line-diff";
-import { CaseResults, CodingWorkbench, judgeRouteOf, type CaseResult, type CodeValue, type JudgeSetup } from "@/components/code/coding-workbench";
-import { runInBrowser, summarize } from "@/components/code/browser-runner";
+import { CaseResults, CodingWorkbench, judgeRouteOf, RunStatus, useRunStop, type CaseResult, type CodeValue, type JudgeSetup } from "@/components/code/coding-workbench";
+import { runInBrowser, RunStopped, summarize } from "@/components/code/browser-runner";
 import { LANGUAGE_LABEL } from "@/lib/coding-languages";
 import { answerCode } from "@/lib/coding-case-files";
 import { FUNCTION_LANGUAGES } from "@/lib/coding-function";
@@ -72,6 +72,9 @@ export function CodingPractice({
   const reference = answerCode(item.answerMd, coding.style === "sql" ? ["sql"] : coding.style === "function" ? FUNCTION_LANGUAGES : BROWSER_LANGUAGES.filter((l) => l !== "sql"));
   const [submissions, setSubmissions] = useState<Submission[]>(item.submissions ?? []);
   const [busy, setBusy] = useState<string | null>(null);
+  // Running in this browser: may still be stopped (nothing has been submitted yet).
+  const [stoppable, setStoppable] = useState(false);
+  const stopper = useRunStop();
   const [last, setLast] = useState<{ results: CaseResult[] | null; submission: Submission } | null>(null);
   const [hints, setHints] = useState<CodingHint[]>([]);
   const acceptedCode = submissions.find((x) => x.verdict === "AC");
@@ -83,6 +86,7 @@ export function CodingPractice({
     let summary: { verdict: CaseResult["verdict"]; passed: number; total: number } | undefined;
     try {
       if (route === "browser") {
+        setStoppable(true);
         setBusy(value.language === "python" ? "正在准备 Python 运行环境…" : value.language === "sql" ? "正在准备 SQLite 沙箱…" : "正在评测…");
         const runs = await runInBrowser(value.language, value.code, cases, {
           timeLimitMs: coding.timeLimitMs,
@@ -90,8 +94,10 @@ export function CodingPractice({
           checker: coding.checker,
           style: coding.style,
           sqlOrdered: coding.sqlOrdered,
+          signal: stopper.start(),
           onProgress: (n) => setBusy(`正在评测 ${Math.min(n + 1, cases.length)} / ${cases.length}…`),
         });
+        setStoppable(false);
         summary = summarize(runs);
         results = caseResults(cases, samples.length, runs.map((r) => ({ verdict: r.verdict, output: r.stdout, logs: r.logs, message: r.message, timeMs: r.timeMs })));
       }
@@ -116,8 +122,9 @@ export function CodingPractice({
       setLast({ results, submission: res.data.submission });
       if (res.data.rated) onAccepted(res.data.rated, res.data.submission.attempt);
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e), true);
+      if (!(e instanceof RunStopped)) onError(e instanceof Error ? e.message : String(e), true);
     } finally {
+      setStoppable(false);
       setBusy(null);
     }
   }
@@ -135,13 +142,13 @@ export function CodingPractice({
       resultsKey={submissions.length}
       reference={reference}
       actions={
-        <Button variant="primary" onClick={() => void submit()} loading={!!busy} disabled={!value.code.trim()}>
+        <Button variant="primary" className="max-sm:order-first max-sm:w-full" onClick={() => void submit()} loading={!!busy} disabled={!value.code.trim()}>
           {!busy && <Send className="size-4" aria-hidden="true" />}
           {auto ? (accepted ? "再次提交" : "提交") : "提交代码，查看参考"}
         </Button>
       }
     >
-      {busy && <p className="text-sm text-ink-3" role="status">{busy}</p>}
+      {busy && <RunStatus text={busy} onStop={stoppable ? stopper.stop : undefined} />}
       {!auto && (
         <p className="rounded-xl bg-paper-2/70 px-3 py-2 text-sm text-ink-2">
           {caseCount === 0 ? "这道题还没有测试用例，" : `${LANGUAGE_LABEL[value.language]} 在这里不能自动评测，`}
@@ -155,6 +162,7 @@ export function CodingPractice({
             results={last.results}
             summary={<Verdict s={last.submission} />}
             style={coding.style}
+            anyAnswer={(coding.style ?? "stdio") === "stdio" && coding.comparison === "checker"}
             note={item.caseTotal && item.caseTotal > caseCount ? `练习评测前 ${Math.round(PRACTICE_SHARE * 100)}% 的用例（${caseCount} / ${item.caseTotal}），考试时评测全部用例。` : undefined}
           />
         ) : (

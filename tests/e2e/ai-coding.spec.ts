@@ -35,11 +35,20 @@ test("AI Coding: prompt generation, async worker, report, artifact mode and canc
   await expect(page.getByRole("heading", { name: /评测完成.*提示词.*3\/3/ })).toBeVisible();
   await expect(page.getByText("100%", { exact: true })).toHaveCount(2);
   await page.getByText("第 1 次：10/10 用例通过", { exact: true }).click();
-  await expect(page.getByRole("code")).toContainText("print(input())");
+  await expect(page.locator('.cm-content[aria-label="生成的源码"]').first()).toContainText("print(input())");
+  await expect(page.getByText("首个未通过的结果：无，全部通过").first()).toBeVisible();
   await noHorizontalOverflow(page);
   await page.setViewportSize({ width: 390, height: 844 }); await noHorizontalOverflow(page);
   await selectValue(page.getByLabel("提交方式"), "artifact");
-  await page.getByLabel("完整源码").fill("print(999)");
+  const source = page.locator('.cm-content[aria-label="完整源码"]');
+  await source.fill("print(999)");
+  // What was written stays on this device: other mode, reload.
+  await selectValue(page.getByLabel("提交方式"), "prompt");
+  await expect(page.getByLabel("你的提示词")).toHaveValue("Write a Python program that echoes one input line.");
+  await page.reload();
+  await expect(page.getByLabel("你的提示词")).toHaveValue("Write a Python program that echoes one input line.");
+  await selectValue(page.getByLabel("提交方式"), "artifact");
+  await expect(source).toHaveText("print(999)");
   await page.getByRole("button", { name: "提交评测", exact: true }).click();
   await expect(page.getByRole("heading", { name: /排队中.*源码.*0\/1/ })).toBeVisible();
   await page.getByRole("button", { name: "取消评测", exact: true }).click();

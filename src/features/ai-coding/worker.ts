@@ -7,7 +7,8 @@ import { finishAiUsage } from "@/features/ai/usage";
 import { getSubmission } from "./service";
 import { CodingFailure, type CodingSubmission, type ModelProfile, type Trial } from "./schemas";
 import { resolveModelConfig } from "@/features/ai/model-settings";
-import { questionJudgeSettings } from "@/features/questions/coding-judge";
+import { evaluationTask, judgeEvaluation, type EvaluationTask } from "@/features/questions/coding-judge";
+import { ActionFailure } from "@/lib/action-failure";
 
 type Dependencies = {
   generate?: (profile: ModelProfile, prompt: string, language: string, starter: string, signal: AbortSignal) => Promise<Generation>;
@@ -26,6 +27,25 @@ async function claim(tx: Tx) {
   await tx`UPDATE ai_coding_submissions SET status='running',lease_token=${token},lease_until=${leaseUntil(tx)},updated_at=${tx.now}
     WHERE ${tx.owner()} AND id=${job.id} AND status='queued'`;
   return { ...job, status: "running" as const, leaseToken: token };
+}
+
+type Grade = Pick<Trial, "passed" | "total" | "verdict" | "source" | "message">;
+
+/** A program's result on the question's own cases, or on the judge host's catalog (which proves its version by the hash). */
+async function grade(job: CodingSubmission, own: EvaluationTask | null, code: string, signal: AbortSignal, judge?: Dependencies["judge"]): Promise<Grade> {
+  if (own && !judge) {
+    const run = await judgeEvaluation(job.questionId, own, code, signal).catch((e: unknown) => {
+      signal.throwIfAborted();
+      throw e instanceof ActionFailure ? new CodingFailure(503, `${e.message.replace(/。$/, "")}；未将服务故障计成答错`) : e;
+    });
+    const why = run.verdict !== "AC" && run.verdict !== "WA" ? run.message?.trim().slice(0, 1500) : undefined;
+    return { passed: run.passed, total: run.total, verdict: run.verdict, ...(run.source ? { source: run.source } : {}), ...(why ? { message: why } : {}) };
+  }
+  const result = await (judge ?? ((r, s) => getJudge().run(r, s)))({ questionId: job.questionId, language: job.snapshot.language, code, taskHash: job.snapshot.taskHash }, signal);
+  signal.throwIfAborted();
+  if (result.status !== "judged") throw new CodingFailure(503, "判题服务无法完成评测，未将服务故障计成答错；请检查后台配置");
+  if (result.taskHash !== job.snapshot.taskHash || result.total !== job.snapshot.cases) throw new CodingFailure(409, "判题服务的测试版本与本次评测不一致");
+  return { passed: result.passed, total: result.total, ...(result.source ? { source: result.source } : {}), ...(result.verdict ? { verdict: result.verdict } : {}) };
 }
 
 /** All expensive work runs outside database transactions. Checkpoints are fenced by a lease token. */
@@ -49,8 +69,10 @@ export async function runNextSubmission(userId: string, deps: Dependencies = {})
   });
   try {
     const manifest = await withUser(userId, (tx) => (deps.manifest ?? taskManifest)(job.questionId, job.snapshot.language, tx));
-    const settings = await withUser(userId, (tx) => questionJudgeSettings(tx, job.questionId));
+    const own = await withUser(userId, (tx) => evaluationTask(tx, job.questionId));
     if (manifest.taskHash !== job.snapshot.taskHash || manifest.cases !== job.snapshot.cases) throw new CodingFailure(409, "测试用例版本已变更，请重新提交评测");
+    // Known before any model call is paid for.
+    if (!deps.judge && !getJudge().available) throw new CodingFailure(503, "评测 worker 没有配置判题服务（JUDGE_URL 或 JUDGE_LOCAL_URL），没有调用模型");
     const trials: Trial[] = [...job.trials];
     for (let index = trials.length; index < job.plannedTrials; index++) {
       signal.throwIfAborted();
@@ -62,7 +84,7 @@ export async function runNextSubmission(userId: string, deps: Dependencies = {})
         const config = await resolveModelConfig(userId);
         if (!config) throw new CodingFailure(403, "模型未配置或共享模型权限已被撤销，请检查 AI 助手设置");
         try {
-          produced = await generateCode(job.snapshot.profile!, job.content, job.snapshot.language, job.snapshot.starter, signal, config);
+          produced = await generateCode(job.snapshot.profile!, job.content, job.snapshot.language, job.snapshot.starter, signal, config, job.snapshot.style);
         } catch (error) {
           await note(false);
           throw error;
@@ -71,13 +93,9 @@ export async function runNextSubmission(userId: string, deps: Dependencies = {})
       await note(!!produced.code, produced);
       signal.throwIfAborted();
       let trial: Trial;
-      if (!produced.code) trial = { index: index + 1, passed: 0, total: job.snapshot.cases, code: "", outcome: "invalid_artifact", inputTokens: produced.inputTokens, outputTokens: produced.outputTokens };
+      if (!produced.code) trial = { index: index + 1, passed: 0, total: job.snapshot.cases, code: "", outcome: "invalid_artifact", ...(produced.problem ? { message: produced.problem } : {}), inputTokens: produced.inputTokens, outputTokens: produced.outputTokens };
       else {
-        const result = await (deps.judge ?? ((r, s) => getJudge().run(r, s)))({ questionId: job.questionId, language: job.snapshot.language, code: produced.code, taskHash: job.snapshot.taskHash, ...(settings?.task ? { task: settings.task } : {}) }, signal);
-        signal.throwIfAborted();
-        if (result.status !== "judged") throw new CodingFailure(503, "判题服务无法完成评测，未将服务故障计成答错；请检查后台配置");
-        if (result.taskHash !== job.snapshot.taskHash || result.total !== job.snapshot.cases) throw new CodingFailure(409, "判题服务的测试版本与本次评测不一致");
-        trial = { index: index + 1, passed: result.passed, total: result.total, code: produced.code, outcome: "judged", source: result.source, ...(result.verdict ? { verdict: result.verdict } : {}),
+        trial = { index: index + 1, ...await grade(job, own, produced.code, signal, deps.judge), code: produced.code, outcome: "judged",
           inputTokens: produced.inputTokens, outputTokens: produced.outputTokens };
       }
       trials.push(trial);

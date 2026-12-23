@@ -12,7 +12,7 @@ export type CaseResult = {
   input?: string;
   expected?: string;
   actual?: string;
-  /** What a function-style answer logged (console.log / print). */
+  /** What the answer logged: before a function's value, and on standard error. */
   logs?: string;
   message?: string;
   timeMs?: number;
@@ -23,7 +23,7 @@ export type CaseResult = {
 export { CASE_LABELS };
 
 /** Per-case verdicts; failed cases open to show input, and expected and actual output side by side with their differences marked. */
-export function CaseResults({ title, results, summary, style = "stdio", note }: { title: string; results: CaseResult[]; summary?: ReactNode; style?: CodingStyle; note?: ReactNode }) {
+export function CaseResults({ title, results, summary, style = "stdio", anyAnswer = false, note }: { title: string; results: CaseResult[]; summary?: ReactNode; style?: CodingStyle; /** A checker decides: the expected output is only one of the right ones. */ anyAnswer?: boolean; note?: ReactNode }) {
   const passed = results.filter((r) => r.verdict === "AC").length;
   return (
     <section className="rounded-2xl border border-line bg-surface p-4 shadow-soft" aria-label={title} aria-live="polite">
@@ -35,19 +35,22 @@ export function CaseResults({ title, results, summary, style = "stdio", note }: 
       <ul className="space-y-1.5">
         {results.map((r, i) => (
           // A new result for the row (another submission) starts from its own open state.
-          <CaseRow key={`${i}:${r.verdict}:${r.open ?? ""}`} result={r} style={style} />
+          <CaseRow key={`${i}:${r.verdict}:${r.open ?? ""}`} result={r} style={style} anyAnswer={anyAnswer} />
         ))}
       </ul>
     </section>
   );
 }
 
-function CaseRow({ result: r, style }: { result: CaseResult; style: CodingStyle }) {
+function CaseRow({ result: r, style, anyAnswer }: { result: CaseResult; style: CodingStyle; anyAnswer: boolean }) {
   const ok = r.verdict === "AC";
-  const detail = !ok && (r.input !== undefined || !!r.message || r.actual !== undefined);
+  // A passed case opens too when there is something to see (its output, or what it logged).
+  const detail = r.input !== undefined || !!r.message || r.actual !== undefined || !!r.logs;
+  // Nothing ran for a compile error, or for cases left out after repeated timeouts.
+  const timed = r.timeMs !== undefined && r.verdict !== "CE" && !(r.verdict === "TLE" && r.timeMs === 0);
   const [open, setOpen] = useState(r.open ?? (!ok && r.input !== undefined));
-  const labels = CASE_LABELS[style];
-  const compare = r.verdict === "WA" && r.expected !== undefined && r.actual !== undefined;
+  const labels = anyAnswer ? { ...CASE_LABELS[style], expected: "参考输出（不唯一）" } : CASE_LABELS[style];
+  const compare = !anyAnswer && r.verdict === "WA" && r.expected !== undefined && r.actual !== undefined;
   return (
     <li className={clsx("rounded-xl border", ok ? "border-good/20 bg-good-soft/40" : "border-again/20 bg-again-soft/40")}>
       <button
@@ -60,8 +63,8 @@ function CaseRow({ result: r, style }: { result: CaseResult; style: CodingStyle 
         {ok ? <CheckCircle2 className="size-4 shrink-0 text-good" aria-hidden="true" /> : <XCircle className="size-4 shrink-0 text-again" aria-hidden="true" />}
         <span className="font-medium text-ink">{r.label}</span>
         <span className={clsx("text-meta", ok ? "text-good" : "text-again")}>{VERDICT_LABEL[r.verdict]}</span>
-        {r.timeMs !== undefined && <span className="tabular ml-auto text-xs text-ink-3">{r.timeMs} ms</span>}
-        {detail && <ChevronDown className={clsx("size-4 shrink-0 text-ink-3 transition-transform", r.timeMs === undefined && "ml-auto", open && "rotate-180")} aria-hidden="true" />}
+        {timed && <span className="tabular ml-auto text-xs text-ink-3">{r.timeMs} ms</span>}
+        {detail && <ChevronDown className={clsx("size-4 shrink-0 text-ink-3 transition-transform", !timed && "ml-auto", open && "rotate-180")} aria-hidden="true" />}
       </button>
       {detail && open && (
         <div className="grid min-w-0 gap-2 border-t border-line/70 p-3 sm:grid-cols-2">
@@ -70,7 +73,7 @@ function CaseRow({ result: r, style }: { result: CaseResult; style: CodingStyle 
             <OutputCompare expected={r.expected!} actual={r.actual!} labels={labels} />
           ) : (
             <>
-              {r.expected !== undefined && <Output label={labels.expected} text={r.expected} />}
+              {r.expected !== undefined && <Output label={labels.expected} text={r.expected} className={r.actual === undefined ? "sm:col-span-2" : undefined} />}
               {r.actual !== undefined && <Output label={labels.actual} text={r.actual} />}
             </>
           )}

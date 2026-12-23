@@ -14,78 +14,151 @@ import type { CodingLanguage } from "@/lib/question-types";
  * returned (as JSON), with what it logged in `logs`.
  */
 export type CaseRun = { verdict: Verdict; stdout: string; stderr: string; logs?: string; message?: string; timeMs: number };
-type WorkerReply = { id: number; stdout?: string; stderr?: string; error?: { kind: Verdict; message: string } | null; timeMs?: number; failed?: string; loaded?: boolean };
+type WorkerReply = { id: number; stdout?: string; stderr?: string; error?: { kind: Verdict; message: string } | null; timeMs?: number; failed?: string; loaded?: boolean; crashed?: boolean };
 
 const PYODIDE_BASE = `/runtimes/pyodide/${pyodidePackage.version}/`;
 /** The installed sql.js version (its package.json is not importable; a unit test keeps this in step). */
 export const SQLJS_VERSION = "1.17.0";
 const SQLJS_BASE = `/runtimes/sqljs/${SQLJS_VERSION}/`;
+/** Content hash of the runners (next.config.ts), so browsers can keep them without asking again before every case. */
+const VERSION = process.env.ZL_RUNNERS ? `?v=${process.env.ZL_RUNNERS}` : "";
 type Kind = "js" | "py" | "sql";
 const WORKERS: Record<Kind, () => Worker> = {
-  js: () => new Worker("/runners/js-runner.js"),
-  py: () => new Worker("/runners/py-runner.js", { type: "module" }),
-  sql: () => new Worker("/runners/sql-runner.js"),
+  js: () => new Worker(`/runners/js-runner.js${VERSION}`),
+  py: () => new Worker(`/runners/py-runner.js${VERSION}`, { type: "module" }),
+  sql: () => new Worker(`/runners/sql-runner.js${VERSION}`),
 };
 const kindOf = (language: CodingLanguage): Kind => (language === "python" ? "py" : language === "sql" ? "sql" : "js");
 
+/** The learner stopped the run. */
+export class RunStopped extends Error {
+  constructor() {
+    super("已停止运行");
+  }
+}
+
+/**
+ * One worker, one run at a time: runs wait for each other, so a stopped or timed-out one never
+ * takes another with it, and waiting does not count toward a time limit. A JavaScript answer gets a
+ * new worker for every case (nothing it leaves behind reaches the next); Python and SQLite keep
+ * theirs, whose runtime takes long to start, and clean up between runs.
+ */
 class Runner {
   private worker: Worker | null = null;
+  private loaded = false;
   private seq = 0;
+  private last: Promise<unknown> = Promise.resolve();
   constructor(private readonly kind: Kind) {}
 
-  private spawn() {
-    this.worker ??= WORKERS[this.kind]();
-    return this.worker;
+  dispose() {
+    this.worker?.terminate();
+    this.worker = null;
+    this.loaded = false;
   }
 
-  /** Resolves with the worker's reply, or null when it ran past `timeoutMs` (the worker is replaced). */
-  call(message: Record<string, unknown>, timeoutMs: number): Promise<WorkerReply | null> {
-    const worker = this.spawn();
+  /** The runtime, loaded (JavaScript has none to load). Not part of any time limit. */
+  load(signal?: AbortSignal): Promise<void> {
+    return this.queue(() => this.ensureLoaded(signal));
+  }
+
+  /** Resolves with the worker's reply, or null when it ran past `timeoutMs`. */
+  run(message: Record<string, unknown>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerReply | null> {
+    return this.queue(async () => {
+      await this.ensureLoaded(signal);
+      const reply = await this.call({ type: "run", ...message }, timeoutMs, signal);
+      if (reply?.crashed) this.dispose();
+      if (this.kind === "js") {
+        // The next case's worker starts while this one's result is compared.
+        this.dispose();
+        this.worker = WORKERS.js();
+      }
+      return reply;
+    });
+  }
+
+  private queue<T>(job: () => Promise<T>): Promise<T> {
+    const next = this.last.then(job, job);
+    this.last = next.catch(() => {});
+    return next;
+  }
+
+  private async ensureLoaded(signal?: AbortSignal) {
+    if (this.kind === "js" || (this.worker && this.loaded)) return;
+    const reply = await this.call({ type: "load" }, 120_000, signal);
+    if (!reply?.loaded) {
+      this.dispose();
+      throw new Error(reply?.failed ?? `${this.kind === "sql" ? "SQLite" : "Python"} 运行环境加载超时，请检查网络后重试`);
+    }
+    this.loaded = true;
+  }
+
+  private call(message: Record<string, unknown>, timeoutMs: number, signal?: AbortSignal): Promise<WorkerReply | null> {
+    if (signal?.aborted) return Promise.reject(new RunStopped());
+    const worker = (this.worker ??= WORKERS[this.kind]());
     const id = ++this.seq;
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        worker.removeEventListener("message", onMessage);
-        worker.terminate();
-        if (this.worker === worker) this.worker = null;
-        resolve(null);
-      }, timeoutMs);
-      const onMessage = (e: MessageEvent<WorkerReply>) => {
-        if (e.data.id !== id) return;
+    return new Promise((resolve, reject) => {
+      const finish = (settle: () => void, stop: boolean) => {
         clearTimeout(timer);
         worker.removeEventListener("message", onMessage);
-        resolve(e.data);
+        worker.removeEventListener("error", onError);
+        signal?.removeEventListener("abort", onAbort);
+        if (stop) this.dispose();
+        settle();
       };
+      const timer = setTimeout(() => finish(() => resolve(null), true), timeoutMs);
+      const onMessage = (e: MessageEvent<WorkerReply>) => {
+        if (e.data.id === id) finish(() => resolve(e.data), false);
+      };
+      // The runners report what a program does themselves: this is the script failing to load.
+      const onError = (e: ErrorEvent) => {
+        e.preventDefault();
+        finish(() => resolve({ id, failed: "运行环境加载失败，请检查网络后重试" }), true);
+      };
+      const onAbort = () => finish(() => reject(new RunStopped()), true);
       worker.addEventListener("message", onMessage);
+      worker.addEventListener("error", onError);
+      signal?.addEventListener("abort", onAbort, { once: true });
       worker.postMessage({ id, base: PYODIDE_BASE, sqlBase: SQLJS_BASE, ...message });
     });
   }
 }
 
-const runners: Partial<Record<Kind, Runner>> = {};
-const runner = (kind: Kind) => (runners[kind] ??= new Runner(kind));
-
-/** Prepares the runtime for a language (Python downloads about 12 MB the first time, SQLite about 1 MB). */
-export async function prepareRuntime(language: CodingLanguage): Promise<void> {
-  if (language !== "python" && language !== "sql") return;
-  const reply = await runner(kindOf(language)).call({ type: "load" }, 120_000);
-  if (!reply?.loaded) throw new Error(reply?.failed ?? `${language === "sql" ? "SQLite" : "Python"} 运行环境加载超时`);
+/** One runner per runtime for answers, and another for checkers, so the two never share state. */
+const runners = new Map<string, Runner>();
+function runner(kind: Kind, use: "answer" | "checker" = "answer"): Runner {
+  const key = `${use}:${kind}`;
+  if (!runners.has(key)) runners.set(key, new Runner(kind));
+  return runners.get(key)!;
 }
 
-/** TypeScript and ES module syntax → CommonJS JavaScript, or a compile error. */
-async function compileScript(language: CodingLanguage, code: string): Promise<{ code: string } | { error: string }> {
+/** Prepares the runtime for a language (Python downloads about 12 MB the first time, SQLite about 1 MB). */
+export async function prepareRuntime(language: CodingLanguage, signal?: AbortSignal): Promise<void> {
+  if (language === "python" || language === "sql") await runner(kindOf(language)).load(signal);
+}
+
+const STATIC_MODULE = /^[ \t]*(?:import(?:\s+[\w{*"']|\s*[{*"'])|export(?:\s+[\w{*]|\s*[{*]))/m;
+
+/**
+ * TypeScript and ES module syntax → CommonJS JavaScript, or a compile error with its place. As in
+ * Node, only ES modules are strict: a plain script keeps its own `this` and implicit globals.
+ */
+export async function compileScript(language: CodingLanguage, code: string): Promise<{ code: string; esm: boolean } | { error: string }> {
   const { transform } = await import("sucrase");
+  const esm = STATIC_MODULE.test(code);
+  const imports = esm || /\bimport\s*\(/.test(code);
   try {
-    return { code: transform(code, { transforms: language === "typescript" ? ["typescript", "imports"] : ["imports"], disableESTransforms: true }).code };
+    const out = transform(code, { transforms: [...(language === "typescript" ? (["typescript"] as const) : []), ...(imports ? (["imports"] as const) : [])], disableESTransforms: true }).code;
+    return { code: imports && !esm ? out.replace(/^"use strict";/, "") : out, esm };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : String(e) };
+    const text = e instanceof Error ? e.message : String(e);
+    const at = /^([\s\S]*?)\s*\((\d+):(\d+)\)$/.exec(text);
+    return { error: at ? `SyntaxError: ${at[1]}（第 ${at[2]} 行第 ${at[3]} 列）` : text };
   }
 }
 
-/**
- * Runs `code` on each case and compares the output. Stops after a compile error (every case
- * gets CE). `timeLimitMs` is the question's limit; browsers get a little more time than the
- * judge service because the first run also warms up the engine.
- */
+/** Once the first cases all run out of time the answer is not going to finish: the rest are not run. */
+const TIMEOUTS_TO_STOP = 3;
+
 export type RunOptions = {
   timeLimitMs?: number;
   comparison?: Comparison;
@@ -95,30 +168,45 @@ export type RunOptions = {
   /** false: only run (custom input, generating expected outputs): every finished run is AC. */
   judge?: boolean;
   onProgress?: (done: number) => void;
+  /** Stops the run (rejects with RunStopped). */
+  signal?: AbortSignal;
 };
 
+/**
+ * Runs `code` on each case and compares the output. Stops after a compile error (every case
+ * gets CE). `timeLimitMs` is the question's limit; browsers get a little more time than the
+ * judge service because the first run also warms up the engine.
+ */
 export async function runInBrowser(language: CodingLanguage, code: string, cases: CodingCase[], options: RunOptions = {}): Promise<CaseRun[]> {
-  const limit = (options.timeLimitMs ?? 2000) * 2 + 1000;
+  const asked = options.timeLimitMs ?? 2000;
+  const limit = asked * 2 + 1000;
   const judging = options.judge !== false;
   const style = options.style ?? "stdio";
-  const check = judging && options.comparison === "checker" && style === "stdio" ? await prepareChecker(options.checker) : null;
+  const { signal } = options;
   let source = code;
+  let esm = false;
   if (language === "javascript" || language === "typescript") {
     const compiled = await compileScript(language, code);
-    if ("error" in compiled) return cases.map(() => ({ verdict: "CE" as const, stdout: "", stderr: compiled.error, message: compiled.error, timeMs: 0 }));
-    source = compiled.code;
+    if ("error" in compiled) return cases.map(() => ({ verdict: "CE" as const, stdout: "", stderr: "", message: compiled.error, timeMs: 0 }));
+    ({ code: source, esm } = compiled);
   } else if (language === "python" || language === "sql") {
-    await prepareRuntime(language);
+    await prepareRuntime(language, signal);
   } else {
     throw new Error(`浏览器中不能运行 ${language}`);
   }
+  // Errors name lines of the learner's code, not of the harness after it.
+  const lines = source.split("\n").length;
   if (style === "function") source = withFunctionHarness(language, source, "browser");
+  const checker = judging && options.comparison === "checker" && style === "stdio" ? await prepareChecker(options.checker, signal) : null;
   const results: CaseRun[] = [];
   for (const c of cases) {
     const t0 = performance.now();
-    const reply = await runner(kindOf(language)).call({ type: "run", code: source, stdin: c.stdin }, limit);
+    const reply = await runner(kindOf(language)).run({ code: source, stdin: c.stdin, lines, esm }, limit, signal);
     if (!reply) {
-      results.push({ verdict: "TLE", stdout: "", stderr: "", message: `运行超过 ${Math.round(limit / 1000)} 秒，已停止`, timeMs: Math.round(performance.now() - t0) });
+      results.push({ verdict: "TLE", stdout: "", stderr: "", message: `超过时间限制（${asked / 1000} 秒，浏览器中放宽到 ${limit / 1000} 秒），已停止`, timeMs: Math.round(performance.now() - t0) });
+      if (cases.length > results.length && results.length === TIMEOUTS_TO_STOP && results.every((r) => r.verdict === "TLE")) {
+        while (results.length < cases.length) results.push({ verdict: "TLE", stdout: "", stderr: "", message: `前 ${TIMEOUTS_TO_STOP} 个用例都超时，没有再运行这个用例`, timeMs: 0 });
+      }
     } else if (reply.failed) {
       throw new Error(reply.failed);
     } else {
@@ -129,20 +217,21 @@ export async function runInBrowser(language: CodingLanguage, code: string, cases
       if (reply.error) verdict = reply.error.kind;
       else if (!shown.returned) [verdict, message] = ["RE", "函数没有返回结果：程序在调用结束前退出了"];
       else if (!judging) verdict = "AC";
-      else if (check) {
-        const judged = await check(c, stdout);
+      else if (checker) {
+        const judged = await checker.check(c, stdout);
         verdict = judged.accepted ? "AC" : "WA";
         message = judged.message;
       } else verdict = outputMatches(stdout, c.expected, { style, comparison: options.comparison, sqlOrdered: options.sqlOrdered }) ? "AC" : "WA";
-      const logs = [shown.logs, style === "function" ? (reply.stderr ?? "") : ""].filter((l) => l.trim()).join("\n");
+      // What the answer logged: before a function's value, and on standard error.
+      const logs = [shown.logs, style === "sql" ? "" : (reply.stderr ?? "")].filter((l) => l.trim()).join("\n");
       results.push({ verdict, stdout, stderr: reply.stderr ?? "", ...(logs ? { logs } : {}), message, timeMs: reply.timeMs ?? 0 });
       // A compile error is the same for every input.
       if (verdict === "CE") {
         while (results.length < cases.length) results.push({ ...results[results.length - 1] });
-        break;
       }
     }
     options.onProgress?.(results.length);
+    if (results.length >= cases.length) break;
   }
   return results;
 }
@@ -152,25 +241,30 @@ export async function runInBrowser(language: CodingLanguage, code: string, cases
  * A checker that fails to compile, crashes or runs too long rejects the output with a message
  * saying so: the fault is the question's, so the message names the checker.
  */
-async function prepareChecker(checker: Checker | undefined): Promise<(c: CodingCase, output: string) => Promise<{ accepted: boolean; message?: string }>> {
-  if (!checker?.code.trim()) return async () => ({ accepted: false, message: "这道题设置了自定义判题程序，但程序为空" });
+async function prepareChecker(checker: Checker | undefined, signal?: AbortSignal): Promise<{ check: (c: CodingCase, output: string) => Promise<{ accepted: boolean; message?: string }> }> {
+  const refuse = (message: string) => ({ check: async () => ({ accepted: false, message }) });
+  if (!checker?.code.trim()) return refuse("这道题设置了自定义判题程序，但程序为空");
   let source = checker.code;
+  let esm = false;
   if (checker.language === "javascript") {
     const compiled = await compileScript("javascript", checker.code);
-    if ("error" in compiled) return async () => ({ accepted: false, message: `判题程序编译失败：${compiled.error}` });
-    source = compiled.code;
+    if ("error" in compiled) return refuse(`判题程序编译失败：${compiled.error}`);
+    ({ code: source, esm } = compiled);
   }
-  // Its own worker, so it never shares state with the answer being judged.
-  const own = new Runner(checker.language === "python" ? "py" : "js");
-  if (checker.language === "python") {
-    const loaded = await own.call({ type: "load" }, 120_000);
-    if (!loaded?.loaded) return async () => ({ accepted: false, message: "判题程序的 Python 运行环境加载失败" });
+  const own = runner(checker.language === "python" ? "py" : "js", "checker");
+  try {
+    await own.load(signal);
+  } catch (e) {
+    if (e instanceof RunStopped) throw e;
+    return refuse("判题程序的 Python 运行环境加载失败");
   }
-  return async (c, output) => {
-    const reply = await own.call({ type: "run", code: source, stdin: checkerStdin(c, output) }, CHECKER_LIMITS.timeLimitMs);
-    if (!reply) return { accepted: false, message: "判题程序运行超时" };
-    if (reply.failed || reply.error) return { accepted: false, message: `判题程序出错：${reply.failed ?? reply.error?.message ?? ""}`.slice(0, 300) };
-    return checkerVerdict(reply.stdout ?? "");
+  return {
+    async check(c, output) {
+      const reply = await own.run({ code: source, stdin: checkerStdin(c, output), esm }, CHECKER_LIMITS.timeLimitMs, signal);
+      if (!reply) return { accepted: false, message: "判题程序运行超时" };
+      if (reply.failed || reply.error) return { accepted: false, message: `判题程序出错：${reply.failed ?? reply.error?.message ?? ""}`.slice(0, 300) };
+      return checkerVerdict(reply.stdout ?? "");
+    },
   };
 }
 

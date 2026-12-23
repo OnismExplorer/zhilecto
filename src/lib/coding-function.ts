@@ -50,7 +50,8 @@ async function __zlMain() {
   } finally {
     console.log = __zlLog;
   }
-  process.stdout.write("\\n" + ${JSON.stringify(RESULT_MARK)} + JSON.stringify(__zlNorm(__zlValue)) + "\\n");
+  // The call has returned: timers it left running (an interval never cleared) do not hold the case up.
+  process.stdout.write("\\n" + ${JSON.stringify(RESULT_MARK)} + JSON.stringify(__zlNorm(__zlValue)) + "\\n", () => process.exit(0));
 }
 ${target === "browser" ? "await __zlMain();" : `__zlMain().catch((e${any}) => { console.error(e && e.stack ? e.stack : String(e)); process.exit(1); });`}
 `;
@@ -66,6 +67,8 @@ def __zl_norm(v):
     if isinstance(v, int):
         return v
     if isinstance(v, float):
+        if v != v or v in (float("inf"), float("-inf")):
+            return "NaN" if v != v else "Infinity" if v > 0 else "-Infinity"
         return int(v) if v.is_integer() else v
     if isinstance(v, dict):
         return {str(k): __zl_norm(x) for k, x in v.items()}
@@ -99,8 +102,10 @@ __zl_main()
  */
 export function withFunctionHarness(language: string, code: string, target: "browser" | "server"): string {
   if (language === "python") return code + PY_HARNESS;
-  if (language === "typescript" && target === "server") return code + "\n" + jsHarness("server", true);
-  return code + "\n" + jsHarness(target);
+  if (target === "browser") return code + "\n" + jsHarness("browser");
+  // `export function …`: the harness is a script that calls it by name, so the keyword is dropped (lines stay the same).
+  const plain = code.replace(/^([ \t]*)export[ \t]+(?:default[ \t]+)?(?=(?:async[ \t]+)?(?:function|class|const|let|var|type|interface|enum|abstract)\b)/gm, "$1");
+  return plain + "\n" + jsHarness("server", language === "typescript");
 }
 
 /** The returned value (JSON) and what was logged before it. Without the marker the call never returned. */
@@ -125,8 +130,13 @@ export function canonicalJson(text: string): string | null {
   }
 }
 
+/** Whole numbers must be the same number (an answer off by one is wrong however large it is); others may differ by rounding. */
+function sameNumber(a: number, b: number): boolean {
+  return a === b || (!(Number.isInteger(a) && Number.isInteger(b)) && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b)));
+}
+
 function deepEqual(a: unknown, b: unknown): boolean {
-  if (typeof a === "number" && typeof b === "number") return a === b || Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  if (typeof a === "number" && typeof b === "number") return sameNumber(a, b);
   if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => deepEqual(x, b[i]));
   if (a && b && typeof a === "object" && typeof b === "object") {
     const ka = Object.keys(a), kb = Object.keys(b);
@@ -135,7 +145,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
-/** Whether a returned value (JSON) equals the expected one: the same JSON value, numbers within 1e-9. */
+/** Whether a returned value (JSON) equals the expected one: the same JSON value; whole numbers exactly, others within 1e-9. */
 export function sameValue(actual: string, expected: string): boolean {
   try {
     return deepEqual(JSON.parse(actual), JSON.parse(expected));

@@ -29,7 +29,7 @@ export type ExecuteRequest = JudgeRequest & { task: Catalog[string] };
 export type ExecVerdict = "OK" | "CE" | "RE" | "TLE" | "OLE" | "NOT_UTF8";
 export type ExecuteResult =
   | { status: "unavailable" }
-  | { status: "executed"; results: { verdict: ExecVerdict; stdout?: string }[]; source?: "remote" | "local" }
+  | { status: "executed"; results: { verdict: ExecVerdict; stdout?: string; message?: string; timeMs?: number }[]; source?: "remote" | "local" }
   | { status: "error"; message: string; retryable?: boolean };
 
 export interface Judge {
@@ -50,7 +50,7 @@ class NullJudge implements Judge {
   }
 }
 
-const executeResponse = z.object({ results: z.array(z.object({ verdict: z.enum(["OK", "CE", "RE", "TLE", "OLE", "NOT_UTF8"]), stdout: z.string().max(65536).optional() })) });
+const executeResponse = z.object({ results: z.array(z.object({ verdict: z.enum(["OK", "CE", "RE", "TLE", "OLE", "NOT_UTF8"]), stdout: z.string().max(65536).optional(), message: z.string().max(5000).optional(), timeMs: z.number().nonnegative().optional() })) });
 
 class HttpJudge implements Judge {
   readonly name = "http";

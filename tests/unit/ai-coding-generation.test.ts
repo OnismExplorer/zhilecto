@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, it, vi } from "vitest";
-import { generateCode, modelProfile } from "@/features/ai-coding/generation";
+import { generateCode, modelProfile, sameModel } from "@/features/ai-coding/generation";
 
 let server: Server | undefined;
 afterEach(async () => {
@@ -34,9 +34,29 @@ it("sends only the prompt and allowed starter, with no model fallback or automat
   expect(calls[0].messages).toEqual([{ role: "user", content: JSON.stringify({ prompt: "Echo one line", starter: "# starter" }) }]);
   expect(calls[0]).not.toHaveProperty("fallbacks"); expect(calls[0].max_tokens).toBe(8192);
 });
-it.each(["not json", "```json\n{\"code\":\"print(1)\"}\n```", "{\"code\":\"\"}"])("treats malformed output as a valid failed generation: %s", async (output) => {
+it.each(["not json", "```python\nprint(1)\n```", "{\"code\":\"\"}"])("treats malformed output as a valid failed generation: %s", async (output) => {
   await provider(output);
-  expect(await generateCode(modelProfile(), "hello", "python", "", AbortSignal.timeout(5000))).toMatchObject({ code: null, outputTokens: 20 });
+  expect(await generateCode(modelProfile(), "hello", "python", "", AbortSignal.timeout(5000))).toMatchObject({ code: null, problem: expect.stringContaining("JSON"), outputTokens: 20 });
+});
+it("reads the JSON answer inside a Markdown fence, and names a truncated answer", async () => {
+  await provider('```json\n{"code":"print(1)","note":"extra"}\n```');
+  expect(await generateCode(modelProfile(), "hello", "python", "", AbortSignal.timeout(5000))).toMatchObject({ code: "print(1)" });
+  await new Promise<void>((resolve) => { server!.close(() => resolve()); server!.closeAllConnections(); });
+  await provider('{"code":"print(', { reason: "max_tokens" });
+  expect(await generateCode(modelProfile(), "hello", "python", "", AbortSignal.timeout(5000))).toMatchObject({ code: null, problem: expect.stringContaining("8192") });
+});
+it("asks for functions only when the question calls them", async () => {
+  const calls = await provider('{"code":"def add(a, b): return a + b"}');
+  await generateCode(modelProfile(), "add", "python", "", AbortSignal.timeout(5000), undefined, "function");
+  await generateCode(modelProfile(), "add", "python", "", AbortSignal.timeout(5000));
+  expect(JSON.stringify(calls[0].system)).toContain("do not read standard input");
+  expect(JSON.stringify(calls[1].system)).toContain("using standard input/output");
+});
+it.each([
+  ["gpt-x", "gpt-x-2026-01-31", true], ["claude-y-latest", "claude-y-20260131", true], ["models/gemini-z", "gemini-z-001", true], ["vendor/m-1", "m-1", true],
+  ["gpt-x", "gpt-x-mini", false], ["claude-y-4", "claude-y-4-5", false], ["gpt-x-2026-01-31", "gpt-x-2026-02-28", false], ["gpt-x-2026-01-31", "gpt-x", false],
+])("a request for %s answered by %s: %s", (asked, answered, same) => {
+  expect(sameModel(asked, answered)).toBe(same);
 });
 it("does not silently retry a provider outage", async () => {
   const calls = await provider("", { status: 503 });

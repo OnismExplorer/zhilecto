@@ -36,8 +36,12 @@ test("pages carry a per-request nonce policy and still work; the health check an
   // Plain HTTP here: no HSTS, no upgrade (a private-network deployment keeps working).
   expect(first.headers()["strict-transport-security"]).toBeUndefined();
   expect(policy).not.toContain("upgrade-insecure-requests");
-  // Static files and API routes are outside the page policy (the code runners evaluate code in their own worker).
-  expect((await page.request.get("/runners/js-runner.js")).headers()["content-security-policy"]).toBeUndefined();
+  // The code runners evaluate code others may have written: a policy of their own, with nothing to load or connect to.
+  const runner = await page.request.get("/runners/js-runner.js?v=1");
+  expect(runner.headers()["content-security-policy"]).toBe("default-src 'none'; script-src 'unsafe-eval'");
+  expect(runner.headers()["cache-control"]).toContain("immutable");
+  expect((await page.request.get("/runners/js-runner.js")).headers()["cache-control"]).not.toContain("immutable");
+  expect((await page.request.get("/runners/sql-runner.js")).headers()["content-security-policy"]).toContain("connect-src 'self'");
 
   // Unknown public links are real 404s (not a streamed page that says "not found" with a 200).
   expect((await page.request.get("/c/aaaaaaaaaaaaaaaaaaaaaaaa")).status()).toBe(404);

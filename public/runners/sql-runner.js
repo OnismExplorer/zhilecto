@@ -14,18 +14,26 @@
  * separated by a tab (NULL for null, blobs as hex).
  */
 let SQL = null;
+const post = self.postMessage.bind(self);
+
+function removeInterfaces() {
+  const names = ["fetch", "XMLHttpRequest", "WebSocket", "WebSocketStream", "WebTransport", "EventSource", "importScripts", "Worker", "SharedWorker", "indexedDB", "caches", "cookieStore", "BroadcastChannel", "FileReaderSync", "Notification", "postMessage", "close"];
+  for (let o = self; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) {
+    for (const name of names) {
+      try {
+        if (o === self || Object.hasOwn(o, name)) Object.defineProperty(o, name, { value: undefined, configurable: false, writable: false });
+      } catch {
+        /* not removable here */
+      }
+    }
+  }
+}
 
 async function load(base) {
   if (SQL) return SQL;
   importScripts(`${base}sql-wasm.js`);
   SQL = await self.initSqlJs({ locateFile: (file) => `${base}${file}` });
-  for (const name of ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "indexedDB", "caches", "BroadcastChannel"]) {
-    try {
-      Object.defineProperty(self, name, { value: undefined, configurable: false, writable: false });
-    } catch {
-      /* not present */
-    }
-  }
+  removeInterfaces();
   return SQL;
 }
 
@@ -90,9 +98,15 @@ self.onmessage = async (event) => {
   const { id, type, sqlBase, code, stdin } = event.data;
   try {
     await load(sqlBase);
-    if (type === "load") return self.postMessage({ id, loaded: true });
-    self.postMessage({ id, ...run(stdin ?? "", code ?? "") });
   } catch (e) {
-    self.postMessage({ id, failed: String(e && e.message ? e.message : e) });
+    return post({ id, failed: `SQLite 运行环境加载失败：${String((e && e.message) || e)}` });
+  }
+  if (type === "load") return post({ id, loaded: true });
+  try {
+    post({ id, ...run(stdin ?? "", code ?? "") });
+  } catch (e) {
+    // SQLite itself gave up (out of memory): the page starts a new worker.
+    const text = String((e && e.message) || e);
+    post({ id, crashed: true, error: { kind: "RE", message: /memory/i.test(text) ? "内存不足：查询占用的内存超出了浏览器的限制" : text } });
   }
 };

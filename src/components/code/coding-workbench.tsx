@@ -1,8 +1,8 @@
 "use client";
 
 import { clsx } from "clsx";
-import { CheckCircle2, CircleAlert, Play, RotateCcw, SquareTerminal, XCircle } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { CheckCircle2, CircleAlert, CircleStop, Play, RotateCcw, SquareTerminal, XCircle } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
@@ -16,13 +16,43 @@ import { CODING_LANGUAGES, type CodingKey, type CodingLanguage } from "@/lib/que
 import { callAction } from "@/lib/result";
 import { runCodeAction, runCustomCodeAction } from "@/features/practice/actions";
 import { CodeEditor } from "./code-editor";
-import { runInBrowser } from "./browser-runner";
+import { runInBrowser, RunStopped } from "./browser-runner";
 import { CASE_LABELS, CaseResults, Output, OutputCompare, type CaseResult } from "./case-results";
 
 export { CaseResults, type CaseResult };
 export type CodeValue = { code: string; language: CodingLanguage };
 export type JudgeSetup = { mode: JudgeMode; languages?: string[] };
 type CodingSetup = Pick<CodingKey, "language" | "starter"> & Partial<CodingKey>;
+
+/**
+ * Stops browser runs: `start` gives a run its signal, `stop` ends it (also when the page is left,
+ * so an endless loop does not go on in the background).
+ */
+export function useRunStop() {
+  const current = useRef<AbortController | null>(null);
+  useEffect(() => () => current.current?.abort(), []);
+  return {
+    start: () => (current.current = new AbortController()).signal,
+    stop: () => current.current?.abort(),
+  };
+}
+
+/** What a run is doing, with a way to stop it (runs in the browser). */
+export function RunStatus({ text, onStop }: { text: string; onStop?: () => void }) {
+  return (
+    <div className="flex min-h-9 flex-wrap items-center gap-2">
+      <p className="text-sm text-ink-3" role="status">
+        {text}
+      </p>
+      {onStop && (
+        <Button variant="ghost" size="sm" onClick={onStop}>
+          <CircleStop className="size-4" aria-hidden="true" />
+          停止
+        </Button>
+      )}
+    </div>
+  );
+}
 
 const isLanguage = (l: unknown): l is CodingLanguage => (CODING_LANGUAGES as readonly unknown[]).includes(l);
 
@@ -90,6 +120,7 @@ export function CodingWorkbench({
   const [running, setRunning] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [custom, setCustom] = useState(false);
+  const run = useRunStop();
   const [seenKey, setSeenKey] = useState(resultsKey);
   if (seenKey !== resultsKey) {
     setSeenKey(resultsKey);
@@ -129,7 +160,7 @@ export function CodingWorkbench({
         setRunning("正在判题…");
         const res = await callAction(() => runCodeAction({ questionId, language: value.language, code: value.code, scope: "samples" }));
         if (!res.ok) return setRunError(res.message);
-        setRuns(res.data.map((r, i) => ({ label: `样例 ${i + 1}`, verdict: r.verdict, input: samples[i].stdin, expected: samples[i].expected, actual: r.output, logs: r.logs, message: r.message })));
+        setRuns(res.data.map((r, i) => ({ label: `样例 ${i + 1}`, verdict: r.verdict, input: samples[i].stdin, expected: samples[i].expected, actual: r.output, logs: r.logs, message: r.message, timeMs: r.timeMs })));
       } else {
         setRunning(value.language === "python" ? "正在准备 Python 运行环境…" : value.language === "sql" ? "正在准备 SQLite 沙箱…" : "正在运行…");
         const results = await runInBrowser(value.language, value.code, samples, {
@@ -138,12 +169,13 @@ export function CodingWorkbench({
           checker: coding.checker,
           style,
           sqlOrdered: coding.sqlOrdered,
+          signal: run.start(),
           onProgress: (n) => setRunning(`正在运行 ${Math.min(n + 1, samples.length)} / ${samples.length}…`),
         });
         setRuns(results.map((r, i) => sampleResult(samples[i], i, r)));
       }
     } catch (e) {
-      setRunError(e instanceof Error ? e.message : String(e));
+      if (!(e instanceof RunStopped)) setRunError(e instanceof Error ? e.message : String(e));
     } finally {
       setRunning(null);
     }
@@ -173,7 +205,7 @@ export function CodingWorkbench({
             value={value.language}
             onChange={(e) => switchLanguage(e.target.value)}
             disabled={readOnly}
-            className="h-8! w-36! rounded-lg! border-white/10! bg-white/6! px-2.5! text-meta! text-white/85! shadow-none! hover:bg-white/10!"
+            className="zl-field-code h-8! w-36! rounded-lg! px-2.5! text-meta!"
           >
             {languages.map((l) => (
               <option key={l} value={l}>
@@ -212,13 +244,13 @@ export function CodingWorkbench({
       {!readOnly && (canRun || canCustom || actions) && (
         <div className="flex flex-wrap items-center gap-2">
           {canRun && (
-            <Button variant="secondary" onClick={() => void runSamples()} loading={!!running} disabled={!value.code.trim()}>
+            <Button variant="secondary" className="max-sm:flex-1" onClick={() => void runSamples()} loading={!!running} disabled={!value.code.trim()}>
               {!running && <Play className="size-4" aria-hidden="true" />}
               运行样例
             </Button>
           )}
           {canCustom && (
-            <Button variant={custom ? "secondary" : "ghost"} onClick={() => setCustom((c) => !c)} aria-expanded={custom}>
+            <Button variant={custom ? "secondary" : "ghost"} className="max-sm:flex-1" onClick={() => setCustom((c) => !c)} aria-expanded={custom}>
               <SquareTerminal className="size-4" aria-hidden="true" />
               自定义输入
             </Button>
@@ -228,14 +260,14 @@ export function CodingWorkbench({
         </div>
       )}
 
-      {running && <p className="text-sm text-ink-3" role="status">{running}</p>}
+      {running && <RunStatus text={running} onStop={route === "browser" ? run.stop : undefined} />}
       {runError && (
         <p className="flex items-start gap-2 rounded-xl bg-again-soft px-3 py-2 text-sm text-again" role="alert">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           {runError}
         </p>
       )}
-      {runs && <CaseResults title="样例运行结果" results={runs} style={style} />}
+      {runs && <CaseResults title="样例运行结果" results={runs} style={style} anyAnswer={style === "stdio" && coding.comparison === "checker"} />}
       {custom && canCustom && route && <CustomRun idPrefix={idPrefix} questionId={questionId} coding={coding} route={route} value={value} reference={reference} />}
       {children}
     </div>
@@ -246,7 +278,7 @@ function sampleResult(c: CodingCase, i: number, r: { verdict: Verdict; stdout: s
   return { label: `样例 ${i + 1}`, verdict: r.verdict, input: c.stdin, expected: c.expected, actual: r.stdout, logs: r.logs, message: r.message, timeMs: r.timeMs };
 }
 
-type CustomOutcome = { verdict: Verdict; output: string; logs?: string; message?: string };
+type CustomOutcome = { verdict: Verdict; output: string; logs?: string; message?: string; timeMs?: number };
 
 /**
  * 自定义输入: runs the answer once on an input the learner writes (where the samples run). With a
@@ -274,16 +306,17 @@ function CustomRun({
   const [mine, setMine] = useState<CustomOutcome | null>(null);
   const [theirs, setTheirs] = useState<CustomOutcome | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const stopper = useRunStop();
   const placeholder = style === "function" ? "写一次调用，例如 twoSum([2, 7, 11, 15], 9)" : style === "sql" ? "CREATE TABLE …;\nINSERT INTO … VALUES …;" : "程序从标准输入读到的内容";
 
-  async function once(code: CodeValue, where: JudgeMode): Promise<CustomOutcome> {
+  async function once(code: CodeValue, where: JudgeMode, signal: AbortSignal): Promise<CustomOutcome> {
     if (where === "server") {
       const res = await callAction(() => runCustomCodeAction({ questionId, language: code.language, code: code.code, stdin: input }));
       if (!res.ok) throw new Error(res.message);
       return res.data;
     }
-    const [r] = await runInBrowser(code.language, code.code, [{ stdin: input, expected: "" }], { timeLimitMs: coding.timeLimitMs, style, judge: false });
-    return { verdict: r.verdict, output: r.stdout, logs: r.logs, message: r.message };
+    const [r] = await runInBrowser(code.language, code.code, [{ stdin: input, expected: "" }], { timeLimitMs: coding.timeLimitMs, style, judge: false, signal });
+    return { verdict: r.verdict, output: r.stdout, logs: r.logs, message: r.message, timeMs: r.timeMs };
   }
 
   async function run() {
@@ -291,13 +324,14 @@ function CustomRun({
     setFailure(null);
     setMine(null);
     setTheirs(null);
+    const signal = stopper.start();
     try {
-      setMine(await once(value, route));
+      setMine(await once(value, route, signal));
       // The reference runs where it can: the browser for its languages, otherwise the judge service.
       const refRoute = reference ? ((BROWSER_LANGUAGES as readonly string[]).includes(reference.language) && reference.language !== "sql" ? "browser" : route === "server" ? "server" : null) : null;
-      if (reference && (refRoute || style === "sql")) setTheirs(await once(reference, style === "sql" ? "browser" : refRoute!).catch((e) => ({ verdict: "RE" as const, output: "", message: e instanceof Error ? e.message : String(e) })));
+      if (reference && (refRoute || style === "sql")) setTheirs(await once(reference, style === "sql" ? "browser" : refRoute!, signal).catch((e) => ({ verdict: "RE" as const, output: "", message: e instanceof Error ? e.message : String(e) })));
     } catch (e) {
-      setFailure(e instanceof Error ? e.message : String(e));
+      if (!(e instanceof RunStopped)) setFailure(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -315,7 +349,14 @@ function CustomRun({
           {!busy && <Play className="size-4" aria-hidden="true" />}
           运行
         </Button>
+        {busy && (
+          <Button variant="ghost" size="sm" onClick={stopper.stop}>
+            <CircleStop className="size-4" aria-hidden="true" />
+            停止
+          </Button>
+        )}
         <span className="text-xs text-ink-3">{reference ? "同时运行参考解，对照两者的结果" : "只运行，不判分"}</span>
+        {mine?.timeMs !== undefined && <span className="tabular ml-auto text-xs text-ink-3">{mine.timeMs} ms</span>}
       </div>
       {failure && (
         <p className="flex items-start gap-2 rounded-xl bg-again-soft px-3 py-2 text-sm text-again" role="alert">

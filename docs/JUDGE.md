@@ -42,7 +42,7 @@
 | RE | 运行错误 / 信号终止 |
 | OLE | 返回输出超过 64 KiB |
 
-混合结果的 verdict 取用例顺序中第一个失败，`passed/total` 始终涵盖全部用例。执行器因文件大小限制直接终止程序时，Judge0 可能报告信号型 RE，而不是 OLE；当前不从运行信号猜测内存溢出。
+混合结果的 verdict 取用例顺序中第一个失败，`passed/total` 始终涵盖全部用例。执行器因文件大小限制直接终止程序时，Judge0 可能报告信号型 RE，而不是 OLE；本地 Docker 执行器按程序的内存峰值和终止信号区分「超出内存限制」（verdict 仍为 RE）与段错误等；Judge0 只转述它给出的信息。
 
 | HTTP | 含义 |
 | --- | --- |
@@ -61,7 +61,7 @@
 { "results": [{ "verdict": "OK", "stdout": "3\n" }, { "verdict": "TLE" }] }
 ```
 
-`verdict` 为 OK / CE / RE / TLE / OLE / NOT_UTF8（输出不是 UTF-8 文本），只有 OK 带 `stdout`。使用**自定义判题程序**的题目也通过这个接口判题：网站先运行作答代码，再把每个正常结束的输出连同输入、参考输出交给判题程序运行（每次 5 秒、256 MiB），按判题程序第一行是否为 `AC` 计分，`/run` 不参与（见 [编程题说明](CODING-QUESTIONS.md#自定义判题程序special-judge)）。网站每次最多发送 10 个输入，失败时的回退规则与判题相同。旧版判题服务没有这个接口（404）时，网站提示升级并开启 `JUDGE_ALLOW_INLINE_TASKS`。
+`verdict` 为 OK / CE / RE / TLE / OLE / NOT_UTF8（输出不是 UTF-8 文本），只有 OK 带 `stdout`。每个结果还可以带 `message`（编译器或程序的错误输出、终止原因，最多约 4000 字符）和 `timeMs`（CPU 时间）；网站据此告诉作答者错在哪里。编译失败，或前 3 个输入都超时后，其余输入不再运行。旧版服务不返回这两个字段时，网站只显示结果类型。使用**自定义判题程序**的题目也通过这个接口判题：网站先运行作答代码，再把每个正常结束的输出连同输入、参考输出交给判题程序运行（每次 5 秒、256 MiB），按判题程序第一行是否为 `AC` 计分，`/run` 不参与（见 [编程题说明](CODING-QUESTIONS.md#自定义判题程序special-judge)）。网站每次最多发送 10 个输入，失败时的回退规则与判题相同。旧版判题服务没有这个接口（404）时，网站提示升级并开启 `JUDGE_ALLOW_INLINE_TASKS`。
 
 `GET /healthz` 只返回服务存活状态，不代表 Judge0 worker 可用。没有公开的用例读取接口。网站沿用原有容错约定：未启用判题、代码为空、未配置用例或服务故障时结果为 `null`，保留自评；真实判题得到 CE / RE / TLE 时则按通过数计分。练习界面展示每次提交的 verdict 与通过数（运行样例时逐个样例展示）；考试只使用正确性与分数。
 
@@ -140,6 +140,8 @@ docker load -i zhilecto-judge-local.tar
 ```
 
 复制 `services/judge/local.env.example` 为项目根目录 `.env.judge-local.local`。生成至少 32 字符的随机令牌，填写 `JUDGE_SERVICE_TOKEN`，设置 `JUDGE_CATALOG_PATH`。本地与远程服务使用相同题目 UUID 和用例版本；可以直接共用前文的目录格式，`languages` 的键作为本地语言白名单，其数字 ID 只供远程 Judge0 使用，本地忽略数值。
+
+升级网站后请重新执行 `npm run judge:build` 并重启判题服务：编译参数、内存统计和错误信息都在镜像里的 `worker.py` 中，旧镜像不会自动更新。
 
 ```sh
 npm run judge:local

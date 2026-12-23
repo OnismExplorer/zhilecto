@@ -30,7 +30,9 @@ export function CheckerEditor({ value, onChange }: { value: Checker; onChange: (
         每个用例运行一次：标准输入是一行 JSON <code className="rounded bg-paper-2 px-1">{'{"input", "output", "expected"}'}</code>（用例输入、作答程序的输出、用例里填写的参考输出）。
         第一行打印 <code className="rounded bg-paper-2 px-1">AC</code> 表示通过，其他内容表示不通过，之后的行作为提示显示给作答者。每次最多 {CHECKER_LIMITS.timeLimitMs / 1000} 秒。
       </p>
-      <CodeEditor id="coding-checker" ariaLabel="判题程序代码" language={value.language} value={value.code} onChange={(code) => onChange({ ...value, code })} placeholder="# 读取 JSON，判断 output 是否正确，打印 AC 或 WA" className="min-h-48" />
+      <div className="overflow-hidden rounded-2xl border border-line-strong bg-code-bg">
+        <CodeEditor id="coding-checker" ariaLabel="判题程序代码" language={value.language} value={value.code} onChange={(code) => onChange({ ...value, code })} placeholder="# 读取 JSON，判断 output 是否正确，打印 AC 或 WA" className="min-h-48" />
+      </div>
     </section>
   );
 }
