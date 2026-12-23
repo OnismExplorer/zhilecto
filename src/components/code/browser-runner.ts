@@ -242,7 +242,7 @@ export async function runInBrowser(language: CodingLanguage, code: string, cases
  * A checker that fails to compile, crashes or runs too long rejects the output with a message
  * saying so: the fault is the question's, so the message names the checker.
  */
-async function prepareChecker(checker: Checker | undefined, signal?: AbortSignal): Promise<{ check: (c: CodingCase, output: string) => Promise<{ accepted: boolean; message?: string }> }> {
+export async function prepareChecker(checker: Checker | undefined, signal?: AbortSignal): Promise<{ check: (c: CodingCase, output: string) => Promise<{ accepted: boolean; message?: string }> }> {
   const refuse = (message: string) => ({ check: async () => ({ accepted: false, message }) });
   if (!checker?.code.trim()) return refuse("这道题设置了自定义判题程序，但程序为空");
   let source = checker.code;

@@ -1,9 +1,7 @@
 "use client";
 
-import { CASE_LABELS } from "@/lib/coding-task";
-import type { CodingStyle } from "@/lib/coding-task";
 import { clsx } from "clsx";
-import { Download, FileUp, Pencil, Plus, Sparkles, Trash2, Wand2, X } from "lucide-react";
+import { Dices, Download, FileUp, Pencil, Plus, Sparkles, Trash2, Wand2, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Highlight } from "@/components/content/highlight";
 import { FileDrop } from "@/components/forms/file-drop";
@@ -18,13 +16,15 @@ import { Field, Textarea } from "@/components/ui/field";
 import { SearchField } from "@/components/ui/search-field";
 import { useToast } from "@/components/ui/toast";
 import { CASE_FILE_ACCEPT, casesZip, formatBytes, readCaseFiles, type CaseImport } from "@/lib/coding-case-files";
-import { casesBytes, CODING_LIMITS, type CodingCase } from "@/lib/coding-task";
+import { CASE_LABELS, casesBytes, CODING_LIMITS, type Checker, type CodingCase, type CodingStyle, type Comparison } from "@/lib/coding-task";
 import type { CodingLanguage } from "@/lib/question-types";
 import { callAction } from "@/lib/result";
 import { caseToolsAction } from "../actions";
 import { caseRows, findCases, isMissing, parseNumbers, previewLine, putBack, repeatedRows, type CaseKind, type CaseRow, type CaseView } from "../case-list";
 import { CaseAiDialog } from "./case-ai";
-import { CaseGenerator, runnableLanguages, type GeneratorCode } from "./case-generator";
+import { CaseGenerator, runnableLanguages } from "./case-generator";
+import { NO_RANDOM_STATE, RandomCases, type RandomState } from "./random-cases";
+import type { Program } from "../run-programs";
 
 const KIND_LABEL: Record<CaseKind, string> = { sample: "样例", hidden: "隐藏" };
 const KIND_OPTIONS = [
@@ -49,6 +49,8 @@ export function CaseManager({
   language,
   style = "stdio",
   sqlOrdered,
+  comparison,
+  checker,
   title,
   prompt,
   answerMd,
@@ -62,6 +64,8 @@ export function CaseManager({
   language: CodingLanguage;
   style?: CodingStyle;
   sqlOrdered?: boolean;
+  comparison?: Comparison;
+  checker?: Checker;
   title: string;
   prompt: string;
   answerMd: string;
@@ -81,7 +85,10 @@ export function CaseManager({
   const [importing, setImporting] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generatorSeq, setGeneratorSeq] = useState(0);
-  const [generator, setGenerator] = useState<GeneratorCode | null>(null);
+  const [generator, setGenerator] = useState<Program | null>(null);
+  const [randomOpen, setRandomOpen] = useState(false);
+  const [randomSeq, setRandomSeq] = useState(0);
+  const [random, setRandom] = useState<RandomState>(NO_RANDOM_STATE);
   const [drafting, setDrafting] = useState(false);
   const [draftSeq, setDraftSeq] = useState(0);
   // Languages the judge service runs and whether AI is set up (asked once; the page stays static).
@@ -229,6 +236,10 @@ export function CaseManager({
         <Button size="sm" variant="secondary" disabled={!total} onClick={openGenerator}>
           <Wand2 className="size-4" aria-hidden="true" />
           用代码生成输出
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => (setRandomSeq((n) => n + 1), setRandomOpen(true))}>
+          <Dices className="size-4" aria-hidden="true" />
+          随机数据与对拍
         </Button>
         <Button size="sm" variant="ghost" disabled={!total} onClick={exportZip}>
           <Download className="size-4" aria-hidden="true" />
@@ -410,6 +421,33 @@ export function CaseManager({
           onChange(next.sample, next.hidden);
           setGenerating(false);
           toast({ title: `已写入 ${updates.length} 个期望输出`, description: "保存题目后生效。", tone: "success" });
+        }}
+      />
+      <RandomCases
+        key={`random-${randomSeq}`}
+        open={randomOpen}
+        onClose={() => setRandomOpen(false)}
+        state={random}
+        onState={setRandom}
+        reference={generator}
+        onReference={setGenerator}
+        language={language}
+        style={style}
+        comparison={comparison}
+        checker={checker}
+        sqlOrdered={sqlOrdered}
+        answerMd={answerMd}
+        existing={{ samples, hidden }}
+        timeLimitMs={timeLimitMs}
+        memoryLimitMb={memoryLimitMb}
+        judgeLanguages={tools?.judgeLanguages ?? []}
+        onApply={(cases, keepOpen) => {
+          onChange(samples, [...hidden, ...cases]);
+          showAll();
+          setPage(Math.ceil((total + 1) / pageSize));
+          if (!keepOpen) setRandomOpen(false);
+          const missing = cases.filter((c) => !c.expected).length;
+          toast({ title: `已添加 ${cases.length} 个隐藏用例`, description: missing ? `${missing} 个没有期望输出，可以用「用代码生成输出」补全。` : "保存题目后生效。", tone: "success" });
         }}
       />
       <CaseAiDialog

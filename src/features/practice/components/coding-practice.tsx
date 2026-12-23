@@ -163,6 +163,7 @@ export function CodingPractice({
       onSubmit={() => void submit()}
       resultsKey={submissions.length}
       reference={reference}
+      stress
       actions={
         <Button variant="primary" className="max-sm:order-first max-sm:w-full" onClick={() => void submit()} loading={!!busy} disabled={!value.code.trim()}>
           {!busy && <Send className="size-4" aria-hidden="true" />}

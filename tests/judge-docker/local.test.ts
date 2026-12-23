@@ -6,6 +6,7 @@ import { checkDocker, createDockerRunner, dockerCommand } from "../../services/j
 import { catalogSchema } from "../../services/judge/contracts";
 import { createJudgeServer } from "../../services/judge/server";
 import { taskHash } from "../../services/judge/task-hash";
+import { GENERATOR_LANGUAGES, generatorTemplate } from "@/lib/random-tests";
 import { getJudge, judgeCode, setJudgeForTesting } from "@/lib/judge";
 
 const image = process.env.JUDGE_LOCAL_IMAGE ?? "zhilecto-judge-local:1";
@@ -45,6 +46,17 @@ describe("real local judge containers (requires prebuilt image)", () => {
   it.each(programs)("compiles and judges %s without any remote executor", async (language, code) => {
     expect(await run({ questionId: "sum", language, code }, problem)).toMatchObject({ passed: 1, total: 1, verdict: "AC" });
   });
+  it.each(GENERATOR_LANGUAGES)("runs the %s generator template: the same input for the same seed", async (language) => {
+    const cases = [1, 2, 3, 4, 5, 6, 3].map((seed) => ({ stdin: `${seed}\n`, expected: "" }));
+    for (const style of ["stdio", "function", "sql"] as const) {
+      const outcomes = await run.execute({ questionId: "generator", language, code: generatorTemplate(language, style, "maxSum([1, 2])") }, { ...problem, wallSeconds: 5, cases });
+      expect(outcomes.map((o) => o.verdict), outcomes[0].message).toEqual(cases.map(() => "OK"));
+      const out = outcomes.map((o) => o.stdout!);
+      expect(out[6]).toBe(out[2]);
+      expect(new Set(out).size).toBeGreaterThan(4);
+      expect(out[5]).toMatch({ stdio: /^\d+\n-?\d+( -?\d+)*\n$/, function: /^maxSum\(\[-?\d+(, ?-?\d+|,-?\d+)*\]\)\n$/, sql: /^CREATE TABLE t \(.*\);\n(INSERT INTO t VALUES \(\d+, -?\d+\);\n)+$/ }[style]);
+    }
+  }, 60_000);
   it("counts partially passed cases", async () => {
     const result = await run({ questionId: "sum", language: "cpp", code: "#include <iostream>\nint main(){std::cout<<3;}" },
       { ...problem, cases: [...problem.cases, { stdin: "-1 1", expected: "0" }] });
