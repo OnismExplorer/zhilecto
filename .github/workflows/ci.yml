@@ -1,6 +1,8 @@
 # Every push to main and every pull request: static checks, unit tests, the integration suite on
 # PostgreSQL and SQLite, the end-to-end journeys against a production build (SQLite), and the
-# Docker image (built, started, and answering its health check).
+# Docker image (built, started, and answering its health check), and the judge service's official
+# image running real programs. Once a week and when started by hand, the end-to-end journeys also
+# run in Firefox and WebKit (Safari's engine).
 name: CI
 
 on:
@@ -8,6 +10,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "17 19 * * 6"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -100,6 +104,52 @@ jobs:
           path: test-results/screens/
           retention-days: 7
           if-no-files-found: ignore
+
+  browsers:
+    name: End-to-end in ${{ matrix.browser }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run test:e2e:sqlite -- --project=${{ matrix.browser }}
+        env:
+          CI: "1"
+          E2E_BROWSERS: all
+      - name: Keep traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-${{ matrix.browser }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  judge:
+    name: Judge service (official image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run judge:build
+      # Every language compiled and run in real containers, with the limits the service sets.
+      - run: npm run judge:test
 
   docker:
     name: Docker image
