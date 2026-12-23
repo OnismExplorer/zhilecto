@@ -11,9 +11,11 @@ import { withAdmin, withUser } from "@/lib/db";
 import { aiConfig } from "@/features/ai/client";
 import { modelSettingsView } from "@/features/ai/model-settings";
 import { listDrafts } from "@/features/ai/service";
-import { aiUsed, limitsOf } from "@/features/ai/usage";
+import { aiUsed, limitsOf, usageByDay } from "@/features/ai/usage";
+import { UsageHeatmap } from "@/features/ai/components/usage-heatmap";
 import { AiTools } from "@/features/ai/components/ai-tools";
 import { DraftInbox } from "@/features/ai/components/draft-inbox";
+import { getProfile } from "@/features/practice/service";
 import { listTopics } from "@/features/taxonomy/service";
 import { Settings2 } from "lucide-react";
 
@@ -27,14 +29,14 @@ export default async function AiPage() {
   const request = view?.requests.find((r) => r.status !== "rejected");
   const waitingForShared = request?.status === "approved" && !view?.sharedAvailable;
   const limits = await withAdmin((tx) => limitsOf(tx, user.id));
-  const { drafts, done, unclassified, topics, used } = await withUser(user.id, async (tx) => {
+  const { drafts, done, unclassified, topics, used, days } = await withUser(user.id, async (tx) => {
     const [drafts, done, [{ n }], topics] = await Promise.all([
       listDrafts(tx, "pending"),
       listDrafts(tx, "done"),
       tx<{ n: number }[]>`SELECT count(*) AS n FROM questions WHERE ${tx.owner()} AND archived_at IS NULL AND topic_id IS NULL`,
       listTopics(tx),
     ]);
-    return { drafts, done, unclassified: n, topics, used: await aiUsed(tx) };
+    return { drafts, done, unclassified: n, topics, used: await aiUsed(tx), days: await usageByDay(tx, (await getProfile(tx, user.id)).timezone) };
   });
   return (
     <div>
@@ -92,6 +94,11 @@ export default async function AiPage() {
           </Disclosure>
         )}
       </section>
+      {days.some((d) => d.calls > 0) && (
+        <div className="mt-12">
+          <UsageHeatmap title="我的 AI 用量 · 近半年" days={days} />
+        </div>
+      )}
     </div>
   );
 }

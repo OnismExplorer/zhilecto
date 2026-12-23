@@ -30,6 +30,11 @@ export function LoginPane({ d }: { d: AuthStageData }) {
   return (
     <>
       <Heading title="欢迎回来" lead={d.publicSite ? "登录你的题库，继续今天的复习。" : "登录你的私人题库，继续今天的复习。"} />
+      {d.maintenance && (
+        <Alert tone="warning" title="站点维护中" className="mb-5">
+          可以登录浏览，暂时不能保存修改，也不能注册新账号。{d.maintenance.message}
+        </Alert>
+      )}
       {d.githubError && (
         <Alert tone="error" className="mb-5">
           {d.githubError}
@@ -76,7 +81,7 @@ export function RegisterPane({ d }: { d: AuthStageData }) {
   if (!d.signupOpen) {
     return (
       <>
-        <Heading title={d.refusal ? "邀请链接不可用" : "暂不开放注册"} lead={d.refusal ?? "此站点为私人部署，账号由管理员创建。收到邀请链接的，请直接打开那条链接注册。"} />
+        <Heading title={d.maintenance ? "站点维护中" : d.refusal ? "邀请链接不可用" : "暂不开放注册"} lead={d.maintenance ? `暂时不能注册新账号，请稍后再来。${d.maintenance.message}` : d.refusal ?? "此站点为私人部署，账号由管理员创建。收到邀请链接的，请直接打开那条链接注册。"} />
         <SwitchLink href={d.loginHref} className={buttonClass("primary", "lg", "w-full")}>
           返回登录
         </SwitchLink>

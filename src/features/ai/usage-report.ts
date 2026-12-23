@@ -5,7 +5,7 @@ import { localDateKey, localMidnight } from "@/lib/time";
 import { shiftDay } from "@/features/engagement/streak";
 import { audit } from "@/features/admin/audit";
 import { requireAdminActor } from "@/features/admin/actor";
-import { AI_FEATURES, siteLimitsInput, userLimitsInput, type AiFeature, type AiLimits } from "./usage";
+import { AI_FEATURES, HEAT_DAYS, siteLimitsInput, userLimitsInput, type AiFeature, type AiLimits, type UsageDay } from "./usage";
 
 /** Who calls which model how often, for administrators with ai.manage (numbers only, no content). */
 export const USAGE_RANGES = [7, 30, 90] as const;
@@ -21,6 +21,8 @@ export type UsageReport = {
   models: (UsageTotals & { model: string })[];
   features: (UsageTotals & { label: string })[];
   limits: AiLimits;
+  /** The last half year by day, whatever the range (heat map). */
+  heat: UsageDay[];
 };
 
 type Sums = { calls: number; shared: number | null; failed: number | null; input: number | null; output: number | null };
@@ -38,6 +40,8 @@ export async function usageReport(adminId: string, range: UsageRange): Promise<U
       sqlite: "strftime('%Y-%m-%d', u.created_at, '+8 hours')",
       mysql: "DATE_FORMAT(DATE_ADD(u.created_at, INTERVAL 8 HOUR), '%Y-%m-%d')",
     });
+    const heatFirst = shiftDay(localDateKey(tx.now, SITE_TZ), -(HEAT_DAYS - 1));
+    const heat = new Map((await tx<(Sums & { day: string })[]>`SELECT ${day} AS day, ${sums} FROM ai_usage u WHERE u.created_at >= ${localMidnight(heatFirst, SITE_TZ)} GROUP BY ${day}`).map((r) => [r.day, totals(r)]));
     const [total] = await tx<(Sums & { users: number })[]>`SELECT ${sums}, count(DISTINCT u.owner_id) AS users FROM ai_usage u WHERE ${where}`;
     const byDay = new Map((await tx<(Sums & { day: string })[]>`SELECT ${day} AS day, ${sums} FROM ai_usage u WHERE ${where} GROUP BY ${day}`).map((r) => [r.day, totals(r)]));
     const byUser = await tx<(Sums & { ownerId: string })[]>`SELECT u.owner_id, ${sums} FROM ai_usage u WHERE ${where} GROUP BY u.owner_id ORDER BY count(*) DESC, u.owner_id LIMIT 50`;
@@ -53,6 +57,11 @@ export async function usageReport(adminId: string, range: UsageRange): Promise<U
     const [site] = await tx<{ aiHourlyLimit: number; aiDailyLimit: number | null }[]>`SELECT ai_hourly_limit, ai_daily_limit FROM system_settings WHERE id = 1`;
     return {
       range,
+      heat: Array.from({ length: HEAT_DAYS }, (_, i) => {
+        const key = shiftDay(heatFirst, i);
+        const d = heat.get(key);
+        return { day: key, calls: d?.calls ?? 0, tokens: (d?.input ?? 0) + (d?.output ?? 0) };
+      }),
       total: { ...totals(total), users: Number(total?.users ?? 0) },
       days: Array.from({ length: range }, (_, i) => {
         const key = shiftDay(first, i);

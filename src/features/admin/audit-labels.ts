@@ -38,6 +38,7 @@ const ACTIONS = {
   "ai.limits": ["修改 AI 限额", "update"],
   "ai.user_limits": ["修改用户 AI 限额", "update"],
   "maintenance.on": ["开启维护模式", "update"],
+  "maintenance.message": ["修改维护说明", "update"],
   "maintenance.off": ["关闭维护模式", "update"],
   "contribution.approve": ["收录投稿", "update"],
   "contribution.reject": ["退回投稿", "update"],

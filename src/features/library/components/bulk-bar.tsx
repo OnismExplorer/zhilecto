@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArchiveRestore, FolderInput, Star, StarOff, Tags, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, FolderInput, Merge, Star, StarOff, Tags, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useSelection } from "@/components/content/selection";
@@ -16,10 +16,13 @@ import { useToast } from "@/components/ui/toast";
 import { callAction } from "@/lib/result";
 import { PracticeTheseButton } from "@/features/practice/components/practice-these";
 import { useTrash } from "@/features/trash/components/use-trash";
-import { bulkQuestionsAction } from "../actions";
+import { TRASH_NOUN, type TrashKind } from "@/lib/trash";
+import { bulkAction } from "../actions";
 
-/** Appears while something is selected: practise, re-file, tag, star or archive in one go. */
-export function BulkBar({ archivedView, topics, tags }: { archivedView: boolean; topics: string[]; tags: string[] }) {
+/** Appears while something is selected: practise (questions), re-file, tag, star, archive or delete in one go. */
+export function BulkBar({ kind, archivedView, topics, tags }: { kind: TrashKind; archivedView: boolean; topics: string[]; tags: string[] }) {
+  const { unit: noun } = TRASH_NOUN[kind];
+  const unit = noun.slice(0, 1);
   const s = useSelection();
   const router = useRouter();
   const toast = useToast();
@@ -33,9 +36,9 @@ export function BulkBar({ archivedView, topics, tags }: { archivedView: boolean;
   const ids = [...s.selected];
   const run = (change: Record<string, unknown>, done: string) =>
     start(async () => {
-      const res = await callAction(() => bulkQuestionsAction({ ids, change }));
+      const res = await callAction(() => bulkAction({ kind, ids, change }));
       if (!res.ok) return void toast({ tone: "error", title: res.message });
-      toast({ tone: "success", title: `${done} ${res.data.changed} 道` });
+      toast({ tone: "success", title: `${done} ${res.data.changed} ${unit}` });
       setDialog(null);
       s.clear();
       router.refresh();
@@ -47,7 +50,7 @@ export function BulkBar({ archivedView, topics, tags }: { archivedView: boolean;
         summary={
           <span className="flex items-center gap-2">
             <span>
-              已选 <span className="tabular font-semibold text-ink">{ids.length}</span> 道
+              已选 <span className="tabular font-semibold text-ink">{ids.length}</span> {unit}
             </span>
             <button type="button" onClick={s.clear} className="zl-press rounded-md p-1 text-ink-3 hover:text-ink" aria-label="取消选择">
               <X className="size-4" aria-hidden="true" />
@@ -55,7 +58,7 @@ export function BulkBar({ archivedView, topics, tags }: { archivedView: boolean;
           </span>
         }
       >
-        {!archivedView && <PracticeTheseButton questionIds={ids} label="练习" size="sm" variant="primary" />}
+        {kind === "question" && !archivedView && <PracticeTheseButton questionIds={ids} label="练习" size="sm" variant="primary" />}
         <Button size="sm" variant="secondary" onClick={() => setDialog("topic")} disabled={pending}>
           <FolderInput className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline">改专题</span>
@@ -72,7 +75,10 @@ export function BulkBar({ archivedView, topics, tags }: { archivedView: boolean;
             archivedView
               ? { label: "恢复", icon: <ArchiveRestore />, onSelect: () => run({ op: "unarchive" }, "已恢复") }
               : { label: "归档", icon: <Archive />, onSelect: () => run({ op: "archive" }, "已归档") },
-            { label: "删除", hint: "移到回收站", icon: <Trash2 />, tone: "danger" as const, onSelect: () => trash("question", ids, () => (s.clear(), router.refresh())) },
+            ...(kind === "question" && ids.length >= 2 && ids.length <= 12
+              ? [{ label: "合并", hint: "合并成一道题", icon: <Merge />, onSelect: () => router.push(`/manage/duplicates?ids=${ids.join(",")}`) }]
+              : []),
+            { label: "删除", hint: "移到回收站", icon: <Trash2 />, tone: "danger" as const, onSelect: () => trash(kind, ids, () => (s.clear(), router.refresh())) },
           ]}
         />
       </ActionBar>
@@ -80,7 +86,7 @@ export function BulkBar({ archivedView, topics, tags }: { archivedView: boolean;
         open={dialog === "topic"}
         onClose={() => setDialog(null)}
         size="sm"
-        title={`修改 ${ids.length} 道题的专题`}
+        title={`修改 ${ids.length} ${noun}的专题`}
         footer={
           <Button variant="primary" loading={pending} onClick={() => run({ op: "topic", topic }, "已修改专题")}>
             确定
@@ -95,7 +101,7 @@ export function BulkBar({ archivedView, topics, tags }: { archivedView: boolean;
         open={dialog === "tags"}
         onClose={() => setDialog(null)}
         size="sm"
-        title={`${ids.length} 道题的标签`}
+        title={`${ids.length} ${noun}的标签`}
         footer={
           <Button variant={tagMode === "removeTags" ? "destructive" : "primary"} loading={pending} disabled={!tagList.length} onClick={() => run({ op: tagMode, tags: tagList }, tagMode === "addTags" ? "已添加标签到" : "已移除标签自")}>
             {tagMode === "addTags" ? "添加" : "移除"}

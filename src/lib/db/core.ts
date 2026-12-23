@@ -31,7 +31,7 @@ export type TxOptions = {
   isolation?: "repeatable read";
   readOnly?: boolean;
   /** Extra app.* settings for PostgreSQL policies (e.g. a bank share token). SQLite ignores them. */
-  settings?: Partial<Record<"share_token" | "invite_token" | "card_token" | "site_counts", string>>;
+  settings?: Partial<Record<"share_token" | "invite_token" | "card_token" | "site_counts" | "exam_clock", string>>;
 };
 
 export interface Driver {

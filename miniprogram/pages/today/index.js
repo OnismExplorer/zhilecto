@@ -13,10 +13,12 @@ Page({
   },
   reload() {
     return task(this, async () => {
-      const { overview, activity, wrongCount, cards, official, exam } = await send("today");
+      const [{ overview, activity, wrongCount, cards, official, exam }, maintenance] = await Promise.all([
+        send("today"), send("maintenance").catch(() => null),
+      ]);
       setTimezone(overview.timezone);
       this.setData({
-        ready: true, overview, activity, wrongCount, cards, official, exam,
+        ready: true, maintenance, overview, activity, wrongCount, cards, official, exam,
         goalWidth: Math.round(Math.min(1, activity.today / activity.goal) * 100),
         dueAt: date(overview.nextDueAt, overview.timezone),
       });

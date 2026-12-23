@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ActionFailure, authed } from "@/lib/action";
 import { createSession, currentSessionToken, issueSession, revokeSession, withApiSession } from "@/lib/auth/session";
 import { system, withUser, type Tx } from "@/lib/db";
+import { writesClosed } from "@/lib/maintenance";
 import { attachmentName, jsonError, PRIVATE_HEADERS } from "@/lib/http";
 import { BodyLimitError, readBodyLimited } from "@/lib/request-body";
 import type { ActionResult } from "@/lib/result";
@@ -239,10 +240,16 @@ const operations = {
   "practice-finish": call(z.object({ id: uuid, elapsedMs: elapsed }), ({ id, elapsedMs }) => practice.finishSessionAction(id, elapsedMs)),
   "practice-undo": call(z.object({ sessionId: uuid, itemId: uuid }), ({ sessionId, itemId }) => practice.undoRatingAction(sessionId, itemId)),
   exams: query(z.unknown(), (tx) => listExams(tx)),
-  exam: query(uuid, async (tx, owner, id) => {
-    const exam = required(await getExamView(tx, owner, id), "考试不存在。");
+  exam: call(uuid, (id) => authed(async ({ id: owner }) => {
+    const closed = await writesClosed(owner);
+    const exam = required(await withUser(owner, (tx) => getExamView(tx, owner, id, closed?.since)), "考试不存在。");
     return { ...exam, score: exam.status === "submitted" ? weightedScore(exam.config, exam.items) : null };
-  }),
+  }, { readOnly: true })),
+  // 维护模式, for the notice at the top of 今日 (null: everything can be saved).
+  maintenance: () => authed(async (user) => {
+    const closed = await writesClosed(user.id);
+    return closed && { message: closed.message };
+  }, { readOnly: true }),
   "exam-pool": exams.examPoolAction,
   "exam-create": exams.createExamAction,
   "exam-answer": exams.saveExamAnswerAction,
@@ -257,7 +264,7 @@ const operations = {
 } satisfies Record<string, Operation>;
 
 const statusByCode = {
-  UNAUTHENTICATED: 401, FORBIDDEN: 403, VALIDATION: 422, CONFLICT: 409, NOT_FOUND: 404, LIMIT: 413, ERROR: 500,
+  UNAUTHENTICATED: 401, FORBIDDEN: 403, VALIDATION: 422, CONFLICT: 409, NOT_FOUND: 404, LIMIT: 413, MAINTENANCE: 503, ERROR: 500,
 } as const;
 
 function respond(result: ActionResult<unknown>) {

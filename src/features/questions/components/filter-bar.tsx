@@ -154,6 +154,19 @@ export function FilterBar({
     startTransition(() => router.replace(status === "archived" ? `${pathname}?status=archived` : pathname, { scroll: false }));
   };
 
+  const archive = (
+    <Segmented
+      size="sm"
+      aria-label="归档状态"
+      value={status}
+      onChange={(v) => update({ status: v === "active" ? null : v })}
+      options={[
+        { value: "active", label: "使用中" },
+        { value: "archived", label: "已归档" },
+      ]}
+    />
+  );
+
   return (
     <div className="mb-6 space-y-3">
       <form
@@ -191,17 +204,7 @@ export function FilterBar({
           ) : (
             toggles
           )}
-        <Segmented
-          size="sm"
-          aria-label="归档状态"
-          className="ml-auto"
-          value={status}
-          onChange={(v) => update({ status: v === "active" ? null : v })}
-          options={[
-            { value: "active", label: "使用中" },
-            { value: "archived", label: "已归档" },
-          ]}
-        />
+          <div className="ml-auto">{archive}</div>
           <Dialog
             open={sheet}
             onClose={() => setSheet(false)}
@@ -246,28 +249,17 @@ export function FilterBar({
           {showType && <MultiSelect aria-label="题型" unit="种题型" placeholder="全部题型" options={TYPE_OPTIONS} values={list("types")} onChange={(v) => setList("types", v)} className="h-10 w-auto! max-w-56 min-w-24 text-sm" />}
           {showMastery && <MultiSelect aria-label="掌握程度" unit="种状态" placeholder="全部状态" options={MASTERY_OPTIONS} values={list("mastery")} onChange={(v) => setList("mastery", v)} className="h-10 w-auto! max-w-56 min-w-28 text-sm" />}
           {toggles}
-          {sortSelect}
-        <Segmented
-          size="sm"
-          aria-label="归档状态"
-          className="ml-auto"
-          value={status}
-          onChange={(v) => update({ status: v === "active" ? null : v })}
-          options={[
-            { value: "active", label: "使用中" },
-            { value: "archived", label: "已归档" },
-          ]}
-        />
-        {hasFilters && (
-          <button
-            type="button"
-            onClick={clearAll}
-            className="inline-flex h-10 items-center gap-1 rounded-lg px-2 text-sm text-ink-3 hover:text-ink"
-          >
-            <X className="size-4" aria-hidden="true" />
-            清除筛选
-          </button>
-        )}
+          {hasFilters && (
+            <button type="button" onClick={clearAll} className="inline-flex h-10 items-center gap-1 rounded-lg px-2 text-sm text-ink-3 hover:text-ink">
+              <X className="size-4" aria-hidden="true" />
+              清除筛选
+            </button>
+          )}
+          {/* Together, so that both go to the next line when the row is full. */}
+          <div className="ml-auto flex items-center gap-2">
+            {sortSelect}
+            {archive}
+          </div>
         </div>
       )}
       {panel}

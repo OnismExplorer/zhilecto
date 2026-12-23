@@ -9,12 +9,12 @@ import { DayBars } from "@/features/admin/components/day-bars";
 import { StatTile } from "@/features/admin/components/stat-tile";
 import { AiAdminTabs } from "@/features/ai/components/ai-admin-tabs";
 import { SiteLimitsForm, UserLimitsButton } from "@/features/ai/components/ai-limits";
+import { UsageHeatmap } from "@/features/ai/components/usage-heatmap";
 import { USAGE_RANGES, usageReport, type UsageTotals } from "@/features/ai/usage-report";
+import { compactCount } from "@/lib/count";
 
 export const metadata: Metadata = { title: "AI 用量与限额" };
 
-/** 1234 → "1,234"; 12345 → "1.2 万". */
-const compact = (n: number) => (n < 10_000 ? n.toLocaleString("zh-CN") : n < 100_000_000 ? `${(n / 10_000).toFixed(n < 1_000_000 ? 1 : 0)} 万` : `${(n / 100_000_000).toFixed(1)} 亿`);
 const md = (day: string) => `${Number(day.slice(5, 7))}月${Number(day.slice(8, 10))}日`;
 
 /** Shares of the calls as thin bars of one hue, longest first, with the numbers beside them. */
@@ -28,7 +28,7 @@ function Shares({ title, rows, total }: { title: string; rows: (UsageTotals & { 
             <div className="flex items-baseline justify-between gap-3">
               <span className="min-w-0 truncate" title={r.name}>{r.name}</span>
               <span className="tabular shrink-0 text-xs text-ink-3">
-                <span className="font-medium text-ink-2">{compact(r.calls)}</span> 次 · {compact(r.input + r.output)} token
+                <span className="font-medium text-ink-2">{compactCount(r.calls)}</span> 次 · {compactCount(r.input + r.output)} token
               </span>
             </div>
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line/70" aria-hidden="true">
@@ -65,11 +65,12 @@ export default async function AdminAiUsagePage({ searchParams }: PageProps<"/adm
       </div>
       <div className="space-y-4">
         <section aria-label="合计" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="调用次数" value={compact(r.total.calls)} hint={`共享模型 ${compact(r.total.shared)} · 个人密钥 ${compact(r.total.calls - r.total.shared)}`} />
-          <StatTile label="使用人数" value={compact(r.total.users)} hint={r.total.users ? `人均 ${(r.total.calls / r.total.users).toFixed(1)} 次` : "—"} />
-          <StatTile label="Token" value={compact(r.total.input + r.total.output)} hint={`输入 ${compact(r.total.input)} · 输出 ${compact(r.total.output)}`} />
-          <StatTile label="失败" value={compact(r.total.failed)} hint={r.total.calls ? `占 ${((r.total.failed / r.total.calls) * 100).toFixed(1)}%` : "—"} />
+          <StatTile label="调用次数" value={compactCount(r.total.calls)} hint={`共享模型 ${compactCount(r.total.shared)} · 个人密钥 ${compactCount(r.total.calls - r.total.shared)}`} />
+          <StatTile label="使用人数" value={compactCount(r.total.users)} hint={r.total.users ? `人均 ${(r.total.calls / r.total.users).toFixed(1)} 次` : "—"} />
+          <StatTile label="Token" value={compactCount(r.total.input + r.total.output)} hint={`输入 ${compactCount(r.total.input)} · 输出 ${compactCount(r.total.output)}`} />
+          <StatTile label="失败" value={compactCount(r.total.failed)} hint={r.total.calls ? `占 ${((r.total.failed / r.total.calls) * 100).toFixed(1)}%` : "—"} />
         </section>
+        {r.heat.some((d) => d.calls > 0) && <UsageHeatmap title="近半年每日用量" days={r.heat} />}
         {r.total.calls === 0 ? (
           <EmptyState icon={<Bot className="size-5" />} title={`近 ${range} 天没有人使用 AI`}>
             有人使用拆题、评测、追问等功能后，这里会显示用量。
@@ -108,11 +109,11 @@ export default async function AdminAiUsagePage({ searchParams }: PageProps<"/adm
                       </div>
                       <div className="tabular mt-0.5 flex flex-wrap gap-x-3 text-xs text-ink-3">
                         <span>
-                          <span className="font-medium text-ink-2">{compact(u.calls)}</span> 次
+                          <span className="font-medium text-ink-2">{compactCount(u.calls)}</span> 次
                         </span>
-                        <span>共享 {compact(u.shared)}</span>
-                        <span>{compact(u.input + u.output)} token</span>
-                        {u.failed > 0 && <span>失败 {compact(u.failed)}</span>}
+                        <span>共享 {compactCount(u.shared)}</span>
+                        <span>{compactCount(u.input + u.output)} token</span>
+                        {u.failed > 0 && <span>失败 {compactCount(u.failed)}</span>}
                         {own && <span className="text-pine">单独限额：{own}</span>}
                       </div>
                     </div>

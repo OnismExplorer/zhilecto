@@ -76,6 +76,7 @@ MySQL 8.0 及以后（包括 Docker 官方镜像）默认开启二进制日志�
 - 大备份上传逐块限制总字节并写入临时文件；ZIP 解压在独立 Worker 中进行。下载先逐附件生成临时一致性快照，再按背压输出 ZIP（附件与 JSON 均不重压缩）；每进程同时接纳一个备份任务，下载取消或失败时清理临时文件，未读取的快照最多保留 10 分钟。部署需提供可写的系统临时目录及足够磁盘空间。
 - **空账号**：校验后单事务写入，重新生成全部 ID，逐表核对数量，不一致整体回滚。**已有内容的账号**：题目按 external_id 或题干、知识点按标题匹配，重复项可跳过 / 覆盖 / 保留两份（保留现有学习记录），专题与标签按名称合并，相同附件只存一份。
 - **备份监控**：`db:backup` 每次运行都会记下结果，在「管理后台 → 系统状态」显示最近一次成功的时间、文件与大小；超过设定时间（默认 48 小时，可在该页修改或关闭）没有新备份，或最近一次失败时，给有「系统状态」权限的管理员发邮件，每天最多一封（需要发信配置）。从未记录过备份的站点只在页面上提示，不发邮件。脚本用 `DATABASE_ADMIN_URL`（SQLite 用 `SQLITE_PATH`）写入记录，写不进去时备份仍算成功。
+- **维护模式**：升级、迁移或更换数据库前，在「管理后台 → 站点设置 → 维护模式」开启，网站变成只读，避免期间的修改丢失；完成后在同一处关闭。登录、退出和找回密码不受影响（会写入会话等少量数据），浏览页面也可能更新「最近查看」这类记录，所以需要完全静止的数据时仍要停止应用。后台打不开时可以直接改数据库：`UPDATE system_settings SET maintenance = false, maintenance_at = NULL WHERE id = 1;`（这样关闭不会给进行中的考试补回时间）。
 - **数据库级备份**：`npm run db:backup`（`--dir`、`--keep` 可覆盖 `BACKUP_DIR` / `BACKUP_KEEP`）。SQLite 用 `VACUUM INTO` 在运行中取一致快照并 gzip；PostgreSQL 用 `pg_dump --format=custom`；MySQL 用 `mysqldump --single-transaction` 并 gzip。每份备份先校验（`integrity_check` / `pg_restore --list` / 结束标记）、以临时文件名写入、完成后再改名，最后只保留最新的若干份。密码经环境变量传给 `pg_dump` / `mysqldump`，不出现在进程列表里。
   - PostgreSQL 的所有业务表都强制行级安全（连表的所有者也受限），所以 `pg_dump` 需要一个可以绕过它的**只读**角色：`CREATE ROLE zhilecto_backup LOGIN PASSWORD '…' BYPASSRLS; GRANT pg_read_all_data TO zhilecto_backup;`（PostgreSQL 14+，`db/bootstrap-local.sql` 已包含），并设置 `BACKUP_DATABASE_URL`。
   - 定时执行：例如 cron `15 3 * * * cd /srv/zhilecto && npm run db:backup >> backups/backup.log 2>&1`。把备份目录同步到另一台机器或对象存储，才算真正的异地备份。

@@ -10,6 +10,7 @@ import { dialect, postgresClient, system } from "@/lib/db";
  * Notifications carry no content — pages always reload data through the normal authorized path.
  */
 const CHANNEL = "zl_changes";
+const EVERYONE = "*";
 
 declare global {
   var __zhilectoBus: { emitter: EventEmitter; listening: Promise<void> | null } | undefined;
@@ -47,9 +48,16 @@ export async function publishChange(userIds: string | string[]) {
   }
 }
 
-export async function subscribeChanges(userId: string, onChange: () => void): Promise<() => void> {
+/** Every open page of every account (something about the site itself changed: 维护模式). */
+export const publishToAll = () => publishChange(EVERYONE);
+
+export async function subscribeChanges(userId: string, onChange: () => void, onSite: () => void = onChange): Promise<() => void> {
   await ensureListening();
   const b = bus();
   b.emitter.on(userId, onChange);
-  return () => b.emitter.off(userId, onChange);
+  b.emitter.on(EVERYONE, onSite);
+  return () => {
+    b.emitter.off(userId, onChange);
+    b.emitter.off(EVERYONE, onSite);
+  };
 }

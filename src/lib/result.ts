@@ -3,7 +3,7 @@ export type ActionResult<T = void> =
   | { ok: true; data: T }
   | {
       ok: false;
-      code: "UNAUTHENTICATED" | "FORBIDDEN" | "VALIDATION" | "CONFLICT" | "NOT_FOUND" | "LIMIT" | "ERROR";
+      code: "UNAUTHENTICATED" | "FORBIDDEN" | "VALIDATION" | "CONFLICT" | "NOT_FOUND" | "LIMIT" | "MAINTENANCE" | "ERROR";
       message: string;
       fieldErrors?: Record<string, string>;
       [extra: string]: unknown;

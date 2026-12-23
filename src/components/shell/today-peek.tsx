@@ -40,13 +40,13 @@ export function TodayPeek({ progress, skin, onClose }: { progress: TodayProgress
 
   return (
     <Portal>
-      <div className="zl-peek-scrim fixed inset-0 z-[60] lg:hidden" onClick={onClose} aria-hidden="true" />
+      <div className="zl-peek-scrim fixed inset-0 z-[60] md:hidden" onClick={onClose} aria-hidden="true" />
       <div
         ref={card}
         role="dialog"
         aria-modal="true"
         aria-label="今日速览"
-        className="zl-peek fixed inset-x-0 z-[61] mx-auto w-[min(21rem,calc(100vw-2rem))] rounded-card border border-line bg-surface p-4 shadow-float lg:hidden"
+        className="zl-peek fixed inset-x-0 z-[61] mx-auto w-[min(21rem,calc(100vw-2rem))] rounded-card border border-line bg-surface p-4 shadow-float md:hidden"
       >
         <div className="flex items-center gap-4">
           <GlassFace level={levelOf(count, goal)} full={count >= goal} bloom={count >= goal * 2} skin={skin} size="72px" active />

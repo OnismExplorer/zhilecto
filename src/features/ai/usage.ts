@@ -4,6 +4,8 @@ import { z } from "zod";
 import { withUser, type Tx } from "@/lib/db/core";
 import { lockAccount } from "@/lib/db/account-lock";
 import { ActionFailure } from "@/lib/action-failure";
+import { localDateKey, localMidnight } from "@/lib/time";
+import { shiftDay } from "@/features/engagement/streak";
 
 /**
  * Every call of a model, one row each (ai_usage): reserved before the call, so failed and
@@ -51,6 +53,25 @@ export async function aiUsed(tx: Tx): Promise<AiUsed> {
   const [{ n: hour }] = await tx<{ n: number }[]>`SELECT count(*) AS n FROM ai_usage WHERE ${tx.owner()} AND created_at > ${ago(1)}`;
   const [{ n: day }] = await tx<{ n: number }[]>`SELECT count(*) AS n FROM ai_usage WHERE ${tx.owner()} AND shared = ${true} AND created_at > ${ago(24)}`;
   return { hour: Number(hour), day: Number(day) };
+}
+
+/** Days in the usage heat map: what is kept, less the first (partly removed) day. */
+export const HEAT_DAYS = AI_USAGE_KEEP_DAYS - 1;
+export type UsageDay = { day: string; calls: number; tokens: number };
+
+/** The account's own calls and tokens by day in its time zone, with the shared model or its own key. */
+export async function usageByDay(tx: Tx, tz: string): Promise<UsageDay[]> {
+  const first = shiftDay(localDateKey(tx.now, tz), -(HEAT_DAYS - 1));
+  const rows = await tx<{ createdAt: Date; inputTokens: number | null; outputTokens: number | null }[]>`
+    SELECT created_at, input_tokens, output_tokens FROM ai_usage WHERE ${tx.owner()} AND created_at >= ${localMidnight(first, tz)}`;
+  const days = new Map(Array.from({ length: HEAT_DAYS }, (_, i) => shiftDay(first, i)).map((day) => [day, { day, calls: 0, tokens: 0 }]));
+  for (const r of rows) {
+    const d = days.get(localDateKey(new Date(r.createdAt), tz));
+    if (!d) continue;
+    d.calls += 1;
+    d.tokens += Number(r.inputTokens ?? 0) + Number(r.outputTokens ?? 0);
+  }
+  return [...days.values()];
 }
 
 /** Why `count` more calls are over the limit, or null when they fit. */

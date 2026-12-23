@@ -8,6 +8,7 @@ import { createSession, destroySession } from "@/lib/auth/session";
 import { safeNext } from "@/lib/safe-next";
 import { clientAddress } from "@/lib/client-address";
 import { system, withAdmin } from "@/lib/db";
+import { currentMaintenance } from "@/lib/maintenance";
 import { recordLogin } from "@/lib/auth/login-events";
 import { deploymentMode } from "@/features/system/service";
 import { ActionFailure } from "@/lib/action-failure";
@@ -128,6 +129,8 @@ export async function cancelSecondStep() {
   redirect("/login");
 }
 
+const SIGNUP_CLOSED = "站点维护中，暂时不能注册新账号，请稍后再来。";
+
 export type RegisterState = {
   error?: string;
   field?: "name" | "email" | "password" | "confirm";
@@ -154,6 +157,7 @@ const registerSchema = z
  */
 export async function register(_prev: RegisterState, formData: FormData): Promise<RegisterState> {
   const raw = { name: String(formData.get("name") ?? ""), email: String(formData.get("email") ?? "") };
+  if (await currentMaintenance()) return { error: SIGNUP_CLOSED, values: raw };
   const invite = typeof formData.get("invite") === "string" && formData.get("invite") ? String(formData.get("invite")) : null;
   if (!invite && (await deploymentMode()) !== "public") return { error: "此站点为私人部署，不开放注册。", values: raw };
   const parsed = registerSchema.safeParse({ ...raw, password: formData.get("password") ?? "", confirm: formData.get("confirm") ?? "", next: formData.get("next") ?? undefined });
@@ -219,6 +223,7 @@ export type ResendState = { error?: string; resent?: number };
 /** Sends the confirmation again (a new link; the earlier one stops working). */
 export async function resendSignup(_prev: ResendState, formData: FormData): Promise<ResendState> {
   if (!mailConfigured()) return { error: "此站点没有配置邮件服务。" };
+  if (await currentMaintenance()) return { error: SIGNUP_CLOSED };
   const client = await clientAddress();
   const renewed = await renewPendingSignup(String(formData.get("id") ?? ""));
   if (!renewed) return { error: "这次注册已经失效，请重新填写注册信息。" };
@@ -235,6 +240,7 @@ export async function resendSignup(_prev: ResendState, formData: FormData): Prom
 
 /** Opens the account a confirmation link was sent for (the button on /register/verify). */
 export async function confirmSignup(_prev: { error?: string }, formData: FormData): Promise<{ error?: string }> {
+  if (await currentMaintenance()) return { error: "站点维护中，暂时不能完成注册。链接仍然有效，请稍后再打开一次。" };
   let result;
   try {
     result = await confirmPendingSignup(String(formData.get("token") ?? ""));
@@ -314,6 +320,7 @@ export type EmailConfirmState = { error?: string; changed?: string };
  * unnoticed.
  */
 export async function confirmEmailChangeAction(_prev: EmailConfirmState, formData: FormData): Promise<EmailConfirmState> {
+  if (await currentMaintenance()) return { error: "站点维护中，暂时不能更换邮箱。链接仍然有效，请稍后再打开一次。" };
   const result = await confirmEmailChange(String(formData.get("token") ?? ""));
   if (!result.ok) {
     return { error: result.reason === "taken" ? "这个邮箱已被另一个账号使用，不能更换。" : "链接已失效或已经用过，请在「账号与安全」中重新申请。" };

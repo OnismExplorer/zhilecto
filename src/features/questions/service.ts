@@ -14,7 +14,7 @@ import { searchPage } from "@/lib/search-page";
 import type { QuestionFilters } from "./filters";
 import type { CodingCase } from "@/lib/coding-task";
 import { currentQuestion, keepRevision } from "@/features/revisions/service";
-import { moveToTrash, releaseExternalIds } from "@/features/trash/service";
+import { releaseExternalIds } from "@/features/trash/service";
 
 /** JSON column value, or SQL NULL. */
 export const jsonOrNull = (tx: Tx, v: unknown) => (v === null || v === undefined ? null : tx.json(v));
@@ -413,46 +413,4 @@ export async function searchQuestionsForPicker(tx: Tx, q: string, excludeArchive
 export async function setQuestionStarred(tx: Tx, id: string, starred: boolean) {
   const res = await tx`UPDATE questions SET starred_at = ${starred ? tx.now : null} WHERE ${tx.owner()} AND id = ${id}`;
   if (res.count === 0) throw new ActionFailure("NOT_FOUND", "题目不存在。");
-}
-
-export type BulkOp =
-  | { op: "archive" | "unarchive" | "star" | "unstar" | "delete" }
-  | { op: "topic"; topic: string }
-  | { op: "addTags"; tags: string[] }
-  | { op: "removeTags"; tags: string[] };
-
-/** One change applied to many of the account's questions (question list selection). */
-export async function bulkUpdateQuestions(tx: Tx, ownerId: string, ids: string[], change: BulkOp): Promise<number> {
-  const rows = await tx<{ id: string }[]>`SELECT id FROM questions WHERE ${tx.owner()} AND id IN ${tx.in(ids)} AND deleted_at IS NULL${tx.forUpdate()}`;
-  const mine = rows.map((r) => r.id);
-  if (!mine.length) return 0;
-  const touch = tx`updated_at = ${tx.now}, version = version + 1`;
-  switch (change.op) {
-    case "delete":
-      return moveToTrash(tx, "question", mine);
-    case "archive":
-      return (await tx`UPDATE questions SET archived_at = ${tx.now}, ${touch} WHERE ${tx.owner()} AND id IN ${tx.in(mine)} AND archived_at IS NULL`).count;
-    case "unarchive":
-      return (await tx`UPDATE questions SET archived_at = NULL, ${touch} WHERE ${tx.owner()} AND id IN ${tx.in(mine)} AND archived_at IS NOT NULL`).count;
-    case "star":
-      return (await tx`UPDATE questions SET starred_at = ${tx.now} WHERE ${tx.owner()} AND id IN ${tx.in(mine)} AND starred_at IS NULL`).count;
-    case "unstar":
-      return (await tx`UPDATE questions SET starred_at = NULL WHERE ${tx.owner()} AND id IN ${tx.in(mine)}`).count;
-    case "topic": {
-      const topicId = await ensureTopic(tx, ownerId, change.topic);
-      return (await tx`UPDATE questions SET topic_id = ${topicId}, ${touch} WHERE ${tx.owner()} AND id IN ${tx.in(mine)}`).count;
-    }
-    case "addTags": {
-      const tagIds = await ensureTags(tx, ownerId, change.tags);
-      if (!tagIds.length) return 0;
-      await tx`INSERT INTO question_tags ${tx.values(mine.flatMap((questionId) => tagIds.map((tagId) => ({ ownerId, questionId, tagId }))))} ON CONFLICT DO NOTHING`;
-      return mine.length;
-    }
-    case "removeTags": {
-      const tagRows = await tx<{ id: string }[]>`SELECT id FROM tags WHERE ${tx.owner()} AND lower(name) IN ${tx.in(change.tags.map((t) => t.toLowerCase()))}`;
-      if (!tagRows.length) return 0;
-      await tx`DELETE FROM question_tags WHERE ${tx.owner()} AND question_id IN ${tx.in(mine)} AND tag_id IN ${tx.in(tagRows.map((t) => t.id))}`;
-      return mine.length;
-    }
-  }
 }

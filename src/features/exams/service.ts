@@ -194,7 +194,7 @@ type ExamRow = {
 };
 
 export type ExamView =
-  | (ExamRow & { status: "active"; now: Date; items: ExamQuestionView[] })
+  | (ExamRow & { status: "active"; now: Date; /** The clock stands still (维护模式). */ paused: boolean; items: ExamQuestionView[] })
   | (ExamRow & { status: "submitted"; now: Date; items: ExamResultItem[] });
 
 async function lockExam(tx: Tx, examId: string): Promise<ExamRow | null> {
@@ -206,11 +206,15 @@ async function lockExam(tx: Tx, examId: string): Promise<ExamRow | null> {
 
 const expired = (exam: ExamRow, now: Date, grace = 0) => !!exam.deadlineAt && now.getTime() > exam.deadlineAt.getTime() + grace;
 
-/** Loads an exam; an active exam past its deadline is submitted first. */
-export async function getExamView(tx: Tx, ownerId: string, examId: string): Promise<ExamView | null> {
+/**
+ * Loads an exam; an active exam past its deadline is submitted first. `pausedAt`: the clock stopped
+ * then (维护模式); the exam is shown as it was and gets the time back afterwards (saveMaintenance).
+ */
+export async function getExamView(tx: Tx, ownerId: string, examId: string, pausedAt: Date | null = null): Promise<ExamView | null> {
+  const now = pausedAt ?? tx.now;
   let exam = await lockExam(tx, examId);
   if (!exam) return null;
-  if (exam.status === "active" && expired(exam, tx.now)) {
+  if (exam.status === "active" && expired(exam, now)) {
     await gradeAndClose(tx, ownerId, exam, true);
     exam = (await lockExam(tx, examId))!;
   }
@@ -221,7 +225,6 @@ export async function getExamView(tx: Tx, ownerId: string, examId: string): Prom
     FROM exam_items i JOIN questions q ON q.id = i.question_id LEFT JOIN topics t ON t.id = q.topic_id
     WHERE ${tx.owner("i")} AND i.exam_id = ${examId}
     ORDER BY i.position`;
-  const now = tx.now;
   if (exam.status === "active") {
     const items: ExamQuestionView[] = rows.map((r) => ({
       id: r.id,
@@ -239,7 +242,7 @@ export async function getExamView(tx: Tx, ownerId: string, examId: string): Prom
       topicName: r.topicName,
       difficulty: r.difficulty,
     }));
-    return { ...exam, status: "active", now, items };
+    return { ...exam, status: "active", now, paused: !!pausedAt, items };
   }
   const links = rows.length
     ? await tx<{ questionId: string; id: string; title: string }[]>`

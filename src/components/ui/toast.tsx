@@ -45,7 +45,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <Portal>
         <ol
           aria-live="polite"
-          className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4 lg:right-6 lg:bottom-6 lg:left-auto lg:items-end"
+          className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[70] flex flex-col items-center gap-2 px-4 md:right-6 md:bottom-6 md:left-auto md:items-end"
         >
           {items.map((t) => (
             <ToastView key={t.id} item={t} onDone={() => remove(t.id)} />

@@ -4,6 +4,7 @@ import { withAdmin, withUser } from "@/lib/db";
 import { consoleAccess } from "@/features/admin/actor";
 import { localDateKey } from "@/lib/time";
 import { parseSidebar } from "@/lib/sidebar";
+import { MaintenanceBanner } from "@/features/system/components/maintenance-banner";
 import { unreadCount } from "@/features/notifications/service";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
@@ -21,6 +22,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const siteAdmin = access ? { role: access.superAdmin ? "超级管理员" : access.roles.join("、") } : null;
   return (
     <AppShell
+      notice={<MaintenanceBanner userId={user.id} className="mb-5" />}
       siteAdmin={siteAdmin} user={{ id: user.id, email: user.email, displayName: user.displayName, avatarUrl: user.avatarUrl, avatarFrame: p?.avatarFrame ?? "", glassSkin: p?.glassSkin ?? "", plantKind: p?.plantKind ?? "", toursSeen: p?.toursSeen ?? "" }} unread={unread} today={today} sidebar={parseSidebar(p?.sidebarLayout)}>
       {children}
     </AppShell>

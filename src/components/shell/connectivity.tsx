@@ -65,7 +65,7 @@ export function RefreshOnFocus({ minHiddenMs = 30_000 }: { minHiddenMs?: number 
  * page's server data when something changed on another device or tab. Unsaved input in client
  * components is kept — a refresh only re-renders server data. Hidden tabs refresh when shown.
  */
-export function LiveRefresh() {
+export function LiveRefresh({ siteOnly = false }: { /** Only for news about the site (维护模式): exams, practice, focus pages. */ siteOnly?: boolean }) {
   const router = useRouter();
   useEffect(() => {
     if (typeof EventSource === "undefined") return;
@@ -80,7 +80,8 @@ export function LiveRefresh() {
       timer = setTimeout(() => router.refresh(), 600);
     };
     const source = new EventSource("/api/events");
-    source.addEventListener("change", refresh);
+    if (!siteOnly) source.addEventListener("change", refresh);
+    source.addEventListener("site", refresh);
     const onVisible = () => {
       if (document.visibilityState === "visible" && stale) {
         stale = false;
@@ -93,6 +94,6 @@ export function LiveRefresh() {
       source.close();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [router]);
+  }, [router, siteOnly]);
   return null;
 }

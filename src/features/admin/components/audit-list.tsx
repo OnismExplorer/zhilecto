@@ -45,6 +45,9 @@ function AuditDetail({ detail }: { detail: Record<string, unknown> }) {
   if (typeof detail.maxUses === "number") parts.push(`${detail.maxUses} 次`);
   if (typeof detail.days === "number") parts.push(`${detail.days} 天有效`);
   if (typeof detail.entries === "number") parts.push(`${detail.entries} 条`);
+  if (typeof detail.minutes === "number") parts.push(`历时 ${detail.minutes} 分钟`);
+  if (typeof detail.exams === "number") parts.push(`${detail.exams} 场考试补回时间`);
+  if (typeof detail.message === "string") parts.push(`「${detail.message}」`);
   if (detail.status === "approved") parts.push("通过");
   if (detail.status === "rejected") parts.push("拒绝");
   if (detail.admin === true) parts.push("超级管理员");

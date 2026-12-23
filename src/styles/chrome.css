@@ -22,7 +22,7 @@
   scrollbar-gutter: stable;
   /* Focus and in-page links stop clear of the phone's sticky top bar and bottom navigation. */
   scroll-padding-block: 4.5rem calc(5rem + env(safe-area-inset-bottom));
-  @media (width >= 64rem) {
+  @media (width >= 48rem) {
     scroll-padding-block: 0;
   }
 

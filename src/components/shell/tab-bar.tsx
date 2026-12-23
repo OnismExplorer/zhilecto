@@ -152,7 +152,7 @@ export function TabBar({ today }: { today: TodayProgress }) {
   };
 
   return (
-    <nav data-tabbar="" className="pb-safe fixed inset-x-0 bottom-0 z-30 lg:hidden print:hidden" aria-label="主导航">
+    <nav data-tabbar="" className="pb-safe fixed inset-x-0 bottom-0 z-30 md:hidden print:hidden" aria-label="主导航">
       <div className="zl-tabbar-bg absolute inset-0 border-t border-line bg-[color-mix(in_oklab,var(--surface)_88%,transparent)] backdrop-blur-xl" aria-hidden="true" />
       <span className="zl-notch-rim pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-line" aria-hidden="true" />
       <ul ref={track} className="relative mx-auto grid max-w-md grid-cols-[1fr_1fr_5.5rem_1fr_1fr]">

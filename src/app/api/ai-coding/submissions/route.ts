@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withUser } from "@/lib/db";
-import { jsonError, PRIVATE_HEADERS, routeUser, sameOrigin } from "@/lib/http";
+import { jsonError, PRIVATE_HEADERS, refuseWrite, routeUser, sameOrigin } from "@/lib/http";
 import { readBodyLimited, BodyLimitError } from "@/lib/request-body";
 import { createSubmission, listSubmissions, publicReport } from "@/features/ai-coding/service";
 import { CodingFailure } from "@/features/ai-coding/schemas";
@@ -11,6 +11,8 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return jsonError(403, "FORBIDDEN", "请求来源无效");
   const user = await routeUser();
   if (!user) return jsonError(401, "UNAUTHENTICATED", "请先登录");
+  const closed = await refuseWrite(user.id);
+  if (closed) return closed;
   try {
     const body = JSON.parse(Buffer.from(await readBodyLimited(request, 450000)).toString("utf8"));
     const access = body?.mode === "prompt" ? await resolveCodingAccess(user.id) : null;

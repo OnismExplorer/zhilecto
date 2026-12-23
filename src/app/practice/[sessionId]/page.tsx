@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { OfflineBanner } from "@/components/shell/connectivity";
+import { LiveRefresh, OfflineBanner } from "@/components/shell/connectivity";
 import { UserProvider } from "@/components/shell/user-context";
 import { RewardLayer } from "@/features/rewards/components/reward-layer";
+import { MaintenanceBanner } from "@/features/system/components/maintenance-banner";
 import { requireUser } from "@/lib/auth/session";
 import { withUser } from "@/lib/db";
 import { getProfile, openSessionView } from "@/features/practice/service";
@@ -29,7 +30,9 @@ export default async function PracticePage({ params }: PageProps<"/practice/[ses
   return (
     <UserProvider user={{ ...user, toursSeen: data.toursSeen }}>
       <OfflineBanner />
+      <LiveRefresh siteOnly />
       <RewardLayer />
+      <MaintenanceBanner userId={user.id} className="mx-3 mb-2 translate-y-2 sm:mx-auto sm:max-w-3xl" />
       <PracticeRunner
         key={data.session.id}
         session={data.session}

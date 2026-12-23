@@ -6,7 +6,8 @@ import { parseKnowledgeFilters } from "@/features/knowledge/filters";
 import { createBank, saveBankQuestion, subscribe, syncSubscription } from "@/features/banks/service";
 import { commitRestore, exportBackup } from "@/features/import-export/backup-service";
 import { parseQuestionFilters } from "@/features/questions/filters";
-import { bulkUpdateQuestions, createQuestion, getQuestion, listQuestions, setArchived, updateQuestion } from "@/features/questions/service";
+import { bulkUpdate } from "@/features/library/bulk";
+import { createQuestion, getQuestion, listQuestions, setArchived, updateQuestion } from "@/features/questions/service";
 import { buildDailyQueue } from "@/features/practice/service";
 import { recordQuestionRating } from "@/features/review/service";
 import { emptyTrash, listTrash, moveToTrash, purgeExpiredTrash, purgeTrash, restoreFromTrash, trashCounts } from "@/features/trash/service";
@@ -34,7 +35,7 @@ describe("the trash", () => {
     expect(await withUser(u, (tx) => listTrash(tx, "question", 1, 20))).toMatchObject([{ id, title: QUESTION.prompt, topicName: "计算机网络" }]);
     // Neither 恢复 of the archive nor a bulk change reaches into the trash.
     await withUser(u, (tx) => setArchived(tx, id, false));
-    expect(await withUser(u, (tx) => bulkUpdateQuestions(tx, u, [id], { op: "unarchive" }))).toBe(0);
+    expect(await withUser(u, (tx) => bulkUpdate(tx, u, "question", [id], { op: "unarchive" }))).toBe(0);
     expect(await total(u)).toBe(0);
     // Saving the knowledge item (whose form no longer shows the link) keeps the link.
     const k = (await withUser(u, (tx) => getKnowledge(tx, kid)))!;

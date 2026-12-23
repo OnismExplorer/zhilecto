@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { withUser } from "@/lib/db";
 import { ActionFailure } from "@/lib/action";
 import { publishChange } from "@/lib/realtime";
-import { jsonError, PRIVATE_HEADERS, routeUser, sameOrigin } from "@/lib/http";
+import { jsonError, PRIVATE_HEADERS, refuseWrite, routeUser, sameOrigin } from "@/lib/http";
 import { LIMITS } from "@/lib/validation/limits";
 import { saveAttachment } from "@/features/attachments/service";
 import { attachmentUrl } from "@/features/attachments/media";
@@ -13,6 +13,8 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return jsonError(403, "FORBIDDEN", "来源无效。");
   const user = await routeUser();
   if (!user) return jsonError(401, "UNAUTHENTICATED", "登录已过期，请重新登录。");
+  const closed = await refuseWrite(user.id);
+  if (closed) return closed;
   const length = Number(request.headers.get("content-length") ?? 0);
   if (length > LIMITS.imageMaxBytes + 64 * 1024) return jsonError(413, "VALIDATION", "图片超过 5 MB。");
   let file: File | null = null;

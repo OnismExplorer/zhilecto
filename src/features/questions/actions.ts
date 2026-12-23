@@ -8,10 +8,9 @@ import { CODING_LANGUAGES } from "@/lib/question-types";
 import { aiEnabled } from "@/features/ai/client";
 import { executeOnJudge, serverJudgeLanguages } from "./coding-judge";
 import { withUser } from "@/lib/db";
-import { questionInput, tagName, topicName } from "@/lib/validation/schemas";
+import { questionInput } from "@/lib/validation/schemas";
 import { NOTE_MAX, saveQuestionNote } from "./notes";
 import {
-  bulkUpdateQuestions,
   createQuestion,
   resetProgress,
   savePersonalAnswer,
@@ -86,25 +85,6 @@ export async function setQuestionStarredAction(questionId: string, starred: bool
   return authed(async (user) => {
     await withUser(user.id, (tx) => setQuestionStarred(tx, id.parse(questionId), z.boolean().parse(starred)));
     revalidatePath("/questions");
-  });
-}
-
-const bulkInput = z.object({
-  ids: z.array(z.uuid()).min(1, "请先选择题目").max(500),
-  change: z.discriminatedUnion("op", [
-    z.object({ op: z.enum(["archive", "unarchive", "star", "unstar", "delete"]) }),
-    z.object({ op: z.literal("topic"), topic: topicName }),
-    z.object({ op: z.literal("addTags"), tags: z.array(tagName.refine((t) => t.length > 0)).min(1).max(10) }),
-    z.object({ op: z.literal("removeTags"), tags: z.array(z.string().trim().min(1).max(30)).min(1).max(10) }),
-  ]),
-});
-
-export async function bulkQuestionsAction(input: unknown) {
-  return authed(async (user) => {
-    const { ids, change } = bulkInput.parse(input);
-    const changed = await withUser(user.id, (tx) => bulkUpdateQuestions(tx, user.id, ids, change));
-    revalidatePath("/questions");
-    return { changed };
   });
 }
 

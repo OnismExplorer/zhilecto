@@ -8,6 +8,7 @@ import { wechatEnabled } from "@/features/auth/wechat";
 import { isMiniProgramRequest } from "@/features/miniprogram/server";
 import { checkInvite, INVITE_REFUSAL } from "@/features/admin/invites";
 import { mailConfigured } from "@/lib/mail";
+import { currentMaintenance } from "@/lib/maintenance";
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -23,6 +24,7 @@ export async function authStageData(params: Params) {
   // Inside the mini program, a WeChat account bound in 账号与安全 signs in with one tap.
   const wechat = wechatEnabled() && (await isMiniProgramRequest());
   const publicSite = (await deploymentMode()) === "public";
+  const maintenance = await currentMaintenance();
   const errorCode = str("error");
   const githubError = errorCode && errorCode in GITHUB_ERRORS ? GITHUB_ERRORS[errorCode as keyof typeof GITHUB_ERRORS] : null;
 
@@ -30,7 +32,7 @@ export async function authStageData(params: Params) {
   const invite = str("invite") ?? null;
   const inviteStatus = invite ? await checkInvite(invite) : null;
   const invited = inviteStatus === "active";
-  const signupOpen = invited || (!invite && publicSite);
+  const signupOpen = !maintenance && (invited || (!invite && publicSite));
   const refusal = invite && !invited ? INVITE_REFUSAL[(inviteStatus ?? "missing") as keyof typeof INVITE_REFUSAL] : null;
 
   // Private deployment: no sign-up at all. Public system: email sign-up, and GitHub per the server's policy.
@@ -64,6 +66,8 @@ export async function authStageData(params: Params) {
     signupOpen,
     invite: invited ? invite : null,
     refusal,
+    /** 维护模式: signing in still works (to read); new accounts wait. */
+    maintenance: maintenance ? { message: maintenance.message } : null,
     /** The site sends mail: sign-ups confirm their address first, and a forgotten password resets by email. */
     mail: mailConfigured(),
     loginHref: `/login${query({})}`,

@@ -192,6 +192,12 @@ test("AI usage is listed by account, and one account can have its own limits", a
   await go(page, "/admin/ai");
   await page.getByRole("link", { name: "用量与限额" }).click();
   await ready(page);
+  // The heat map counts calls or tokens; its table lists the same days.
+  const heat = page.getByRole("region", { name: "近半年每日用量" });
+  await heat.getByText("以表格查看").click();
+  await expect(heat.getByRole("row").nth(1)).toContainText("3");
+  await heat.getByRole("radio", { name: "Token" }).or(heat.getByRole("button", { name: "Token" })).first().click();
+  await expect(heat).toContainText("半年 token");
   const row = page.getByRole("region", { name: "按用户" }).getByRole("listitem").filter({ hasText: learner });
   await expect(row).toContainText("3 次");
   await expect(row).toContainText("失败 1");

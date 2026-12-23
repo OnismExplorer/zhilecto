@@ -4,6 +4,7 @@ import { codingHint, MAX_HINT_LEVEL, reviewCode } from "./coding-help";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ActionFailure, authed } from "@/lib/action";
+import { assertWritable } from "@/lib/maintenance";
 import { withUser } from "@/lib/db";
 import { getQuestion } from "@/features/questions/service";
 import { listTags, listTopics } from "@/features/taxonomy/service";
@@ -146,6 +147,7 @@ const CASE_RULES = `你在帮助出题人为一道标准输入输出的编程题
 export async function aiCodingCasesAction(input: unknown) {
   return authed(
     async (user) => {
+      await assertWritable(user.id);
       const data = z
         .object({
           title: z.string().trim().max(200).default(""),

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { TaxonomyLabel } from "@/components/content/taxonomy-label";
+import { RowCheck, SelectAllCheck, SelectionProvider } from "@/components/content/selection";
+import { BulkBar } from "@/features/library/components/bulk-bar";
 import { KnowledgeFilterPanel } from "@/features/knowledge/components/knowledge-filter-panel";
 import { BookOpen, FileUp, Layers, Plus, SearchX, Star, Timer } from "lucide-react";
 import Link from "next/link";
@@ -97,10 +99,17 @@ export default async function KnowledgePage({ searchParams }: PageProps<"/knowle
           </EmptyState>
         )
       ) : (
+        <SelectionProvider ids={list.items.map((k) => k.id)}>
+        <div className="mb-2 flex items-center px-1">
+          <SelectAllCheck unit="条" />
+        </div>
         <ul className="zl-tiles rounded-2xl border border-line bg-surface shadow-soft sm:grid-cols-2 @7xl/page:grid-cols-3">
           {list.items.map((k) => (
-            <li key={k.id}>
-              <Link href={`/knowledge/${k.id}`} transitionTypes={NAV_FORWARD} className="group flex h-full flex-col px-5 py-5 transition-colors hover:bg-surface-2">
+            <li key={k.id} className="flex items-stretch">
+              <span className="pt-[22px] pl-4 sm:pl-5">
+                <RowCheck id={k.id} label={k.title} />
+              </span>
+              <Link href={`/knowledge/${k.id}`} transitionTypes={NAV_FORWARD} className="group flex min-w-0 flex-1 flex-col py-5 pr-5 pl-3 transition-colors hover:bg-surface-2">
                 {/* Moves into the item's page as its heading (and back), see knowledge/[id]. A flex
                     item, so one box however the title wraps (a view transition needs one). */}
                 <ViewTransition name={`knowledge-title-${k.id}`} share="zl-morph" default="none">
@@ -121,6 +130,8 @@ export default async function KnowledgePage({ searchParams }: PageProps<"/knowle
             </li>
           ))}
         </ul>
+        <BulkBar kind="knowledge" archivedView={f.status === "archived"} topics={topics.map((t) => t.name)} tags={tags.map((t) => t.name)} />
+        </SelectionProvider>
       )}
       <Pagination
         className="mt-8"
