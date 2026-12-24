@@ -12,6 +12,8 @@ import { ArrowRight, Check, CheckCircle2, BookOpen, ChevronDown, ChevronLeft, Co
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { SpeakButton } from "@/components/speech/speak-button";
+import { answerSpeech, questionSpeech } from "@/lib/speech";
 import { Markdown } from "@/components/markdown";
 import { TaxonomyLabel } from "@/components/content/taxonomy-label";
 import { Alert } from "@/components/ui/alert";
@@ -592,6 +594,7 @@ export function PracticeRunner({
               {recite && <Badge tone="pine">背题</Badge>}
               <Badge tone="outline">{DIFFICULTY_LABEL[current.difficulty]}</Badge>
               {current.isNew ? <Badge>新题</Badge> : <Badge>已复习 {current.reviewCount} 次</Badge>}
+              <SpeakButton key={`speak-${current.id}`} text={() => questionSpeech(current)} label="朗读题目" className="-my-1.5 ml-auto" />
             </div>
             <div className="text-xl font-semibold leading-[1.6] text-ink sm:text-2xl">
               {current.title && <h2 className="mb-4 text-2xl font-semibold">{current.title}</h2>}
@@ -939,6 +942,7 @@ function AnswerSections({
     // The parts of the answer arrive one after another (top first), not as one block.
     <section className="zl-cascade mt-8 space-y-6" aria-live="polite">
       {recall && <RecallPanel check={recall} />}
+      <SpeakButton text={() => answerSpeech({ ...item, options: authored(item) }, showFull)} label="朗读答案" short="朗读答案" className="-mb-3 -ml-3" />
       {hasKeyPoints && (
         <div className="rounded-2xl border border-pine/15 bg-surface p-5 shadow-soft sm:p-6">
           <h2 className="mb-3 text-meta font-semibold tracking-wide text-pine">核心要点</h2>

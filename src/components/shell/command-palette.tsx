@@ -2,7 +2,7 @@
 
 import { clsx } from "clsx";
 import { Glide } from "@/components/ui/glide";
-import { ArrowRight, BarChart3, Bell, BookOpen, ClipboardCheck, Coins, CodeXml, CornerDownLeft, DatabaseBackup, FileUp, FolderOpen, Hash, LayoutGrid, Library, Mic, Network, NotebookPen, Plus, Search, Send, Settings, Sparkles, SunMedium, Target, Trophy, Users, UsersRound, WifiOff, X, Zap } from "lucide-react";
+import { ArrowRight, BarChart3, Bell, BookOpen, ClipboardCheck, Coins, CodeXml, CornerDownLeft, DatabaseBackup, FileUp, FolderOpen, Hash, Headphones, LayoutGrid, Library, Mic, Network, NotebookPen, Plus, Search, Send, Settings, Sparkles, SunMedium, Target, Trophy, Users, UsersRound, WifiOff, X, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePresence } from "@/lib/motion/presence";
@@ -37,6 +37,7 @@ const COMMANDS: Result[] = [
   { key: "p-wrong", group: "页面", label: "错题本", href: "/wrong", icon: NotebookPen },
   { key: "p-graph", group: "页面", label: "知识图谱", href: "/graph", icon: Network },
   { key: "p-plans", group: "页面", label: "学习计划", href: "/plans", icon: Target },
+  { key: "p-listen", group: "页面", label: "听题", href: "/listen", icon: Headphones },
   { key: "p-insights", group: "页面", label: "学习概览", href: "/insights", icon: BarChart3 },
   { key: "p-insights-coding", group: "页面", label: "编程题统计", href: "/insights/coding", icon: CodeXml },
   { key: "p-interview", group: "页面", label: "模拟面试", href: "/interview", icon: Mic },

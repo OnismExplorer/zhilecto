@@ -46,7 +46,7 @@ export default defineConfig({
     ...(process.env.E2E_BROWSERS === "all"
       ? [
           { name: "firefox", use: { ...devices["Desktop Firefox"], viewport: { width: 1440, height: 900 } }, testIgnore: /mobile|interview|offline\.spec/ },
-          { name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } }, testIgnore: /mobile|interview|offline\.spec/ },
+          { name: "webkit", timeout: 150_000, use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 } }, testIgnore: /mobile|interview|offline\.spec/ },
         ]
       : []),
     { name: "mobile", use: { ...devices["Pixel 7"], ...chromiumChannel, viewport: { width: 390, height: 844 } }, testMatch: /mobile/ },

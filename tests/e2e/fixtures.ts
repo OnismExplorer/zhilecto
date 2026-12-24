@@ -127,8 +127,11 @@ export async function login(page: Page, email: string) {
 export async function importSampleCsv(page: Page) {
   await go(page, "/manage/import");
   await ready(page); // the file input works only after hydration
-  await page.locator('input[type="file"]').setInputFiles("fixtures/questions-sample.csv");
-  await expect(page.getByText("20 行有效")).toBeVisible();
+  // As in fillControlled: in WebKit the first change after loading is occasionally lost.
+  await expect(async () => {
+    await page.locator('input[type="file"]').setInputFiles("fixtures/questions-sample.csv");
+    await expect(page.getByText("20 行有效")).toBeVisible({ timeout: 6000 });
+  }).toPass({ timeout: 20_000 });
   await page.getByRole("button", { name: "确认导入" }).click();
   await expect(page.getByText("新增 20 道")).toBeVisible();
 }

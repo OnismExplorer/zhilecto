@@ -69,7 +69,7 @@ export function SubmissionHistory({ title, submissions, onLoad, when }: { title:
                   )}
                 </span>
               </div>
-              {shown === "code" && <pre className="mb-3 max-h-96 overflow-auto rounded-xl border border-line bg-code-bg px-3 py-2 font-mono text-xs leading-relaxed text-ink" tabIndex={0}>{s.code}</pre>}
+              {shown === "code" && <pre className="mb-3 max-h-96 overflow-auto rounded-xl border border-line bg-code-bg px-3 py-2 font-mono text-xs leading-relaxed text-white/85" tabIndex={0}>{s.code}</pre>}
               {shown === "diff" && before && (
                 <div className="mb-3 overflow-hidden rounded-xl border border-line bg-paper-2/40">
                   <p className="border-b border-line px-3 py-1.5 text-xs text-ink-3">

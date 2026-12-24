@@ -41,12 +41,14 @@ test("the sidebar hides, reorders and folds entries, and keeps it with the accou
   await dialog.getByRole("switch", { name: "考试" }).click();
   await dialog.getByRole("button", { name: "上移：知识库" }).click();
   // Drag 错题本 to the top of its section.
-  const grip = dialog.getByRole("listitem", { name: /^错题本/ }).locator("span").first();
-  const from = (await grip.boundingBox())!;
-  const top = (await dialog.getByRole("listitem", { name: /^今日/ }).boundingBox())!;
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  const row = dialog.getByRole("listitem", { name: /^错题本/ });
+  await row.locator("span").first().hover(); // waits until the list has come to rest
   await page.mouse.down();
+  await expect(row).toHaveAttribute("data-dragging", "true");
+  const from = (await row.locator("span").first().boundingBox())!;
+  const top = (await dialog.getByRole("listitem", { name: /^今日/ }).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, top.y + 4, { steps: 8 });
+  await expect(dialog.getByRole("listitem").first()).toContainText("错题本");
   await page.mouse.up();
   await dialog.getByRole("button", { name: "完成" }).click();
   await expect.poll(async () => (await names()).slice(0, 4)).toEqual(["错题本", "今日", "知识库", "题库"]);

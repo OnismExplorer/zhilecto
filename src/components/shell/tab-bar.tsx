@@ -25,7 +25,7 @@ const LEFT: Tab[] = [
 ];
 const RIGHT: Tab[] = [
   { href: "/knowledge", label: "知识", icon: BookOpen },
-  { href: "/me", label: "我的", icon: CircleUserRound, also: ["/wrong", "/graph", "/plans", "/insights", "/interview", "/banks", "/groups", "/challenge", "/manage", "/offline", "/points", "/contributions", "/notifications", "/achievements"] },
+  { href: "/me", label: "我的", icon: CircleUserRound, also: ["/wrong", "/graph", "/plans", "/insights", "/listen", "/interview", "/banks", "/groups", "/challenge", "/manage", "/offline", "/points", "/contributions", "/notifications", "/achievements"] },
 ];
 const SIDE = [...LEFT, ...RIGHT];
 const sideOf = (href: string) => (LEFT.some((t) => t.href === href) ? "left" : RIGHT.some((t) => t.href === href) ? "right" : null);

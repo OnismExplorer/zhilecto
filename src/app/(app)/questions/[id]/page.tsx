@@ -22,6 +22,7 @@ import { TYPE_LABEL } from "@/lib/question-types";
 import type { CodingKey } from "@/lib/question-types";
 import { CodingStatement } from "@/components/content/coding-statement";
 import { AnswerKeyView } from "@/components/content/answer-key-view";
+import { SpeakQuestion } from "@/components/speech/speak-question";
 import { AnswerGate } from "@/features/questions/components/answer-gate";
 import { PracticeTheseButton } from "@/features/practice/components/practice-these";
 import { ArchiveButton, ResetProgressButton } from "@/features/questions/components/question-actions";
@@ -65,6 +66,7 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
   const sort: SolutionSort = sp.sort === "clever" || sp.sort === "new" ? sp.sort : "clear";
   const solutions = await solutionsView(user.id, id, sort);
   const hasProgress = !!q.review?.dueAt;
+  const spoken = { type: q.type, title: q.title, prompt: q.prompt, options: q.options, answerKey: q.answerKey, keyPointsMd: q.keyPointsMd, answerMd: q.answerMd };
 
   return (
     <div>
@@ -100,6 +102,7 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
             {q.tags.map((t) => (
               <TaxonomyLabel key={t.id} kind="tag" name={t.name} color={t.color} href={`/manage/tags/${t.id}`} />
             ))}
+            <SpeakQuestion q={spoken} part="question" className="-my-1.5 ml-auto" />
           </div>
           {q.title && <h1 className="mb-4 text-2xl font-semibold">{q.title}</h1>}
           <div className={q.title ? "text-base leading-relaxed" : "text-xl font-semibold leading-relaxed tracking-tight sm:text-heading"}>
@@ -132,6 +135,7 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
           <div className="mt-10 space-y-8">
             <AnswerGate open={sp.reveal === "1"}>
               <div className="space-y-8">
+                <SpeakQuestion q={spoken} part="answer" className="-mb-4 -ml-3" />
                 {q.type !== "essay" && <AnswerKeyView type={q.type} options={q.options} answerKey={q.answerKey} />}
                 {q.keyPointsMd.trim() && (
                   <Section title="核心要点" tone="pine">

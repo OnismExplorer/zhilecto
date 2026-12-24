@@ -10,6 +10,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      specs:
+        description: "Firefox and WebKit: only these end-to-end files (empty: all)"
+        default: ""
   schedule:
     - cron: "17 19 * * 6"
 
@@ -123,10 +127,14 @@ jobs:
       - run: npm ci
       - name: Install ${{ matrix.browser }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npm run test:e2e:sqlite -- --project=${{ matrix.browser }}
+      - run: npm run test:e2e:sqlite -- $SPECS --project=${{ matrix.browser }}
         env:
           CI: "1"
           E2E_BROWSERS: all
+          SPECS: ${{ inputs.specs }}
+      - name: What the pages of failed tests showed
+        if: failure()
+        run: for f in test-results/*/error-context.md; do echo "::group::$f"; cat "$f"; echo "::endgroup::"; done
       - name: Keep traces of failed tests
         if: failure()
         uses: actions/upload-artifact@v7
