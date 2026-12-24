@@ -124,14 +124,18 @@ export async function login(page: Page, email: string) {
   await expect(page).toHaveURL(/\/today$/);
 }
 
+/** Chooses a file until the page shows it. As in fillControlled: in WebKit the first change after loading is occasionally lost. */
+async function chooseFile(page: Page, file: string, shown: string) {
+  await expect(async () => {
+    await page.locator('input[type="file"]').setInputFiles(file);
+    await expect(page.getByText(shown)).toBeVisible({ timeout: 6000 });
+  }).toPass({ timeout: 20_000 });
+}
+
 export async function importSampleCsv(page: Page) {
   await go(page, "/manage/import");
   await ready(page); // the file input works only after hydration
-  // As in fillControlled: in WebKit the first change after loading is occasionally lost.
-  await expect(async () => {
-    await page.locator('input[type="file"]').setInputFiles("fixtures/questions-sample.csv");
-    await expect(page.getByText("20 行有效")).toBeVisible({ timeout: 6000 });
-  }).toPass({ timeout: 20_000 });
+  await chooseFile(page, "fixtures/questions-sample.csv", "20 行有效");
   await page.getByRole("button", { name: "确认导入" }).click();
   await expect(page.getByText("新增 20 道")).toBeVisible();
 }
@@ -140,8 +144,7 @@ export async function importSampleCsv(page: Page) {
 export async function importTypedCsv(page: Page) {
   await go(page, "/manage/import");
   await ready(page);
-  await page.locator('input[type="file"]').setInputFiles("fixtures/questions-types-sample.csv");
-  await expect(page.getByText("8 行有效")).toBeVisible();
+  await chooseFile(page, "fixtures/questions-types-sample.csv", "8 行有效");
   await page.getByRole("button", { name: "确认导入" }).click();
   await expect(page.getByText("新增 8 道")).toBeVisible();
 }
