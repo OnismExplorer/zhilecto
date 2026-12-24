@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 type Tracked = Field & { _valueTracker?: { setValue(value: string): void } };
-type Typed = { value: string; before: string; from: number | null; to: number | null };
+type Typed = { value: string; before: string; from: number | null; to: number | null; tries: number };
 
 const TEXT = "input:not([type=hidden], [type=file], [type=checkbox], [type=radio]), textarea";
 /** The app's file fields empty themselves once they have passed the files on: any left were not seen. */
@@ -16,6 +16,7 @@ function propsOf(field: Field): { value?: unknown; onChange?: unknown } | null {
   return key ? (field as unknown as Record<string, object>)[key] : null;
 }
 
+const textOf = (field: Field) => ({ value: field.value, from: field.selectionStart, to: field.selectionEnd });
 const plain = (value: unknown) => String(value).replace(/\r\n?/g, "\n");
 
 /** Tells React about the text as if it had just been typed. */
@@ -36,17 +37,21 @@ export function EarlyInput() {
   useEffect(() => {
     let timer = 0;
     let handing = false;
-    /** Typed before React took the field over. A form may render again in the same moment, so the field alone is not enough. */
+    /** Typed while the page loads, until React has it. A form may render again before that, so the field alone is not enough. */
     const typed = new Map<Field, Typed>();
     const note = (field: Field) => {
-      if (field.value === field.defaultValue) typed.delete(field);
-      else typed.set(field, { value: field.value, before: field.defaultValue, from: field.selectionStart, to: field.selectionEnd });
+      const before = plain(propsOf(field)?.value ?? field.defaultValue);
+      if (field.value === before) typed.delete(field);
+      else typed.set(field, { ...textOf(field), before, tries: 0 });
     };
     /** Hands over all fields React does not know about; true if there were any. */
     const check = (except?: EventTarget | null) => {
       if (handing) return false;
       handing = true;
-      let found = false;
+      const typing = except instanceof HTMLElement && except.matches(TEXT) ? (except as Field) : null;
+      const current = typing?.value ?? "";
+      // All of them first: handing over one renders its form again, which empties the others.
+      const lost: [Field, ReturnType<typeof textOf>][] = [];
       for (const field of document.querySelectorAll<Field>(TEXT)) {
         const props = propsOf(field);
         if (!props) {
@@ -54,15 +59,25 @@ export function EarlyInput() {
           continue;
         }
         const early = typed.get(field);
-        typed.delete(field);
-        if (field === except || props.value === undefined || props.value === null || !props.onChange) continue;
-        if (early && field.value === early.before) {
-          // Already put back to what the server sent: the text goes in again.
-          field.value = early.value;
-          if (document.activeElement === field && early.from !== null) field.setSelectionRange(early.from, early.to);
-        } else if (field.value === field.defaultValue || plain(props.value) === field.value) continue;
-        found = true;
+        if (field === except) continue;
+        if (props.value === undefined || props.value === null || !props.onChange) typed.delete(field);
+        else if (plain(props.value) !== field.value) {
+          if (field.value !== field.defaultValue) lost.push([field, textOf(field)]);
+        } else if (early && field.value === early.before && early.tries++ < 20) lost.push([field, early]); // put back already
+        else typed.delete(field); // React has it
+      }
+      let found = lost.length > 0;
+      for (const [field, { value, from, to }] of lost) {
+        if (field.value !== value) {
+          field.value = value;
+          if (document.activeElement === field && from !== null) field.setSelectionRange(from, to);
+        }
         hand(field);
+      }
+      // The field being typed in as well: React is about to look at it.
+      if (typing && typing.value !== current) {
+        typing.value = current;
+        (typing as Tracked)._valueTracker?.setValue(`${current}\0`);
       }
       for (const field of document.querySelectorAll<HTMLInputElement>(FILES)) {
         if (field === except || !field.files?.length || !propsOf(field)) continue;
@@ -84,6 +99,7 @@ export function EarlyInput() {
     const loaded = performance.now() + 15_000;
     const onEvent = (e: Event) => {
       if (handing) return;
+      if (performance.now() < loaded && e.target instanceof HTMLElement && e.target.matches(TEXT)) note(e.target as Field);
       // This event renders the form again: the other fields have to be known before that.
       check(e.target);
       watch(Math.max(loaded, performance.now()));

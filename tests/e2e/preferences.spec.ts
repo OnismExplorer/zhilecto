@@ -39,7 +39,24 @@ test("the sidebar hides, reorders and folds entries, and keeps it with the accou
   const dialog = page.getByRole("dialog", { name: "自定义侧边栏" });
   await expect(dialog.getByRole("switch", { name: "今日" })).toHaveCount(0);
   await dialog.getByRole("switch", { name: "考试" }).click();
+  // Only the two entries that change places move; the ones below stay under the pointer.
+  const wrong = dialog.getByRole("listitem", { name: /^错题本/ });
+  await wrong.locator("span").first().hover();
+  await wrong.evaluate((el) => {
+    const w = window as unknown as { __strayed: number };
+    const place = () => el.getBoundingClientRect().top - el.parentElement!.getBoundingClientRect().top; // whatever is scrolled
+    const y = place();
+    w.__strayed = 0;
+    const watch = () => {
+      w.__strayed = Math.max(w.__strayed, Math.abs(place() - y));
+      requestAnimationFrame(watch);
+    };
+    watch();
+  });
   await dialog.getByRole("button", { name: "上移：知识库" }).click();
+  await expect(dialog.getByRole("listitem").nth(1)).toContainText("知识库");
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => (window as unknown as { __strayed: number }).__strayed)).toBeLessThan(1);
   // Drag 错题本 to the top of its section.
   const row = dialog.getByRole("listitem", { name: /^错题本/ });
   await row.locator("span").first().hover(); // waits until the list has come to rest
