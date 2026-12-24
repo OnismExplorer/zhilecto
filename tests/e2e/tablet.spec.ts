@@ -40,7 +40,7 @@ test("tablets have the narrow sidebar instead of the phone's bars", async ({ pag
   await page.setViewportSize({ width: 767, height: 1024 });
   await expect(page.locator("[data-tabbar]")).toBeVisible();
   await expect(page.locator("aside").first()).toBeHidden();
-  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.setViewportSize({ width: 1024 + bar, height: 768 });
   await expect(page.locator("[data-tabbar]")).toBeHidden();
   expect((await page.locator("aside").first().boundingBox())!.width).toBe(240);
 });
