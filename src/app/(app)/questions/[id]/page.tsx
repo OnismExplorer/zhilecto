@@ -1,7 +1,7 @@
 import { SIMILAR_TYPES } from "@/features/ai/schemas";
 import type { Metadata } from "next";
 import { TaxonomyLabel } from "@/components/content/taxonomy-label";
-import { ArrowLeft, BookOpen, ExternalLink, History, Pencil } from "lucide-react";
+import { ArrowLeft, BookOpen, CodeXml, ExternalLink, History, Pencil } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -29,6 +29,7 @@ import { listOfficialBanks } from "@/features/banks/service";
 import { ContributeButton } from "@/features/contributions/components/contribute-button";
 import { getQuestion, getReviewHistory } from "@/features/questions/service";
 import { countRevisions } from "@/features/revisions/service";
+import { submissionCounts } from "@/features/insights/coding-service";
 import { getProfile } from "@/features/practice/service";
 import { questionNotes } from "@/features/questions/notes";
 import { QuestionNote } from "@/components/content/question-note";
@@ -46,20 +47,21 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
   const data = await withUser(user.id, async (tx) => {
     const q = await getQuestion(tx, id);
     if (!q) return null;
-    const [history, profile, notes, official, [origin], revisions] = await Promise.all([
+    const [history, profile, notes, official, [origin], revisions, submissions] = await Promise.all([
       getReviewHistory(tx, id),
       getProfile(tx, user.id),
       questionNotes(tx, [id]),
       listOfficialBanks(tx),
       tx<{ fromBank: boolean }[]>`SELECT origin_bank_question_id IS NOT NULL AS from_bank FROM questions WHERE ${tx.owner()} AND id = ${id}`,
       countRevisions(tx, "question", id),
+      q.type === "coding" ? submissionCounts(tx, id) : null,
     ]);
     // Questions copied from a bank are not offered back to the official banks.
     const banks = origin?.fromBank ? [] : official.map((b) => ({ id: b.id, name: b.name, category: b.category }));
-    return { q, history, tz: profile.timezone, now: tx.now, note: notes.get(id)?.bodyMd ?? "", banks, revisions };
+    return { q, history, tz: profile.timezone, now: tx.now, note: notes.get(id)?.bodyMd ?? "", banks, revisions, submissions };
   });
   if (!data) notFound();
-  const { q, history, tz, now, banks, revisions } = data;
+  const { q, history, tz, now, banks, revisions, submissions } = data;
   const sort: SolutionSort = sp.sort === "clever" || sp.sort === "new" ? sp.sort : "clear";
   const solutions = await solutionsView(user.id, id, sort);
   const hasProgress = !!q.review?.dueAt;
@@ -226,6 +228,20 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
               </div>
             )}
           </section>
+          {submissions && submissions.total > 0 && (
+            <section className="rounded-2xl border border-line bg-surface p-5 shadow-soft">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold">提交记录</h2>
+                <Link href={`/questions/${q.id}/submissions`} className="inline-flex items-center gap-1 text-sm text-pine hover:underline">
+                  <CodeXml className="size-3.5" aria-hidden="true" />
+                  查看代码
+                </Link>
+              </div>
+              <p className="tabular mt-1.5 text-xs leading-relaxed text-ink-3">
+                提交 {submissions.total} 次，通过 {submissions.accepted} 次。
+              </p>
+            </section>
+          )}
           <section className="rounded-2xl border border-line bg-surface p-5 shadow-soft">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold">历史版本</h2>

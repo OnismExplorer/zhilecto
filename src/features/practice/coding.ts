@@ -20,13 +20,13 @@ import { mdToPlain } from "@/lib/plain-text";
  *
  * Giving up is an ordinary 不会 rating.
  */
-export type CodeSubmissionView = { id: string; attempt: number; language: string; verdict: Verdict; passed: number; total: number; judgedBy: "server" | "browser"; createdAt: Date; code: string };
+export type CodeSubmissionView = { id: string; attempt: number; language: string; verdict: Verdict; passed: number; total: number; judgedBy: "server" | "browser"; createdAt: Date; code: string; /** Time spent on the question up to this submission. */ spentMs: number | null };
 
 export async function itemSubmissions(tx: Tx, itemIds: string[]): Promise<Map<string, CodeSubmissionView[]>> {
   const map = new Map<string, CodeSubmissionView[]>();
   if (!itemIds.length) return map;
   const rows = await tx<(CodeSubmissionView & { sessionItemId: string })[]>`
-    SELECT id, session_item_id, attempt, language, verdict, passed, total, judged_by, created_at, code FROM code_submissions
+    SELECT id, session_item_id, attempt, language, verdict, passed, total, judged_by, created_at, code, spent_ms FROM code_submissions
     WHERE ${tx.owner()} AND session_item_id IN ${tx.in(itemIds)} ORDER BY attempt DESC`;
   for (const { sessionItemId, ...s } of rows) map.set(sessionItemId, [...(map.get(sessionItemId) ?? []), s]);
   return map;
@@ -37,6 +37,9 @@ export function acceptedRating(failedBefore: number, viewedAnswer: boolean, hint
   if (viewedAnswer) return "again";
   return failedBefore > 0 || hinted ? "hard" : "good";
 }
+
+/** A day: a page left open longer than that says nothing about the question. */
+const MAX_SPENT_MS = 86_400_000;
 
 export type SubmitResult = { submission: CodeSubmissionView; rated: RateResult | null };
 
@@ -56,6 +59,8 @@ export async function submitCode(
     requestId: string;
     expectedStateVersion: number;
     elapsedMs?: number;
+    /** Visible time on this question since it was opened, or since the last submission. */
+    spentMs?: number;
   },
 ): Promise<SubmitResult> {
   const [item] = await tx<{ status: string; sessionStatus: string; questionId: string; type: string }[]>`
@@ -74,13 +79,13 @@ export async function submitCode(
   if (input.judgedBy === "browser" && result.total !== (await questionCaseCount(tx, item.questionId, "practice"))) {
     throw new ActionFailure("CONFLICT", "测试用例已更新，请刷新页面后重新提交。");
   }
-  const [prior] = await tx<{ n: number; failed: number }[]>`
-    SELECT count(*) AS n, COALESCE(sum(CASE WHEN verdict <> 'AC' THEN 1 ELSE 0 END), 0) AS failed
+  const [prior] = await tx<{ n: number; failed: number; spent: number }[]>`
+    SELECT count(*) AS n, COALESCE(sum(CASE WHEN verdict <> 'AC' THEN 1 ELSE 0 END), 0) AS failed, COALESCE(max(spent_ms), 0) AS spent
     FROM code_submissions WHERE ${tx.owner()} AND session_item_id = ${input.itemId}`;
   const [row] = await tx<CodeSubmissionView[]>`
-    INSERT INTO code_submissions (owner_id, question_id, session_item_id, attempt, language, code, verdict, passed, total, judged_by)
-    VALUES (${ownerId}, ${item.questionId}, ${input.itemId}, ${Number(prior.n) + 1}, ${input.language}, ${input.code}, ${result.verdict}, ${result.passed}, ${result.total}, ${input.judgedBy})
-    RETURNING id, attempt, language, verdict, passed, total, judged_by, created_at, code`;
+    INSERT INTO code_submissions (owner_id, question_id, session_item_id, attempt, language, code, verdict, passed, total, judged_by, spent_ms)
+    VALUES (${ownerId}, ${item.questionId}, ${input.itemId}, ${Number(prior.n) + 1}, ${input.language}, ${input.code}, ${result.verdict}, ${result.passed}, ${result.total}, ${input.judgedBy}, ${input.spentMs === undefined ? null : Math.min(Number(prior.spent) + Math.round(input.spentMs), MAX_SPENT_MS)})
+    RETURNING id, attempt, language, verdict, passed, total, judged_by, created_at, code, spent_ms`;
   await tx`
     UPDATE practice_session_items SET response = ${tx.json({ kind: "code", code: input.code, language: input.language })}, updated_at = ${tx.now}
     WHERE ${tx.owner()} AND id = ${input.itemId}`;

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BarChart3, Layers } from "lucide-react";
+import { BarChart3, CodeXml, Layers } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,6 +11,7 @@ import { requireUser } from "@/lib/auth/session";
 import { withUser } from "@/lib/db";
 import type { Rating } from "@/lib/review/scheduler";
 import { getProfile } from "@/features/practice/service";
+import { submissionCounts } from "@/features/insights/coding-service";
 import { accuracyByType, dailyActivity, examHistory, hardestQuestions, MIN_RATINGS, reviewForecast, topicStats, WINDOW_DAYS, type TopicStat } from "@/features/insights/service";
 import { Disclosure } from "@/components/ui/disclosure";
 import { AccuracyBars, ExamTrend, ForecastChart } from "@/features/insights/components/charts";
@@ -27,7 +28,7 @@ export default async function InsightsPage() {
   const data = await withUser(user.id, async (tx) => {
     const profile = await getProfile(tx, user.id);
     const tz = profile.timezone;
-    const [topics, days, hardest, cards, accuracy, exams, engagement, forecast] = await Promise.all([
+    const [topics, days, hardest, cards, accuracy, exams, engagement, forecast, coding] = await Promise.all([
       topicStats(tx),
       dailyActivity(tx, tz),
       hardestQuestions(tx),
@@ -36,8 +37,9 @@ export default async function InsightsPage() {
       examHistory(tx),
       getEngagement(tx, user.id, 364),
       reviewForecast(tx, tz, profile.dailyNewLimit),
+      submissionCounts(tx),
     ]);
-    return { topics, days, hardest, cards, accuracy, exams, engagement, forecast, tz };
+    return { topics, days, hardest, cards, accuracy, exams, engagement, forecast, coding, tz };
   });
   const totalQuestions = data.topics.reduce((a, t) => a + t.questions, 0);
   const ratings = data.days.reduce((a, d) => a + d.again + d.hard + d.good, 0);
@@ -140,6 +142,18 @@ export default async function InsightsPage() {
               开始卡片复习
             </Link>
           </section>
+          {data.coding.total > 0 && (
+            <section className="min-w-0 self-start rounded-2xl border border-line bg-surface p-5">
+              <h2 className="font-semibold">编程题</h2>
+              <p className="mt-2 text-sm text-ink-3 tabular">
+                练习中提交 {data.coding.total} 次 · 通过 {data.coding.accepted} 次
+              </p>
+              <Link href="/insights/coding" className={buttonClass("secondary", "md", "mt-4 w-full")}>
+                <CodeXml className="size-4" aria-hidden="true" />
+                通过率、用时与常见错误
+              </Link>
+            </section>
+          )}
           <section className="min-w-0">
             <h2 className="mb-3 font-semibold">近期最常「不会」的题</h2>
             {data.hardest.length ? (

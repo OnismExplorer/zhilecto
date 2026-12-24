@@ -261,6 +261,7 @@ export async function submitCodeAction(input: unknown) {
         requestId: id,
         expectedStateVersion: z.number().int().min(0),
         elapsedMs: elapsed,
+        spentMs: elapsed,
         result: z
           .object({ verdict: z.enum(VERDICTS), passed: z.number().int().min(0), total: z.number().int().min(1).max(CODING_LIMITS.cases) })
           .refine((r) => r.passed <= r.total && (r.verdict === "AC") === (r.passed === r.total))

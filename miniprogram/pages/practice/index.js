@@ -90,6 +90,9 @@ Page({
     this.saveDraft();
     const saved = wx.getStorageSync("zhilecto.practice." + current.id);
     const codingAnswer = wx.getStorageSync("zhilecto.codeReference." + current.id);
+    // Time on this question, counted anew after every submission (the server adds it up).
+    if (this.openedItem !== current.id) this.openedAt = this.elapsed();
+    this.openedItem = current.id;
     const canJudge = current.type === "coding" && this.data.session.judgeLanguages.length > 0;
     this.response = current.status === "pending" ? saved || current.response || null : current.response;
     this.setData({
@@ -162,7 +165,9 @@ Page({
       const outcome = await send("practice-code-submit", {
         sessionId: id, itemId: current.id, ...this.code(), viewedAnswer: current.revealed,
         requestId: current.requestId, expectedStateVersion: current.stateVersion, elapsedMs: this.elapsed(),
+        spentMs: Math.max(0, this.elapsed() - (this.openedAt || 0)),
       });
+      this.openedAt = this.elapsed();
       hapticFor(outcome.submission ? outcome.submission.verdict === "AC" : null);
       this.dropDraft(current.id);
       await this.loadSession(current.id);
