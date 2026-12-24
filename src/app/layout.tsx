@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { ConfirmProvider } from "@/components/ui/confirm";
+import { EarlyInput } from "@/components/ui/early-input";
 import { PointerEffects } from "@/components/ui/effects";
 import { ToastProvider } from "@/components/ui/toast";
 import { Fraunces, Geist, Geist_Mono } from "next/font/google";
@@ -39,6 +40,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <ConfirmProvider>{children}</ConfirmProvider>
         </ToastProvider>
         <PointerEffects />
+        <EarlyInput />
       </body>
     </html>
   );

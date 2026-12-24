@@ -67,7 +67,9 @@ export async function ready(page: Page) {
       return committed(fiber) || committed(fiber?.alternate ?? null);
     });
     const last = (window as unknown as { __zlLastCommit?: number }).__zlLastCommit;
-    return hydrated && last !== undefined && performance.now() - last > 300;
+    // React takes no events from the start of a page transition until the browser runs its update.
+    const moving = !!(document as unknown as { __reactViewTransition?: unknown }).__reactViewTransition;
+    return hydrated && !moving && last !== undefined && performance.now() - last > 300;
   });
 }
 
@@ -88,6 +90,18 @@ export async function fillControlled(target: Locator, value: string) {
     if (registered) return;
   }
   throw new Error(`React did not register the input "${value}"`);
+}
+
+/**
+ * Replaces the code in a loaded editor. In WebKit an editor that has just appeared may still move
+ * the selection when it gets the focus, so that the text is added to what is there.
+ */
+export async function fillCode(editor: Locator, code: string) {
+  const text = (s: string) => s.replace(/\s+/g, "");
+  await expect(async () => {
+    await editor.fill(code);
+    expect(text((await editor.locator(".cm-line").allTextContents()).join("\n"))).toBe(text(code));
+  }).toPass({ timeout: 15_000 });
 }
 
 /**
@@ -124,12 +138,10 @@ export async function login(page: Page, email: string) {
   await expect(page).toHaveURL(/\/today$/);
 }
 
-/** Chooses a file until the page shows it. As in fillControlled: in WebKit the first change after loading is occasionally lost. */
+/** Chooses a file and waits for what the page shows about it. */
 async function chooseFile(page: Page, file: string, shown: string) {
-  await expect(async () => {
-    await page.locator('input[type="file"]').setInputFiles(file);
-    await expect(page.getByText(shown)).toBeVisible({ timeout: 6000 });
-  }).toPass({ timeout: 20_000 });
+  await page.locator('input[type="file"]').setInputFiles(file);
+  await expect(page.getByText(shown)).toBeVisible({ timeout: 20_000 });
 }
 
 export async function importSampleCsv(page: Page) {

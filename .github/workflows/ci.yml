@@ -110,7 +110,7 @@ jobs:
           if-no-files-found: ignore
 
   browsers:
-    name: End-to-end in ${{ matrix.browser }}
+    name: End-to-end in ${{ matrix.browser }} (${{ matrix.shard }}/3)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -118,6 +118,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [firefox, webkit]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -127,7 +128,7 @@ jobs:
       - run: npm ci
       - name: Install ${{ matrix.browser }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npm run test:e2e:sqlite -- $SPECS --project=${{ matrix.browser }}
+      - run: npm run test:e2e:sqlite -- $SPECS --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/3 --pass-with-no-tests
         env:
           CI: "1"
           E2E_BROWSERS: all
@@ -139,7 +140,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces-${{ matrix.browser }}
+          name: playwright-traces-${{ matrix.browser }}-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore

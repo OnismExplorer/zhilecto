@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { withAdmin } from "../../src/lib/db/core";
-import { createAccount, go, login, noHorizontalOverflow, ready, userId } from "./fixtures";
+import { createAccount, fillCode, go, login, noHorizontalOverflow, ready, userId } from "./fixtures";
 
 /** Largest sum of a non-empty run of numbers; the wrong one forgets that all may be negative. */
 const RIGHT = `const t = require("fs").readFileSync(0, "utf8").trim().split("\\n");
@@ -21,7 +21,7 @@ test("make cases from random data, and find the input a wrong solution fails on"
 
   await page.getByRole("button", { name: "随机数据与对拍" }).click();
   const dialog = page.getByRole("dialog", { name: "随机数据与对拍" });
-  await dialog.locator('.cm-content[aria-label="数据生成器代码"]').fill('const seed = Number(require("fs").readFileSync(0, "utf8"));\nconsole.log(2);\nconsole.log(seed % 20, seed % 3);');
+  await fillCode(dialog.locator('.cm-content[aria-label="数据生成器代码"]'), 'const seed = Number(require("fs").readFileSync(0, "utf8"));\nconsole.log(2);\nconsole.log(seed % 20, seed % 3);');
   await dialog.getByRole("button", { name: "生成", exact: true }).click();
   const made = dialog.getByRole("region", { name: "生成的数据" });
   await expect(made).toContainText("得到 50 组新数据", { timeout: 30_000 });
@@ -33,9 +33,9 @@ test("make cases from random data, and find the input a wrong solution fails on"
   await page.getByRole("button", { name: "随机数据与对拍" }).click();
   await dialog.getByRole("radio", { name: "对拍", exact: true }).click();
   await expect(dialog.locator('.cm-content[aria-label="数据生成器代码"]')).toContainText("seed % 20");
-  await dialog.locator('.cm-content[aria-label="数据生成器代码"]').fill('const seed = Number(require("fs").readFileSync(0, "utf8"));\nconsole.log(2);\nconsole.log(8 - seed, -seed);');
+  await fillCode(dialog.locator('.cm-content[aria-label="数据生成器代码"]'), 'const seed = Number(require("fs").readFileSync(0, "utf8"));\nconsole.log(2);\nconsole.log(8 - seed, -seed);');
   await dialog.getByRole("radio", { name: "被测程序" }).click();
-  await dialog.locator('.cm-content[aria-label="被测程序代码"]').fill(WRONG);
+  await fillCode(dialog.locator('.cm-content[aria-label="被测程序代码"]'), WRONG);
   await dialog.getByRole("button", { name: "开始对拍" }).click();
   const found = dialog.getByRole("region", { name: "对拍结果" });
   await expect(found).toContainText("找到一组结果不同的数据", { timeout: 30_000 });
@@ -43,7 +43,7 @@ test("make cases from random data, and find the input a wrong solution fails on"
   await expect(found.getByLabel("被测程序")).toHaveText("0");
   await found.getByRole("button", { name: "加入隐藏用例" }).click();
   await expect(found.getByRole("button", { name: "已在用例中" })).toBeDisabled();
-  await dialog.locator('.cm-content[aria-label="被测程序代码"]').fill(RIGHT);
+  await fillCode(dialog.locator('.cm-content[aria-label="被测程序代码"]'), RIGHT);
   await dialog.getByRole("button", { name: "开始对拍" }).click();
   await expect(dialog.getByText("200 组不同的数据，两份程序的结果都一致。")).toBeVisible({ timeout: 60_000 });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -61,7 +61,7 @@ test("make cases from random data, and find the input a wrong solution fails on"
   await page.waitForURL(/\/practice\//);
   await ready(page);
   await page.getByLabel("代码", { exact: false }).locator("visible=true").first().waitFor();
-  await page.locator(".cm-content").first().fill(WRONG);
+  await fillCode(page.locator(".cm-content").first(), WRONG);
   await page.getByRole("button", { name: "对拍", exact: true }).click();
   const panel = page.getByRole("region", { name: "对拍", exact: true });
   await panel.getByRole("radio", { name: "对照程序" }).click();
@@ -76,7 +76,7 @@ test("make cases from random data, and find the input a wrong solution fails on"
   await page.getByRole("button", { name: "对拍", exact: true }).click();
   await panel.getByRole("radio", { name: "对照程序" }).click();
   await panel.getByRole("radio", { name: "自己写一份" }).click();
-  await panel.locator('.cm-content[aria-label="对照程序代码"]').fill(RIGHT);
+  await fillCode(panel.locator('.cm-content[aria-label="对照程序代码"]'), RIGHT);
   await page.reload();
   await ready(page);
   await page.getByRole("button", { name: "对拍", exact: true }).click();
