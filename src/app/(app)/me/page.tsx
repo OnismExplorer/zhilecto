@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BarChart3, Bell, ChevronRight, ClipboardCheck, Trophy, Coins, Database, FileUp, Images, Mic, Network, NotebookPen, Send, ServerCog, Settings, Sparkles, Tags, Target, Users, UsersRound, WifiOff, Zap } from "lucide-react";
+import { BarChart3, Bell, ChevronRight, ClipboardCheck, Coins, Database, FileUp, Headphones, Images, Mic, Network, NotebookPen, Send, ServerCog, Settings, Sparkles, Tags, Target, Trophy, Users, UsersRound, WifiOff, Zap } from "lucide-react";
 import Link from "next/link";
 import { LogoutButton } from "@/components/shell/logout-button";
 import { InstallCard } from "@/components/shell/install-card";
@@ -53,6 +53,7 @@ export default async function MePage() {
         { href: "/insights", label: "学习概览", desc: "正确率、薄弱专题与趋势", icon: BarChart3 },
         { href: "/recap", label: "学习回顾", desc: "按月、按年回看学习的点滴", icon: Sparkles },
         { href: "/interview", label: "模拟面试", desc: "限时作答、录音回放", icon: Mic },
+        { href: "/listen", label: "听题", desc: "读题、停顿、读答案，自动播放", icon: Headphones },
         { href: "/offline", label: "离线练习", desc: "下载题包，没网也能练", icon: WifiOff },
       ],
     },
@@ -70,7 +71,7 @@ export default async function MePage() {
     {
       title: "资料",
       items: [
-        { href: "/manage/import", label: "导入", desc: "CSV / Excel、Markdown 与 ZIP", icon: FileUp },
+        { href: "/manage/import", label: "导入", desc: "表格、Anki、Markdown、编程题题目包", icon: FileUp },
         { href: "/manage/backup", label: "备份与导出", desc: "完整备份、恢复与导出", icon: Database },
         { href: "/manage/attachments", label: "附件", desc: "图片与录音", icon: Images },
         { href: "/manage/topics", label: "专题与标签", desc: "整理分类", icon: Tags },

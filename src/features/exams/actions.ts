@@ -1,21 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { ActionFailure, authed } from "@/lib/action";
-import { assertWritable } from "@/lib/maintenance";
+import { assertWritable, writesClosed } from "@/lib/maintenance";
 import { withUser } from "@/lib/db";
 import { responseSchema } from "@/lib/question-types";
 import { RATINGS } from "@/lib/review/scheduler";
 import { gradeOpenAnswer } from "@/features/ai/grade";
 import { examConfigSchema } from "./schemas";
-import { getJudge } from "@/lib/judge";
-import { withJudgeDetail } from "@/lib/judge/progress";
-import { judgeQuestionCode, serverJudgeLanguages } from "@/features/questions/coding-judge";
-import { judgeRoute } from "@/lib/coding-languages";
 import { CODING_LIMITS, VERDICTS } from "@/lib/coding-task";
-import type { CodingKey } from "@/lib/question-types";
-import { browserGrades, codingAnswerCases, codingAnswers, createExam, deleteExam, examItemForAi, examPool, rateExamItem, saveExamAiFeedback, saveExamAnswer, submitExam } from "./service";
+import { examRoute, forJudge, judgeExam } from "./judging";
+import { beginJudging, browserGrades, codingAnswerCases, codingAnswers, createExam, deleteExam, examItemForAi, examPool, rateExamItem, saveExamAiFeedback, saveExamAnswer, submitExam, watchJudging } from "./service";
 
 const id = z.uuid();
 
@@ -42,12 +39,6 @@ export async function saveExamAnswerAction(input: unknown) {
     },
     { readOnly: true },
   );
-}
-
-/** Where an exam's coding answer in `language` is judged now: the judge service, the browser, or neither. */
-function examRoute(language: string, key: CodingKey) {
-  const languages = serverJudgeLanguages();
-  return judgeRoute(languages.length ? "server" : "browser", language, languages, key.style);
 }
 
 const browserJudged = z
@@ -83,29 +74,50 @@ export async function examBrowserCasesAction(examId: string, itemId: string) {
 }
 
 /**
- * Submits an exam. Coding answers are judged on every test case: by the judge service when it
- * runs their language, otherwise with the results the browser sent (`judged`, see
- * examBrowserCasesAction); anything else waits for a self-rating.
+ * Submits an exam: it is closed and graded at once, with the results of coding answers the browser
+ * judged (`judged`, see examBrowserCasesAction). Those the judge service runs are judged after the
+ * response, on every test case (see judgeExam); anything else waits for a self-rating.
  */
 export async function submitExamAction(examId: string, timeUp = false, judgedInBrowser: unknown = []) {
   return authed(async (user) => {
     const examKey = id.parse(examId);
-    const answers = await withUser(user.id, (tx) => codingAnswers(tx, examKey));
-    const judged = browserGrades(answers, browserJudged.parse(judgedInBrowser), examRoute);
-    if (getJudge().available) {
-      const waiting = answers.filter((a) => a.response?.kind === "code" && a.response.code.trim() && !judged.has(a.id));
-      for (const [n, a] of waiting.entries()) {
-        if (a.response?.kind !== "code") continue;
-        const { code, language } = a.response;
-        const g = await withJudgeDetail({ answer: n + 1, answers: waiting.length }, () => judgeQuestionCode(user.id, a.questionId, code, language));
-        if (g) judged.set(a.id, g);
-      }
-    }
-    const res = await withUser(user.id, (tx) => submitExam(tx, user.id, examKey, z.boolean().parse(timeUp), judged));
+    const auto = z.boolean().parse(timeUp);
+    const results = browserJudged.parse(judgedInBrowser);
+    const res = await withUser(user.id, async (tx) => {
+      const judged = browserGrades(await codingAnswers(tx, examKey), results, examRoute);
+      const submitted = await submitExam(tx, user.id, examKey, auto, judged);
+      const waiting = forJudge(await codingAnswers(tx, examKey)).length;
+      return { ...submitted, judging: waiting > 0 && (await beginJudging(tx, examKey, waiting)) };
+    });
+    if (res.judging) after(() => judgeExam(user.id, examKey));
     revalidatePath("/exams");
     revalidatePath("/wrong");
     return res;
   });
+}
+
+/** Judges the coding answers of a submitted exam that still have no grade (the judge was interrupted or unavailable). */
+export async function judgeExamAction(examId: string) {
+  return authed(async (user) => {
+    const examKey = id.parse(examId);
+    const begun = await withUser(user.id, async (tx) => {
+      const waiting = forJudge(await codingAnswers(tx, examKey)).length;
+      if (!waiting) throw new ActionFailure("VALIDATION", "没有可以自动评测的编程题。");
+      return beginJudging(tx, examKey, waiting);
+    });
+    if (begun) after(() => judgeExam(user.id, examKey));
+  });
+}
+
+/** How far the judge is with a submitted exam (null: it is done). */
+export async function examJudgingAction(examId: string) {
+  return authed(
+    async (user) => {
+      const write = !(await writesClosed(user.id));
+      return withUser(user.id, (tx) => watchJudging(tx, id.parse(examId), { write }));
+    },
+    { readOnly: true },
+  );
 }
 
 export async function rateExamItemAction(input: unknown) {

@@ -244,7 +244,7 @@ const operations = {
   ),
   "practice-code-submit": call(
     z.object({ sessionId: uuid, itemId: uuid, code: z.string(), language: z.string(), viewedAnswer: bool,
-      requestId: uuid, expectedStateVersion: number, elapsedMs: elapsed }),
+      requestId: uuid, expectedStateVersion: number, elapsedMs: elapsed, spentMs: elapsed.optional() }),
     practice.submitCodeAction,
   ),
   "practice-rate": practice.rateItemAction,

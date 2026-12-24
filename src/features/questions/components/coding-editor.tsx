@@ -47,6 +47,6 @@ export function CodingEditor({ values, onChange, errors, context }: { values: Qu
       errors.answerKey && <p className="text-sm text-again" role="alert">{errors.answerKey}</p>
     )}
     <Field label="初始代码（可选）" htmlFor="coding-starter" hint={v.codingStyle === "function" ? "写出函数签名，例如 function debounce(fn, wait) {}；作答时只预填代码内容。" : "使用 Markdown 代码块编辑和预览；作答时只预填代码内容。"}><MarkdownEditor id="coding-starter" rows={7} value={v.codingStarter} onChange={(s) => set("codingStarter", s)} images={false} split placeholder={"```" + v.codingLanguage + "\n" + (v.codingLanguage === "sql" ? "-- 在这里编写初始查询" : "// 在这里编写初始代码") + "\n```"} /></Field>
-    <CaseManager samples={v.codingSamples} hidden={v.judgeCases} onChange={(codingSamples, judgeCases) => onChange({ ...v, codingSamples, judgeCases })} language={v.codingLanguage} style={v.codingStyle} sqlOrdered={v.codingSqlOrdered} title={text.title ?? ""} prompt={text.prompt} answerMd={text.answerMd} timeLimitMs={v.codingTimeLimitMs} memoryLimitMb={v.codingMemoryLimitMb} error={errors.judgeCases} />
+    <CaseManager samples={v.codingSamples} hidden={v.judgeCases} onChange={(codingSamples, judgeCases) => onChange({ ...v, codingSamples, judgeCases })} language={v.codingLanguage} style={v.codingStyle} sqlOrdered={v.codingSqlOrdered} comparison={v.codingComparison} checker={v.codingChecker} title={text.title ?? ""} prompt={text.prompt} answerMd={text.answerMd} timeLimitMs={v.codingTimeLimitMs} memoryLimitMb={v.codingMemoryLimitMb} error={errors.judgeCases} />
   </section>;
 }

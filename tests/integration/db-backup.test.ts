@@ -1,11 +1,14 @@
 import { execFile } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
-import { dialect } from "@/lib/db";
+import { dialect, withAdmin } from "@/lib/db";
+import { backupState } from "@/features/system/backup-monitor";
 import { createUser, setupCleanDatabase } from "./helpers";
 
 setupCleanDatabase();
@@ -63,6 +66,46 @@ describe("database backup script", () => {
     const kept = readdirSync(dir);
     expect(kept).toHaveLength(2);
     expect(kept).not.toContain(file);
+  });
+
+  it("copies the backup to S3-compatible storage, keeps the newest there, and says when that failed", async () => {
+    const own = mkdtempSync(path.join(tmpdir(), "zl-backup-s3-"));
+    const objects = new Map<string, Buffer>([["site/zhilecto-sqlite-20200101-000000-000.db.gz", Buffer.from("old")], ["site/zhilecto-notes.txt", Buffer.from("mine")]]);
+    let refuse = false;
+    const server = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c as Buffer);
+      const url = new URL(req.url!, "http://s3");
+      const key = decodeURIComponent(url.pathname.replace("/backups/", ""));
+      if (refuse) return res.writeHead(403).end("<Error><Code>AccessDenied</Code><Message>no</Message></Error>");
+      if (req.method === "PUT") objects.set(key, Buffer.concat(chunks));
+      if (req.method === "DELETE") objects.delete(key);
+      if (req.method === "HEAD") return res.writeHead(200, { "Content-Length": objects.get(key)!.length }).end();
+      res.end(req.method === "GET" ? `<R>${[...objects.keys()].filter((k) => k.startsWith(url.searchParams.get("prefix")!)).map((k) => `<Key>${k}</Key>`).join("")}</R>` : undefined);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const env = { ...process.env, BACKUP_S3_ENDPOINT: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, BACKUP_S3_BUCKET: "backups", BACKUP_S3_PREFIX: "site", BACKUP_S3_KEEP: "1", BACKUP_S3_ACCESS_KEY_ID: "id", BACKUP_S3_SECRET_ACCESS_KEY: "top-secret" };
+    const go = () => run(process.execPath, ["--import", "tsx", "scripts/db-backup.ts", "--dir", own], { env });
+    const last = async () => (await withAdmin((tx) => backupState(tx))).last!;
+    try {
+      const { stdout } = await go();
+      const [file] = readdirSync(own);
+      expect(stdout).toContain(`copied to backups/site/${file} (1 backup(s) there)`);
+      expect([...objects.keys()].sort()).toEqual([`site/${file}`, "site/zhilecto-notes.txt"].sort());
+      expect(objects.get(`site/${file}`)!.equals(readFileSync(path.join(own, file)))).toBe(true);
+      expect(await last()).toMatchObject({ ok: true, detail: { file, remote: { bucket: "backups", key: `site/${file}`, kept: 1 } } });
+
+      refuse = true;
+      const failed = await go().then(() => null, (e: { stdout: string; stderr: string }) => e);
+      expect(failed?.stderr).toMatch(/backup failed: the backup is on this machine only.*AccessDenied/);
+      expect(`${failed?.stderr}${failed?.stdout}`).not.toContain("top-secret");
+      expect(readdirSync(own)).toHaveLength(2);
+      // The page shows the failure, and the last backup that was complete.
+      expect(await last()).toMatchObject({ ok: false, error: expect.stringContaining("AccessDenied"), detail: { file } });
+    } finally {
+      server.close();
+      rmSync(own, { recursive: true, force: true });
+    }
   });
 
   it("fails without leaving a file behind", async () => {

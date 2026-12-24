@@ -622,9 +622,13 @@
     function describe(e) {
       if (!(e instanceof Error)) return `Uncaught ${typeof e === "string" ? quote(e) : inspect(e)}`;
       const text = `${Error.prototype.toString.call(e)}${e.message.startsWith("Maximum call stack") || e.message === "too much recursion" ? "（递归太深，检查终止条件）" : ""}`;
-      for (const [, n] of String(e.stack || "").matchAll(/main\.js:(\d+)(?::\d+)?/g)) {
+      const stack = String(e.stack || "");
+      const found = [...stack.matchAll(/main\.js:(\d+)(?::\d+)?/g)].map((m) => m[1]);
+      // Safari's stack names no file or line for code made with Function ("main@"); the error itself has the line it was made on.
+      if (!found.length && typeof e.line === "number" && stack.split("\n").find((f) => !f.endsWith("@[native code]"))?.endsWith("@")) found.push(e.line);
+      for (const n of found) {
         const line = Number(n) - 2;
-        if (line > 0 && (!ownLines || line <= ownLines)) return `${text}（第 ${line} 行）`;
+        if (line > 0 && line <= (ownLines || code.split("\n").length)) return `${text}（第 ${line} 行）`;
       }
       return text;
     }

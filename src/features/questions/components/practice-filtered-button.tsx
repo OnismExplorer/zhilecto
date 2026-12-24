@@ -1,6 +1,6 @@
 "use client";
 
-import { Play } from "lucide-react";
+import { Headphones, Play } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -46,6 +46,10 @@ export function PracticeFilteredButton({ params, filtered, label }: { params: Re
               </Button>
             ))}
           </div>
+          <Link href={`/listen?${new URLSearchParams(Object.keys(params).length ? params : { from: "all" })}`} className={buttonClass("ghost", "sm", "mt-2 w-full")}>
+            <Headphones className="size-4" aria-hidden="true" />
+            不看屏幕，听这些题
+          </Link>
           {error && <p className="mt-3 text-sm text-again">{error}</p>}
           {conflictId && (
             <Alert

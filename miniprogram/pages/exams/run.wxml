@@ -7,6 +7,10 @@
       <view class="row spread"><text class="subheading">答题卡</text><text wx:if="{{exam.autoSubmitted}}" class="muted">已自动交卷</text></view>
       <view class="row wrap"><button wx:for="{{tiles}}" wx:key="id" class="chip {{index === position ? 'selected' : item.answered ? '' : 'outline'}}" data-index="{{index}}" bindtap="go" disabled="{{busy}}">{{index + 1}}{{item.flagged ? ' ⚑' : ''}}</button></view>
     </view>
+    <view wx:if="{{judging}}" class="card stack">
+      <view class="subheading">{{judgeText}}</view>
+      <view class="muted">已经交卷了，可以先离开，稍后回来看结果。</view>
+    </view>
     <view wx:if="{{current}}" class="card stack">
       <view class="row spread"><text class="muted">{{labels[current.type]}} · {{position + 1}} / {{count}}</text>
         <button wx:if="{{exam.status === 'active'}}" class="chip outline" bindtap="flag" disabled="{{busy}}">{{current.flagged ? '取消标记' : '标记待查'}}</button>
@@ -17,9 +21,9 @@
       <view wx:if="{{exam.status === 'active' && scheduled}}" class="muted" bindtap="retrySave">待保存 · 点击重试</view>
     </view>
     <view wx:if="{{exam.status === 'submitted' && current}}" class="card stack">
-      <view class="heading">{{current.score === null ? '待自评' : current.score === 1 ? '答对了' : current.score > 0 ? '部分正确' : '未得分'}}</view>
+      <view class="heading">{{current.score === null && judging && current.type === 'coding' ? '判题中' : current.score === null ? '待自评' : current.score === 1 ? '答对了' : current.score > 0 ? '部分正确' : '未得分'}}</view>
       <md-view source="{{current.answerMd}}" /><md-view wx:if="{{current.keyPointsMd}}" source="{{current.keyPointsMd}}" /><md-view wx:if="{{current.pitfallsMd}}" source="{{current.pitfallsMd}}" />
-      <view wx:if="{{current.type === 'essay' || current.type === 'coding'}}" class="row">
+      <view wx:if="{{current.type === 'essay' || (current.type === 'coding' && !(judging && current.score === null))}}" class="row">
         <button wx:for="{{ratingOptions}}" wx:key="id" class="button grow {{current.selfRating === item.id ? 'selected' : ''}}" data-rating="{{item.id}}" bindtap="rate" disabled="{{busy}}">{{item.name}}</button>
       </view>
       <navigator wx:for="{{current.knowledge}}" wx:key="id" class="list-line spread" url="/pages/detail/index?kind=knowledge&id={{item.id}}"><text>{{item.title}}</text><text>›</text></navigator>

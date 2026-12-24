@@ -19,10 +19,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { useUser } from "@/components/shell/user-context";
 import { clearDraft, draftKey, readDraft, writeDraft } from "@/lib/drafts";
 import { isAnswered, optionLetter, TYPE_LABEL, type Response } from "@/lib/question-types";
-import { callJudge, progressText } from "@/lib/judge/client";
+import { progressText } from "@/lib/judge/client";
 import { callAction } from "@/lib/result";
 import { DIFFICULTY_LABEL } from "@/lib/validation/schemas";
-import { examBrowserAnswersAction, examBrowserCasesAction, saveExamAnswerAction } from "../actions";
+import { examBrowserAnswersAction, examBrowserCasesAction, saveExamAnswerAction, submitExamAction } from "../actions";
 import type { BrowserJudged } from "../service";
 import type { CodingLanguage } from "@/lib/question-types";
 import type { ExamQuestionView } from "../service";
@@ -208,9 +208,8 @@ export function ExamRunner({ exam, judge }: Props) {
         await flush();
         const judged = await judgeInBrowser(exam.id, items, responsesRef.current, setJudging);
         setJudging(null);
-        // The judge service grades the rest of the coding answers now, and says how far it is.
-        const res = await callJudge("exam-submit", { examId: exam.id, timeUp: auto, judged }, { onProgress: (p) => setJudging(progressText(p)) });
-        setJudging(null);
+        // The judge service goes over the rest of the coding answers afterwards; the result page says how far it is.
+        const res = await callAction(() => submitExamAction(exam.id, auto, judged));
         if (res.ok || (res.code === "CONFLICT" && res.reason === "EXAM_CLOSED")) {
           closed.current = true;
           clearDraft(backupKey);
@@ -531,7 +530,7 @@ export function ExamRunner({ exam, judge }: Props) {
             {flaggedCount > 0 && `，有 ${flaggedCount} 道标记了待检查`}
             ，交卷后立即判分并显示解析
             {essayCount > 0 && `；其中 ${essayCount} 道问答题要你对照参考答案自评，自评后才计入得分`}
-            {codingCount > 0 && `；编程题按测试用例评测，没有测试用例的同样需要自评`}
+            {codingCount > 0 && `；编程题交卷后按测试用例评测，可以关掉页面等结果，没有测试用例的需要自评`}
           </>
         }
         footer={

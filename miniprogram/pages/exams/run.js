@@ -8,6 +8,7 @@ Page({
   data: { busy: false, error: "", count: 0, current: null, position: 0, labels, ratingOptions: Object.entries(ratings).map(([id, name]) => ({ id, name })) },
   onLoad({ id }) { this.setData({ id }); },
   onShow() {
+    this.away = false;
     if (requireLogin()) this.reload();
     this.clock = setInterval(() => this.tick(), 1000);
   },
@@ -15,8 +16,10 @@ Page({
   // Leaving within the save delay must not drop the last answer: it is kept and sent now.
   onUnload() { this.unloaded = true; this.leave(); },
   leave() {
+    this.away = true;
     clearInterval(this.clock);
     clearTimeout(this.saveTimer);
+    clearTimeout(this.judgeTimer);
     this.persist();
     void this.flush().catch(() => {});
   },
@@ -40,6 +43,17 @@ Page({
     });
     this.showItem(position);
     this.tick();
+    this.watchJudge();
+  },
+  /** Coding answers are judged after handing in: how far that is, until the results are there. */
+  watchJudge() {
+    clearTimeout(this.judgeTimer);
+    const { judging } = this.data.exam;
+    const running = !!judging && !judging.stopped;
+    this.setData({ judging: running, judgeText: running
+      ? "正在评测编程题" + (judging.answers > 1 ? " " + judging.answer + " / " + judging.answers : "") + (judging.total > 1 ? " · 用例 " + judging.done + " / " + judging.total : "") + "…"
+      : "" });
+    if (running && !this.away) this.judgeTimer = setTimeout(() => this.loadExam().catch(() => this.watchJudge()), 3000);
   },
   showItem(position) {
     const current = this.items[position];

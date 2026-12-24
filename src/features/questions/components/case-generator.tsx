@@ -3,30 +3,28 @@
 import { clsx } from "clsx";
 import { CircleStop, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { CodeEditor } from "@/components/code/code-editor";
+import { ProgramEditor } from "@/components/code/program-editor";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/choice";
 import { Dialog } from "@/components/ui/dialog";
 import { Pagination } from "@/components/ui/pagination";
-import { Select } from "@/components/ui/select";
-import { referenceCode } from "@/lib/coding-case-files";
-import { BROWSER_LANGUAGES, LANGUAGE_LABEL, LANGUAGE_TEMPLATE, languagesFor } from "@/lib/coding-languages";
-import { CODING_LIMITS, maxTimeouts, nextInputs, programOutput, TIMEOUTS_USED_UP, VERDICT_LABEL, type CodingStyle } from "@/lib/coding-task";
-import { supportsFunctionStyle, withFunctionHarness } from "@/lib/coding-function";
+import { answerCode, referenceCode } from "@/lib/coding-case-files";
+import { BROWSER_LANGUAGES, languagesFor, starterFor } from "@/lib/coding-languages";
+import { CODING_LIMITS, VERDICT_LABEL, type CodingStyle } from "@/lib/coding-task";
+import { supportsFunctionStyle } from "@/lib/coding-function";
 import { CODING_LANGUAGES, type CodingLanguage } from "@/lib/question-types";
-import { callAction } from "@/lib/result";
-import { executeCasesAction } from "../actions";
 import type { CaseKind, CaseRow } from "../case-list";
+import { EXEC_LABEL, runProgram, type Program, type ProgramRun, type Runtime } from "../run-programs";
 
-export type GeneratorCode = { language: CodingLanguage; code: string };
-type Runtime = "browser" | "server";
 type Outcome = { row: CaseRow; ok: boolean; output: string; message?: string; label: string };
-
-const EXEC_LABEL = { CE: VERDICT_LABEL.CE, RE: VERDICT_LABEL.RE, TLE: VERDICT_LABEL.TLE, OLE: VERDICT_LABEL.OLE, NOT_UTF8: "非文本输出" } as const;
 
 /** Languages a reference solution can run in: the browser's, plus the judge service's. */
 export const runnableLanguages = (judgeLanguages: readonly string[]) => CODING_LANGUAGES.filter((l) => BROWSER_LANGUAGES.includes(l) || judgeLanguages.includes(l));
+
+/** Languages a reference solution to a question of this style can run in (SQL only in the browser's sandbox). */
+export const referenceLanguages = (style: CodingStyle, judgeLanguages: readonly string[]) =>
+  runnableLanguages(style === "stdio" ? judgeLanguages : style === "function" ? judgeLanguages.filter(supportsFunctionStyle) : []).filter((l) => languagesFor(style, CODING_LANGUAGES).includes(l) && (style === "sql" || l !== "sql"));
 
 /** Rows of the result table: a page of them, those that need a look first. */
 const PAGE = 10;
@@ -57,8 +55,8 @@ export function CaseGenerator({
   onClose: () => void;
   rows: CaseRow[];
   /** Kept by the parent so the code survives closing the dialog. */
-  code: GeneratorCode | null;
-  onCode: (c: GeneratorCode) => void;
+  code: Program | null;
+  onCode: (c: Program) => void;
   language: CodingLanguage;
   style?: CodingStyle;
   sqlOrdered?: boolean;
@@ -69,8 +67,7 @@ export function CaseGenerator({
   judgeLanguages: readonly string[];
   onApply: (updates: { kind: CaseKind; index: number; expected: string }[]) => void;
 }) {
-  // SQL runs only in the browser's sandbox; a function runs in the languages that can call it.
-  const languages = runnableLanguages(style === "stdio" ? judgeLanguages : style === "function" ? judgeLanguages.filter(supportsFunctionStyle) : []).filter((l) => languagesFor(style, CODING_LANGUAGES).includes(l) && (style === "sql" || l !== "sql"));
+  const languages = referenceLanguages(style, judgeLanguages);
   const current = code ?? referenceCode(answerMd, language, languages);
   const inBrowser = BROWSER_LANGUAGES.includes(current.language);
   const onServer = judgeLanguages.includes(current.language);
@@ -87,9 +84,9 @@ export function CaseGenerator({
   const running = useRef<AbortController | null>(null);
   useEffect(() => () => running.current?.abort(), []);
   const targets = scope === "empty" && empty.length ? empty : rows;
-  const set = (next: GeneratorCode) => (onCode(next), setOutcomes(null));
+  const set = (next: Program) => (onCode(next), setOutcomes(null));
 
-  const outcome = (row: CaseRow, ok: boolean, output: string, label: string, message?: string): Outcome => {
+  const outcome = (row: CaseRow, { ok, output, label, message }: ProgramRun): Outcome => {
     const tooLong = ok && output.length > CODING_LIMITS.caseChars;
     return {
       row,
@@ -100,48 +97,15 @@ export function CaseGenerator({
     };
   };
 
-  const runInBrowserTargets = async (signal: AbortSignal) => {
-    const { prepareRuntime, runInBrowser } = await import("@/components/code/browser-runner");
-    await prepareRuntime(current.language, signal);
-    setProgress({ done: 0, total: targets.length, loading: false });
-    const runs = await runInBrowser(current.language, current.code, targets.map((r) => r.c), { timeLimitMs, style, sqlOrdered, judge: false, signal, onProgress: (done) => setProgress({ done, total: targets.length, loading: false }) });
-    // AC / WA only compare with the old output: either way the program ran.
-    return runs.map((r, i) => outcome(targets[i], r.verdict === "AC" || r.verdict === "WA", r.stdout, VERDICT_LABEL[r.verdict], r.message));
-  };
-
-  const runOnServer = async (signal: AbortSignal) => {
-    const out: Outcome[] = [];
-    const program = style === "function" ? withFunctionHarness(current.language, current.code, "server") : current.code;
-    const stdins = targets.map((r) => r.c.stdin);
-    let timeouts = 0;
-    // The service answers with as many as it got to in a few seconds, and is asked again for the rest.
-    while (out.length < targets.length) {
-      const res = await callAction(() => executeCasesAction({ language: current.language, code: program, stdins: nextInputs(stdins, out.length), timeLimitMs, memoryLimitMb }));
-      signal.throwIfAborted();
-      if (!res.ok) throw new Error(res.message);
-      for (const r of res.data.results) {
-        const row = targets[out.length];
-        const shown = programOutput(r.stdout ?? "", style);
-        if (r.verdict === "TLE") timeouts++;
-        out.push(r.verdict === "OK" && shown.returned ? outcome(row, true, shown.output, "") : outcome(row, false, "", r.verdict === "OK" ? VERDICT_LABEL.RE : EXEC_LABEL[r.verdict], r.verdict === "OK" ? "函数没有返回结果" : r.message || EXEC_LABEL[r.verdict]));
-      }
-      // The rest cannot differ, or is not worth waiting for.
-      const last = out[out.length - 1];
-      const stop = out[0].label === EXEC_LABEL.CE ? out[0].message : timeouts >= 3 && timeouts === out.length ? "前面的用例都超时，没有再运行这个用例" : timeouts >= maxTimeouts(timeLimitMs) ? TIMEOUTS_USED_UP : null;
-      if (stop) for (const row of targets.slice(out.length)) out.push({ ...last, row, message: stop });
-      setProgress({ done: out.length, total: targets.length, loading: false });
-    }
-    return out;
-  };
-
   const run = async () => {
     setFailure(null);
     setOutcomes(null);
     setPage(1);
-    setProgress({ done: 0, total: targets.length, loading: runtime === "browser" && current.language === "python" });
+    setProgress({ done: 0, total: targets.length, loading: false });
     const { signal } = (running.current = new AbortController());
     try {
-      setOutcomes(runtime === "server" ? await runOnServer(signal) : await runInBrowserTargets(signal));
+      const runs = await runProgram(current, targets.map((r) => r.c.stdin), { runtime, style, sqlOrdered, timeLimitMs, memoryLimitMb, signal, onProgress: (p) => setProgress({ ...p, total: targets.length }) });
+      setOutcomes(runs.map((r, i) => outcome(targets[i], r)));
     } catch (e) {
       if (!signal.aborted) setFailure(e instanceof Error ? e.message : String(e));
     } finally {
@@ -181,29 +145,7 @@ export function CaseGenerator({
       }
     >
       <div className="space-y-4">
-        <div className="overflow-hidden rounded-2xl border border-line-strong bg-code-bg shadow-soft">
-          <div className="flex flex-wrap items-center gap-2 border-b border-white/8 px-2 py-1.5">
-            <Select
-              aria-label="参考解答语言"
-              value={current.language}
-              disabled={busy}
-              onChange={(e) => {
-                const next = e.target.value as CodingLanguage;
-                const fromAnswer = referenceCode(answerMd, next, [next]);
-                set({ language: next, code: fromAnswer.language === next ? fromAnswer.code : LANGUAGE_TEMPLATE[next] });
-              }}
-              className="zl-field-code h-8! w-36! rounded-lg! px-2.5! text-meta!"
-            >
-              {languages.map((l) => (
-                <option key={l} value={l}>
-                  {LANGUAGE_LABEL[l]}
-                </option>
-              ))}
-            </Select>
-            <span className="min-w-0 flex-1 truncate text-xs text-white/45">参考解答 · 从标准输入读取，向标准输出打印</span>
-          </div>
-          <CodeEditor id="generator-code" ariaLabel="参考解答代码" value={current.code} onChange={(c) => set({ ...current, code: c })} language={current.language} readOnly={busy} onSubmit={() => void run()} className="max-h-[40vh] min-h-48 overflow-auto" />
-        </div>
+        <ProgramEditor id="generator-code" label="参考解答" note="参考解答 · 从标准输入读取，向标准输出打印" value={current} languages={languages} onChange={set} starter={(l) => answerCode(answerMd, [l])?.code ?? starterFor(l, { language: l, starter: "", style })} readOnly={busy} onRun={() => void run()} />
 
         <div className="flex flex-wrap items-center gap-3">
           {empty.length > 0 && empty.length < rows.length && (

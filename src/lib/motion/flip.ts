@@ -3,6 +3,19 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { animateSpring } from "./spring";
 
+/** Where a child sits in the container, at rest: transforms (a dialog growing as it opens, a glide under way) do not count. */
+function placeIn(container: HTMLElement, child: HTMLElement) {
+  let x = 0;
+  let y = 0;
+  let at: HTMLElement | null = child;
+  while (at && at !== container && at !== container.offsetParent) {
+    x += at.offsetLeft;
+    y += at.offsetTop;
+    at = at.offsetParent as HTMLElement | null;
+  }
+  return at === container ? { x, y } : { x: x - container.offsetLeft, y: y - container.offsetTop };
+}
+
 /**
  * FLIP layout animation: children marked `data-flip="<key>"` glide from where they were to their
  * new place whenever `order` changes (options returning to their authored order, chips closing
@@ -15,13 +28,11 @@ export function useFlip(container: RefObject<HTMLElement | null>, order: string,
   useLayoutEffect(() => {
     const el = container.current;
     if (!el) return;
-    const box = el.getBoundingClientRect();
     const next = new Map<string, { x: number; y: number }>();
     let moved = 0;
     for (const child of el.querySelectorAll<HTMLElement>("[data-flip]")) {
       const key = child.dataset.flip!;
-      const r = child.getBoundingClientRect();
-      const at = { x: r.left - box.left, y: r.top - box.top };
+      const at = placeIn(el, child);
       next.set(key, at);
       if (!offsets.current) continue;
       const before = offsets.current.get(key);

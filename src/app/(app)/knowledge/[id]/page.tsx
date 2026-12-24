@@ -7,6 +7,7 @@ import { mdToPlain } from "@/lib/plain-text";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { extractHeadings, Markdown } from "@/components/markdown";
+import { SpeakButton } from "@/components/speech/speak-button";
 import { Alert } from "@/components/ui/alert";
 import { buttonClass } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/session";
@@ -84,6 +85,7 @@ export default async function KnowledgeDetailPage({ params, searchParams }: Page
               编辑
             </Link>
             <StarButton kind="knowledge" id={k.id} starred={!!k.starredAt} />
+            <SpeakButton text={[k.title, k.summary, k.bodyMd].filter(Boolean).join("\n\n")} label="朗读正文" className="min-h-11" />
             <KnowledgeArchiveButton knowledgeId={k.id} archived={!!k.archivedAt} />
             <TrashButton kind="knowledge" id={k.id} back="/knowledge" />
           </div>}

@@ -11,7 +11,9 @@
  *
  * Every backup is checked before it counts (integrity_check / pg_restore --list / the dump's
  * completion line), written under a temporary name and renamed when done, so a failed run never
- * leaves a file that looks complete. Then only the newest BACKUP_KEEP backups are kept. Passwords
+ * leaves a file that looks complete. Then only the newest BACKUP_KEEP backups are kept. With
+ * BACKUP_S3_* set, the backup is also copied to S3-compatible storage, which keeps its newest
+ * BACKUP_S3_KEEP; when that fails, the local backup stays and the run counts as failed. Passwords
  * reach pg_dump / mysqldump through the environment, never the command line. Schedule it with
  * cron or a systemd timer (see docs/DEPLOYMENT.md → 备份与恢复).
  */
@@ -23,6 +25,7 @@ import { parseArgs } from "node:util";
 import { createGzip, gunzipSync } from "node:zlib";
 import { closeDb, configuredDialect } from "../src/lib/db/core";
 import { BACKUP_JOB, recordJob } from "../src/features/system/jobs";
+import { backupStorage, s3Client } from "../src/lib/s3";
 
 const NAME = /^zhilecto-(sqlite|postgres|mysql)-\d{8}-\d{6}-\d{3}\.(db\.gz|dump|sql\.gz)$/;
 
@@ -115,10 +118,29 @@ async function mysqlBackup(target: string) {
   if (!/-- Dump completed/.test(gunzipSync(readFileSync(partial)).subarray(-300).toString("utf8"))) throw new Error("the dump is incomplete");
 }
 
+/** The backups among these file names beyond the newest `keep`, by the time in the name (the site may have changed its database). */
+export function outdated(names: string[], keep: number): string[] {
+  const time = (f: string) => /\d{8}-\d{6}-\d{3}/.exec(f)![0];
+  return names.filter((f) => NAME.test(f)).sort((a, b) => (time(a) < time(b) ? 1 : time(a) > time(b) ? -1 : 0)).slice(keep);
+}
+
+/** Copies a backup to the configured storage and deletes the oldest there. Null: none is configured. */
+async function copyToStorage(file: string): Promise<{ bucket: string; key: string; kept: number } | null> {
+  const storage = backupStorage();
+  if (!storage) return null;
+  const s3 = s3Client(storage);
+  const key = storage.prefix + path.basename(file);
+  await s3.putFile(key, file);
+  // Only this script's own files right under the prefix.
+  const names = (await s3.list(`${storage.prefix}zhilecto-`)).map((k) => k.slice(storage.prefix.length)).filter((f) => NAME.test(f));
+  const old = storage.keep ? outdated(names, storage.keep) : [];
+  for (const f of old) await s3.remove(storage.prefix + f);
+  return { bucket: storage.bucket, key, kept: names.length - old.length };
+}
+
 /** Deletes all but the newest `keep` backups in `dir` (only files this script names). */
 export function rotate(dir: string, keep: number) {
-  const files = readdirSync(dir).filter((f) => NAME.test(f)).sort().reverse();
-  const removed = files.slice(keep);
+  const removed = outdated(readdirSync(dir), keep);
   for (const f of removed) rmSync(path.join(dir, f), { force: true });
   return removed;
 }
@@ -164,7 +186,16 @@ async function main() {
   console.log(`backup written: ${target} (${(size / 1024 / 1024).toFixed(2)} MB)`);
   const removed = rotate(dir, keep);
   if (removed.length) console.log(`removed ${removed.length} older backup(s), keeping ${keep}`);
-  await note(startedAt, { detail: { file: path.basename(target), size, kept: readdirSync(dir).filter((f) => NAME.test(f)).length } });
+  let remote: Awaited<ReturnType<typeof copyToStorage>>;
+  try {
+    remote = await copyToStorage(target);
+  } catch (err) {
+    const error = new Error(`the backup is on this machine only, it could not be copied to the storage: ${err instanceof Error ? err.message : err}`);
+    await note(startedAt, { error });
+    throw error;
+  }
+  if (remote) console.log(`copied to ${remote.bucket}/${remote.key} (${remote.kept} backup(s) there)`);
+  await note(startedAt, { detail: { ...(remote ? { remote } : {}), file: path.basename(target), size, kept: readdirSync(dir).filter((f) => NAME.test(f)).length } });
 }
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("db-backup.ts")) {

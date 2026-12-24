@@ -43,14 +43,18 @@ export function startOfLocalDay(now: Date, tz: string): Date {
   return new Date(guess);
 }
 
-/** The UTC instant at which local calendar day `key` ("2026-10-25") begins in `tz`. */
-export function localMidnight(key: string, tz: string): Date {
+/** The UTC instant at which the clocks in `tz` show `time` ("20:30") on calendar day `key` ("2026-10-25"). */
+export function localTime(key: string, time: string, tz: string): Date {
   const [y, m, d] = key.split("-").map(Number);
-  const midnightAsUtc = Date.UTC(y, m - 1, d);
-  let guess = midnightAsUtc - timeZoneOffsetMs(new Date(midnightAsUtc), tz);
-  guess = midnightAsUtc - timeZoneOffsetMs(new Date(guess), tz);
+  const [hour, minute] = time.split(":").map(Number);
+  const asUtc = Date.UTC(y, m - 1, d, hour, minute);
+  let guess = asUtc - timeZoneOffsetMs(new Date(asUtc), tz);
+  guess = asUtc - timeZoneOffsetMs(new Date(guess), tz);
   return new Date(guess);
 }
+
+/** The UTC instant at which local calendar day `key` ("2026-10-25") begins in `tz`. */
+export const localMidnight = (key: string, tz: string): Date => localTime(key, "00:00", tz);
 
 /** The UTC instant at which the local calendar day after the one containing `now` begins in `tz`. */
 export function startOfNextLocalDay(now: Date, tz: string): Date {

@@ -4,6 +4,7 @@ import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import { parseReading, READING_COOKIE } from "@/lib/reading";
 import { requireUser } from "@/lib/auth/session";
 import { ReadingSettings } from "@/features/settings/components/reading-settings";
+import { SpeechSettings } from "@/features/settings/components/speech-settings";
 import { ThemeSelect } from "@/features/settings/components/theme-select";
 import { DockSetting } from "@/features/settings/components/dock-setting";
 import { ResetTours } from "@/features/onboarding/components/reset-tours";
@@ -31,6 +32,11 @@ export default async function AppearanceSettingsPage() {
         <h2 className="zl-section-title font-semibold">阅读</h2>
         <p className="mt-1 mb-5 text-sm text-ink-3">调整题目、答案与知识正文的阅读方式。仅对这台设备生效。</p>
         <ReadingSettings initial={parseReading(jar.get(READING_COOKIE)?.value)} />
+      </section>
+      <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6" id="speech">
+        <h2 className="zl-section-title font-semibold">朗读</h2>
+        <p className="mt-1 mb-5 text-sm text-ink-3">题目、答案、知识正文和听题时用的声音，由浏览器和系统提供。仅对这台设备生效。</p>
+        <SpeechSettings />
       </section>
       <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6" id="guides">
         <h2 className="zl-section-title font-semibold">新手指引</h2>

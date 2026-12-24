@@ -115,7 +115,8 @@ test("code in the runners cannot reach the site or its storage", async ({ page }
   const probe = `let o=globalThis,found=[];while(o){for(const n of ["fetch","XMLHttpRequest","WebSocket","Worker","importScripts","indexedDB","caches"]){const d=Object.getOwnPropertyDescriptor(o,n);if(d&&(d.value||d.get))found.push(n)}o=Object.getPrototypeOf(o)}console.log("found:"+found.join())`;
   const [names, imported] = await inRunner(page, "js", [
     { code: probe, stdin: "" },
-    { code: `eval('import("'+location.origin+'/api/probe")').then(()=>console.log("loaded"),()=>console.log("blocked"))`, stdin: "" },
+    // The timer keeps the program going until the browser has answered; nothing else would.
+    { code: `const wait=setInterval(()=>{},20);eval('import("'+location.origin+'/api/probe")').then(()=>console.log("loaded"),()=>console.log("blocked")).then(()=>clearInterval(wait))`, stdin: "" },
   ]);
   expect(names.stdout).toBe("found:\n");
   expect(imported.stdout).toBe("blocked\n");

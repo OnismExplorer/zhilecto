@@ -72,7 +72,7 @@ export default async function ExamsPage() {
         done.length > 0 && (
           <ul data-glide-list className="zl-tiles mt-6 rounded-2xl border border-line bg-surface shadow-soft @5xl/page:grid-cols-2">
             {done.map((e) => {
-              const pct = e.scored ? Math.round((e.scoreSum / e.scored) * 100) : null;
+              const pct = e.scored && !(e.judging && !e.judging.stopped) ? Math.round((e.scoreSum / e.scored) * 100) : null;
               const pendingRatings = e.total - e.scored;
               return (
                 <li key={e.id} className="flex items-center gap-2 pr-2">
@@ -98,7 +98,7 @@ export default async function ExamsPage() {
                           </span>
                         )}
                         {e.autoSubmitted && <Badge tone="outline">到时自动交卷</Badge>}
-                        {e.status === "submitted" && pendingRatings > 0 && <Badge tone="pine">{pendingRatings} 道待自评</Badge>}
+                        {e.judging && !e.judging.stopped ? <Badge tone="pine">编程题判题中</Badge> : pendingRatings > 0 && <Badge tone="pine">{pendingRatings} 道待自评</Badge>}
                       </span>
                     </span>
                   </Link>

@@ -93,7 +93,8 @@ export type EditorHandle = {
   setValue(value: string): void;
   setLanguage(language: CodingLanguage): Promise<void>;
   setReadOnly(readOnly: boolean): void;
-  focus(): void;
+  /** With the given selection, or the one it has. */
+  focus(at?: { from: number; to: number }): void;
   destroy(): void;
 };
 
@@ -167,7 +168,9 @@ export async function createEditor(
     setReadOnly(value) {
       view.dispatch({ effects: readOnly.reconfigure(EditorState.readOnly.of(value)) });
     },
-    focus() {
+    focus(at) {
+      const max = view.state.doc.length;
+      if (at) view.dispatch({ selection: { anchor: Math.min(at.from, max), head: Math.min(at.to, max) }, scrollIntoView: true });
       view.focus();
     },
     destroy() {

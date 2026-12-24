@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { withUser } from "@/lib/db";
 import { setJudgeForTesting, type ExecuteRequest, type ExecuteResult } from "@/lib/judge";
-import { watchJudge, withJudgeDetail, type JudgeProgress } from "@/lib/judge/progress";
+import { watchJudge, type JudgeProgress } from "@/lib/judge/progress";
 import { casesBytes, CODING_LIMITS, type CodingCase } from "@/lib/coding-task";
 import { questionInput } from "@/lib/validation/schemas";
 import { createQuestion, getEditableQuestion, getQuestion, updateQuestion } from "@/features/questions/service";
 import { listRevisions } from "@/features/revisions/service";
 import { restoreQuestionRevision } from "@/features/revisions/restore";
-import { judgePractice, judgeQuestionCode, questionCaseTotals, questionPracticeCases, runOnJudge } from "@/features/questions/coding-judge";
+import { judgePractice, questionCaseTotals, questionPracticeCases, runOnJudge } from "@/features/questions/coding-judge";
 import { createSession, openSessionView } from "@/features/practice/service";
 import { submitCode } from "@/features/practice/coding";
 import { examConfigSchema } from "@/features/exams/schemas";
@@ -144,14 +144,6 @@ describe("judging a thousand cases", () => {
     expect(requests).toHaveLength(2);
   });
 
-  it("says which answer of an exam it is at", async () => {
-    const { u, id } = await add();
-    judge(500, sum);
-    const seen: JudgeProgress[] = [];
-    await watchJudge({ report: (p) => seen.push(p) }, () => withJudgeDetail({ answer: 2, answers: 3 }, () => judgeQuestionCode(u, id, "code", "python")));
-    expect(seen.at(-1)).toEqual({ done: 1000, total: 1000, answer: 2, answers: 3 });
-  });
-
   it("records a practice result only when it covers the cases there are now", async () => {
     const { u, id } = await add();
     const { sessionId } = await withUser(u, (tx) => createSession(tx, u, "custom", [id], {}));
@@ -180,7 +172,9 @@ describe("an exam with a thousand cases", () => {
     expect(answer).toMatchObject({ id: itemId, caseTotal: 1000 });
     expect(answer).not.toHaveProperty("judgeCases");
     expect(await withUser(u, (tx) => codingAnswerCases(tx, examId, itemId))).toEqual([...samples, ...hidden]);
-    await withUser(u, (tx) => submitExam(tx, u, examId));
+    // Once graded they are not needed (or sent) any more.
+    await withUser(u, (tx) => submitExam(tx, u, examId, false, new Map([[itemId, { correct: true, score: 1 }]])));
+    expect(await withUser(u, (tx) => codingAnswers(tx, examId))).toEqual([]);
     expect(await withUser(u, (tx) => codingAnswerCases(tx, examId, itemId))).toEqual([]);
   });
 

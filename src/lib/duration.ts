@@ -15,3 +15,6 @@ export const describeDuration = (ms: number) => {
   if (m < 60) return `${m} 分 ${s % 60} 秒`;
   return `${Math.floor(m / 60)} 小时 ${m % 60} 分`;
 };
+
+/** A typical duration, without seconds once they no longer matter ("18 分钟"). */
+export const aboutDuration = (ms: number) => (ms < 600_000 ? describeDuration(ms) : ms < 3_600_000 ? `${Math.round(ms / 60_000)} 分钟` : describeDuration(Math.round(ms / 60_000) * 60_000));

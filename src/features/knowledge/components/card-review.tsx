@@ -4,6 +4,7 @@ import { ChevronDown, Eye, Layers } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "@/components/markdown";
+import { SpeakButton } from "@/components/speech/speak-button";
 import { RatingButtons } from "@/components/content/rating-buttons";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -143,6 +144,7 @@ export function CardReview({ cards: queue, timezone }: { cards: Card[]; timezone
         <div className="mb-3 flex flex-wrap gap-2">
           <Badge tone="pine">{card.topicName ?? "未分类"}</Badge>
           {card.isNew ? <Badge>新卡片</Badge> : <Badge>已复习 {card.reviewCount} 次</Badge>}
+          <SpeakButton key={revealed ? "text" : "title"} text={revealed ? [card.summary, card.bodyMd].filter(Boolean).join("\n\n") : card.title} label={revealed ? "朗读正文" : "朗读标题"} className="-my-1.5 ml-auto" />
         </div>
         <h1 className="text-2xl font-semibold leading-snug tracking-tight sm:text-display">{card.title}</h1>
         {!revealed && <p className="mt-4 text-body text-ink-3">先在心里说出它的要点，再展开核对。</p>}

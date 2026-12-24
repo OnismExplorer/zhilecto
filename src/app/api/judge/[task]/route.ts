@@ -1,4 +1,3 @@
-import { submitExamAction } from "@/features/exams/actions";
 import { runCodeAction, submitCodeAction } from "@/features/practice/actions";
 import { jsonError, sameOrigin } from "@/lib/http";
 import { watchJudge } from "@/lib/judge/progress";
@@ -10,12 +9,11 @@ import type { ActionResult } from "@/lib/result";
  * Actions that wait for the judge service, which may take minutes over a thousand cases: the same
  * functions the pages could call, answering with a stream that says how far the judge is (see
  * src/lib/judge/stream.ts). They check the session and the input themselves. Closing the connection
- * stops the judge, and records nothing; an exam is still handed in.
+ * stops the judge, and records nothing.
  */
 const TASKS = {
-  "practice-run": { run: runCodeAction, stoppable: true },
-  "practice-submit": { run: submitCodeAction, stoppable: true },
-  "exam-submit": { run: (input: { examId: string; timeUp?: boolean; judged?: unknown }) => submitExamAction(input.examId, input.timeUp, input.judged), stoppable: false },
+  "practice-run": runCodeAction,
+  "practice-submit": submitCodeAction,
 } as const;
 const BODY_LIMIT = 16 * 1024 * 1024;
 const KEEP_ALIVE_MS = 10_000;
@@ -49,8 +47,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/judg
       const line = (value: JudgeLine) => send(encodeLine(value));
       const alive = setInterval(() => send("\n"), KEEP_ALIVE_MS);
       try {
-        const run = task.run as (input: unknown) => Promise<ActionResult<unknown>>;
-        line({ result: await watchJudge({ report: (progress) => line({ progress }), ...(task.stoppable ? { signal: stopped.signal } : {}) }, () => run(input)) });
+        const run = task as (input: unknown) => Promise<ActionResult<unknown>>;
+        line({ result: await watchJudge({ report: (progress) => line({ progress }), signal: stopped.signal }, () => run(input)) });
       } finally {
         clearInterval(alive);
         request.signal.removeEventListener("abort", stop);

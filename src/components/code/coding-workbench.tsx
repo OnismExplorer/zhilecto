@@ -1,42 +1,34 @@
 "use client";
 
 import { clsx } from "clsx";
-import { CheckCircle2, CircleAlert, CircleStop, Play, RotateCcw, SquareTerminal, XCircle } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CheckCircle2, CircleAlert, CircleStop, Play, RotateCcw, SquareTerminal, Swords, XCircle } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/choice";
 import { Textarea } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useConfirm } from "@/components/ui/confirm";
 import { useOptionalUser } from "@/components/shell/user-context";
-import { BROWSER_LANGUAGES, judgeRoute, LANGUAGE_LABEL, languagesFor, starterFor, type JudgeMode } from "@/lib/coding-languages";
+import { BROWSER_LANGUAGES, judgeRoute, LANGUAGE_LABEL, languagesFor, SERVER_LANGUAGES, starterFor, type JudgeMode } from "@/lib/coding-languages";
 import { outputMatches, VERDICT_LABEL, type CodingCase, type Verdict } from "@/lib/coding-task";
 import { draftKey, readDraft, writeDraft } from "@/lib/drafts";
 import { CODING_LANGUAGES, type CodingKey, type CodingLanguage } from "@/lib/question-types";
+import { GENERATOR_LANGUAGES, generatorTemplate } from "@/lib/random-tests";
 import { callAction } from "@/lib/result";
 import { callJudge, progressText } from "@/lib/judge/client";
+import { runtimeFor } from "@/features/questions/run-programs";
 import { runCustomCodeAction, type runCodeAction } from "@/features/practice/actions";
 import { CodeEditor } from "./code-editor";
 import { runInBrowser, RunStopped } from "./browser-runner";
+import { StressTest, type StressProgram } from "./stress-test";
+import { useRunStop } from "./use-run-stop";
 import { CASE_LABELS, CaseResults, Output, OutputCompare, type CaseResult } from "./case-results";
 
-export { CaseResults, type CaseResult };
+export { CaseResults, useRunStop, type CaseResult };
 export type CodeValue = { code: string; language: CodingLanguage };
 export type JudgeSetup = { mode: JudgeMode; languages?: string[] };
 type CodingSetup = Pick<CodingKey, "language" | "starter"> & Partial<CodingKey>;
-
-/**
- * Stops browser runs: `start` gives a run its signal, `stop` ends it (also when the page is left,
- * so an endless loop does not go on in the background).
- */
-export function useRunStop() {
-  const current = useRef<AbortController | null>(null);
-  useEffect(() => () => current.current?.abort(), []);
-  return {
-    start: () => (current.current = new AbortController()).signal,
-    stop: () => current.current?.abort(),
-  };
-}
 
 /** What a run is doing, with a way to stop it (runs in the browser). */
 export function RunStatus({ text, onStop }: { text: string; onStop?: () => void }) {
@@ -95,6 +87,7 @@ export function CodingWorkbench({
   actions,
   resultsKey,
   reference,
+  stress = false,
   children,
 }: {
   idPrefix: string;
@@ -113,6 +106,8 @@ export function CodingWorkbench({
   resultsKey?: number;
   /** A reference solution (practice): custom input runs it too, to compare with. */
   reference?: CodeValue | null;
+  /** Offers 对拍: random inputs, compared with a program known to be right. */
+  stress?: boolean;
   children?: ReactNode;
 }) {
   const user = useOptionalUser();
@@ -120,7 +115,10 @@ export function CodingWorkbench({
   const [runs, setRuns] = useState<CaseResult[] | null>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
-  const [custom, setCustom] = useState(false);
+  // The panel open below the buttons; an input found by 对拍 is handed to 自定义输入 (`seq` starts it afresh).
+  const [panel, setPanel] = useState<"custom" | "stress" | null>(null);
+  const [handed, setHanded] = useState<{ input: string; seq: number } | null>(null);
+  const custom = panel === "custom";
   const run = useRunStop();
   const [seenKey, setSeenKey] = useState(resultsKey);
   if (seenKey !== resultsKey) {
@@ -133,6 +131,7 @@ export function CodingWorkbench({
   const route = judgeRouteOf(judge, value.language, coding);
   const canRun = !readOnly && samples.length > 0 && !!route;
   const canCustom = !readOnly && !!route && coding.comparison !== "checker";
+  const canStress = stress && !readOnly && !!route;
   const languages = languagesFor(style, CODING_LANGUAGES);
 
   function change(code: string) {
@@ -253,9 +252,15 @@ export function CodingWorkbench({
             </Button>
           )}
           {canCustom && (
-            <Button variant={custom ? "secondary" : "ghost"} className="max-sm:flex-1" onClick={() => setCustom((c) => !c)} aria-expanded={custom}>
+            <Button variant={custom ? "secondary" : "ghost"} className="max-sm:flex-1" onClick={() => setPanel(custom ? null : "custom")} aria-expanded={custom}>
               <SquareTerminal className="size-4" aria-hidden="true" />
               自定义输入
+            </Button>
+          )}
+          {canStress && (
+            <Button variant={panel === "stress" ? "secondary" : "ghost"} className="max-sm:flex-1" onClick={() => setPanel(panel === "stress" ? null : "stress")} aria-expanded={panel === "stress"}>
+              <Swords className="size-4" aria-hidden="true" />
+              对拍
             </Button>
           )}
           {actions}
@@ -271,7 +276,18 @@ export function CodingWorkbench({
         </p>
       )}
       {runs && <CaseResults title="样例运行结果" results={runs} style={style} anyAnswer={style === "stdio" && coding.comparison === "checker"} />}
-      {custom && canCustom && route && <CustomRun idPrefix={idPrefix} questionId={questionId} coding={coding} route={route} value={value} reference={reference} />}
+      {custom && canCustom && route && <CustomRun key={handed?.seq} start={handed?.input} idPrefix={idPrefix} questionId={questionId} coding={coding} route={route} value={value} reference={reference} />}
+      {panel === "stress" && canStress && (
+        <PracticeStress
+          idPrefix={idPrefix}
+          questionId={questionId}
+          coding={coding}
+          judge={judge!}
+          value={value}
+          reference={reference}
+          onInput={canCustom ? (input) => (setHanded((h) => ({ input, seq: (h?.seq ?? 0) + 1 })), setPanel("custom")) : undefined}
+        />
+      )}
       {children}
     </div>
   );
@@ -288,6 +304,7 @@ type CustomOutcome = { verdict: Verdict; output: string; logs?: string; message?
  * reference solution (practice), it runs too, and the two outputs are compared.
  */
 function CustomRun({
+  start,
   idPrefix,
   questionId,
   coding,
@@ -295,6 +312,8 @@ function CustomRun({
   value,
   reference,
 }: {
+  /** The input to begin with (the first sample's otherwise). */
+  start?: string;
   idPrefix: string;
   questionId: string;
   coding: Pick<CodingKey, "language" | "starter"> & Partial<CodingKey>;
@@ -304,7 +323,7 @@ function CustomRun({
 }) {
   const style = coding.style ?? "stdio";
   const labels = CASE_LABELS[style];
-  const [input, setInput] = useState(coding.samples?.[0]?.stdin ?? "");
+  const [input, setInput] = useState(start ?? coding.samples?.[0]?.stdin ?? "");
   const [busy, setBusy] = useState(false);
   const [mine, setMine] = useState<CustomOutcome | null>(null);
   const [theirs, setTheirs] = useState<CustomOutcome | null>(null);
@@ -386,6 +405,96 @@ function CustomRun({
           {mine.logs && <Output label="控制台" text={mine.logs} className="sm:col-span-2" />}
         </div>
       )}
+    </section>
+  );
+}
+
+type StressDraft = { generator: CodeValue; reference: CodeValue | null };
+
+/**
+ * 对拍 in practice: the learner's generator, and the reference solution (its code stays hidden) or
+ * a simple solution of their own, against the answer in the editor. Both programs are kept on this device.
+ */
+function PracticeStress({
+  idPrefix,
+  questionId,
+  coding,
+  judge,
+  value,
+  reference,
+  onInput,
+}: {
+  idPrefix: string;
+  questionId: string;
+  coding: CodingSetup;
+  judge: JudgeSetup;
+  value: CodeValue;
+  reference?: CodeValue | null;
+  onInput?: (input: string) => void;
+}) {
+  const user = useOptionalUser();
+  const style = coding.style ?? "stdio";
+  const sample = coding.samples?.[0]?.stdin;
+  const judgeLanguages = judge.mode === "server" ? (judge.languages ?? SERVER_LANGUAGES) : [];
+  const runnable = (l: CodingLanguage) => runtimeFor(l, judgeLanguages) !== null;
+  const generators = GENERATOR_LANGUAGES.filter(runnable);
+  const answers = languagesFor(style, CODING_LANGUAGES).filter((l) => (style === "sql" || l !== "sql") && runnable(l));
+  const key = user ? draftKey(user.id, `stress:${questionId}`) : null;
+  const [draft, setDraft] = useState<StressDraft>(() => {
+    const saved = key ? readDraft<StressDraft>(key)?.value : undefined;
+    const generator = generators.find((l) => l === value.language) ?? generators.find((l) => l === "python") ?? generators[0];
+    return saved ?? { generator: { language: generator, code: generatorTemplate(generator, style, sample) }, reference: null };
+  });
+  const [own, setOwn] = useState(!reference || !!draft.reference);
+  const save = (next: StressDraft) => (setDraft(next), key && writeDraft(key, next));
+  const starter = (l: CodingLanguage) => starterFor(l, { language: coding.language, starter: "", style: coding.style });
+  const mine = draft.reference ?? { language: answers.includes(value.language) ? value.language : answers[0], code: starter(answers.includes(value.language) ? value.language : answers[0]) };
+  const referenceProgram: StressProgram =
+    !own && reference
+      ? { value: reference, note: "用这道题的参考解对照，不显示它的代码。" }
+      : { value: mine, languages: answers, onChange: (p) => save({ ...draft, reference: p }), starter, note: "写一份简单、肯定正确的解法，慢一点没关系" };
+  return (
+    <section className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-soft" aria-label="对拍">
+      <div>
+        <h3 className="text-meta font-semibold tracking-wide text-ink-2">对拍</h3>
+        <p className="mt-1 text-sm text-ink-3">用随机数据反复比较你的代码和一份正确的解法，找出第一组结果不同的数据。不计入提交记录。</p>
+      </div>
+      <StressTest
+        idPrefix={`${idPrefix}-stress`}
+        generator={draft.generator}
+        generatorLanguages={generators}
+        onGenerator={(generator) => save({ ...draft, generator })}
+        reference={referenceProgram}
+        referenceChoice={
+          reference && (
+            <Segmented
+              aria-label="用什么对照"
+              size="sm"
+              value={own ? "own" : "reference"}
+              onChange={(v) => setOwn(v === "own")}
+              options={[
+                { value: "reference", label: "参考解" },
+                { value: "own", label: "自己写一份" },
+              ]}
+            />
+          )
+        }
+        subject={{ value, note: "就是上面编辑器里的代码，修改后可以直接再次对拍。" }}
+        rules={{ style, comparison: coding.comparison, checker: coding.checker, sqlOrdered: coding.sqlOrdered }}
+        sample={sample}
+        timeLimitMs={coding.timeLimitMs ?? 2000}
+        memoryLimitMb={coding.memoryLimitMb ?? 250}
+        judgeLanguages={judgeLanguages}
+        actions={
+          onInput &&
+          ((found) => (
+            <Button variant="secondary" size="sm" onClick={() => onInput(found.input)}>
+              <SquareTerminal className="size-4" aria-hidden="true" />
+              用这组数据调试
+            </Button>
+          ))
+        }
+      />
     </section>
   );
 }

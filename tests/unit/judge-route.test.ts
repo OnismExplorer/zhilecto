@@ -3,9 +3,7 @@ import { judgeWatcher } from "@/lib/judge/progress";
 import { judgeLines, type JudgeLine } from "@/lib/judge/stream";
 
 vi.mock("@/features/practice/actions", () => ({ runCodeAction: vi.fn(), submitCodeAction: vi.fn() }));
-vi.mock("@/features/exams/actions", () => ({ submitExamAction: vi.fn() }));
 const { runCodeAction, submitCodeAction } = await import("@/features/practice/actions");
-const { submitExamAction } = await import("@/features/exams/actions");
 const { POST } = await import("@/app/api/judge/[task]/route");
 
 const call = (task: string, body: unknown, init: RequestInit & { headers?: Record<string, string> } = {}) =>
@@ -39,26 +37,12 @@ describe("POST /api/judge/[task]", () => {
     expect(submitCodeAction).toHaveBeenCalledWith({ code: "x" });
   });
 
-  it("stops a practice run when its reader leaves, and lets an exam finish", async () => {
+  it("stops the judge when its reader leaves", async () => {
     let stopped = false;
     vi.mocked(runCodeAction).mockImplementation(() => forever().catch((e) => ((stopped = true), Promise.reject(e))));
     const run = await call("practice-run", {});
     await run.body!.cancel();
     await vi.waitFor(() => expect(stopped).toBe(true));
-
-    let finished = false, signal: AbortSignal | undefined;
-    vi.mocked(submitExamAction).mockImplementation(async () => {
-      signal = judgeWatcher()!.signal;
-      await new Promise((r) => setTimeout(r, 20));
-      judgeWatcher()!.report({ done: 1, total: 2 });
-      finished = true;
-      return { ok: true, data: { autoSubmitted: true } };
-    });
-    const exam = await call("exam-submit", { examId: "e", timeUp: true, judged: [1] });
-    await exam.body!.cancel();
-    await vi.waitFor(() => expect(finished).toBe(true));
-    expect(signal).toBeUndefined();
-    expect(submitExamAction).toHaveBeenCalledWith("e", true, [1]);
   });
 
   it("refuses other origins, unknown tasks and what is not JSON", async () => {

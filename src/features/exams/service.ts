@@ -23,7 +23,8 @@ import { inTopicTree, questionTags, type Tag } from "@/features/taxonomy/service
 import type { LabelColor } from "@/lib/taxonomy";
 import type { Fragment } from "@/lib/db/sql";
 import { TYPE_LABEL } from "@/lib/question-types";
-import type { ExamConfig } from "./schemas";
+import type { JudgeProgress } from "@/lib/judge/progress";
+import { weightedScore, type ExamConfig } from "./schemas";
 import { questionCaseTotals, type JudgeDetail } from "@/features/questions/coding-judge";
 import { settleChallenge } from "@/features/challenges/settle";
 
@@ -130,18 +131,33 @@ export type ExamSummary = {
   /** Sum of item scores, and how many items are scored (open questions wait for a self-rating). */
   scoreSum: number;
   scored: number;
+  /** The judge service is going over its coding answers. */
+  judging: ExamJudging | null;
 };
 
 export async function listExams(tx: Tx): Promise<ExamSummary[]> {
   const rows = await tx<ExamSummary[]>`
-    SELECT e.id, e.title, e.status, e.started_at, e.deadline_at, e.submitted_at, e.duration_seconds, e.auto_submitted, e.elapsed_ms,
+    SELECT e.id, e.title, e.status, e.started_at, e.deadline_at, e.submitted_at, e.duration_seconds, e.auto_submitted, e.elapsed_ms, e.judging,
       count(i.id) AS total, count(i.response) AS answered,
       COALESCE(sum(i.score), 0) AS score_sum, count(i.score) AS scored
     FROM exams e LEFT JOIN exam_items i ON i.exam_id = e.id
     WHERE ${tx.owner("e")}
     GROUP BY e.id, e.title, e.status, e.started_at, e.deadline_at, e.submitted_at, e.duration_seconds, e.auto_submitted, e.elapsed_ms
     ORDER BY e.started_at DESC LIMIT 200`;
-  return rows.map((r) => ({ ...r, autoSubmitted: !!r.autoSubmitted }));
+  return rows.map((r) => ({ ...r, autoSubmitted: !!r.autoSubmitted, judging: examJudging(r.judging as StoredJudging | null, tx.now) }));
+}
+
+/** How far the judge service is with an exam's coding answers. `stopped`: it gave no sign of life for a while (the site was restarted). */
+export type ExamJudging = JudgeProgress & { answer: number; answers: number; stopped: boolean };
+type StoredJudging = JudgeProgress & { answer: number; answers: number; at: string };
+
+/** Longer than this without a sign of life (one comes at least every 20 seconds), and nobody is judging any more. */
+export const JUDGING_LOST_MS = 90_000;
+
+function examJudging(stored: StoredJudging | null, now: Date): ExamJudging | null {
+  if (!stored) return null;
+  const { at, ...progress } = stored;
+  return { ...progress, stopped: now.getTime() - Date.parse(at) > JUDGING_LOST_MS };
 }
 
 /** What the runner sees: no answer keys, explanations or grades. */
@@ -191,15 +207,16 @@ type ExamRow = {
   durationSeconds: number | null;
   autoSubmitted: boolean;
   elapsedMs: number | null;
+  judging: StoredJudging | null;
 };
 
 export type ExamView =
-  | (ExamRow & { status: "active"; now: Date; /** The clock stands still (维护模式). */ paused: boolean; items: ExamQuestionView[] })
-  | (ExamRow & { status: "submitted"; now: Date; items: ExamResultItem[] });
+  | (Omit<ExamRow, "judging"> & { status: "active"; now: Date; /** The clock stands still (维护模式). */ paused: boolean; items: ExamQuestionView[] })
+  | (Omit<ExamRow, "judging"> & { status: "submitted"; now: Date; judging: ExamJudging | null; items: ExamResultItem[] });
 
 async function lockExam(tx: Tx, examId: string): Promise<ExamRow | null> {
   const [exam] = await tx<ExamRow[]>`
-    SELECT id, title, status, config, started_at, deadline_at, submitted_at, duration_seconds, auto_submitted, elapsed_ms
+    SELECT id, title, status, config, started_at, deadline_at, submitted_at, duration_seconds, auto_submitted, elapsed_ms, judging
     FROM exams WHERE ${tx.owner()} AND id = ${examId}${tx.forUpdate()}`;
   return exam ? { ...exam, autoSubmitted: !!exam.autoSubmitted } : null;
 }
@@ -242,7 +259,8 @@ export async function getExamView(tx: Tx, ownerId: string, examId: string, pause
       topicName: r.topicName,
       difficulty: r.difficulty,
     }));
-    return { ...exam, status: "active", now, paused: !!pausedAt, items };
+    const { judging: _judging, ...active } = exam;
+    return { ...active, status: "active", now, paused: !!pausedAt, items };
   }
   const links = rows.length
     ? await tx<{ questionId: string; id: string; title: string }[]>`
@@ -258,7 +276,7 @@ export async function getExamView(tx: Tx, ownerId: string, examId: string, pause
     flagged: !!r.flagged,
     knowledge: links.filter((l) => l.questionId === r.questionId).map(({ id, title }) => ({ id, title })),
   }));
-  return { ...exam, status: "submitted", now, items };
+  return { ...exam, status: "submitted", now, judging: examJudging(exam.judging, tx.now), items };
 }
 
 async function lockActive(tx: Tx, ownerId: string, examId: string) {
@@ -316,14 +334,12 @@ async function gradeAndClose(tx: Tx, ownerId: string, exam: ExamRow, auto: boole
   await tx`
     UPDATE exams SET status = 'submitted', submitted_at = ${now}, auto_submitted = ${auto},
       elapsed_ms = ${Math.max(0, end.getTime() - exam.startedAt.getTime())}
-    WHERE ${tx.owner()} AND id = ${exam.id}`;  await settleChallenge(tx, ownerId, exam.id);
+    WHERE ${tx.owner()} AND id = ${exam.id}`;
+  await settleChallenge(tx, ownerId, exam.id);
 }
 
-/**
- * Grades that arrive after the exam was closed: its time ran out while the judge was at work, and
- * another page (or a reload) handed it in. They fill in answers that still wait for a self-rating.
- */
-async function addGrades(tx: Tx, ownerId: string, examId: string, judged: Judged) {
+/** Grades that arrive after the exam was closed. They fill in answers that still wait for a self-rating. */
+export async function addGrades(tx: Tx, ownerId: string, examId: string, judged: Judged) {
   const waiting = await tx<{ id: string; questionId: string }[]>`
     SELECT i.id, i.question_id FROM exam_items i JOIN questions q ON q.id = i.question_id
     WHERE ${tx.owner("i")} AND i.exam_id = ${examId} AND q.type = 'coding' AND i.is_correct IS NULL AND i.self_rating IS NULL AND i.id IN ${tx.in([...judged.keys()])}`;
@@ -332,6 +348,46 @@ async function addGrades(tx: Tx, ownerId: string, examId: string, judged: Judged
     await tx`UPDATE exam_items SET is_correct = ${correct}, score = ${score}, judge_result = ${detail ? tx.json(detail) : null} WHERE ${tx.owner()} AND id = ${it.id}`;
     await recordAttempt(tx, ownerId, it.questionId, correct ? "right" : "wrong", "exam");
   }
+}
+
+/** Marks an exam's coding answers as being judged. False: they already are. */
+export async function beginJudging(tx: Tx, examId: string, answers: number): Promise<boolean> {
+  const exam = await lockExam(tx, examId);
+  if (!exam) throw new ActionFailure("NOT_FOUND", "考试不存在。");
+  if (exam.status !== "submitted") throw new ActionFailure("CONFLICT", "交卷后才能评测。");
+  const current = examJudging(exam.judging, tx.now);
+  if (current && !current.stopped) return false;
+  await tx`UPDATE exams SET judging_seen_at = NULL WHERE ${tx.owner()} AND id = ${examId}`;
+  await saveJudging(tx, examId, { done: 0, total: 0, answer: 1, answers });
+  return true;
+}
+
+/** How far it is, and a sign of life. False: the exam was deleted meanwhile. */
+export async function saveJudging(tx: Tx, examId: string, progress: JudgeProgress & { answer: number; answers: number }): Promise<boolean> {
+  const stored: StoredJudging = { ...progress, at: tx.now.toISOString() };
+  const res = await tx`UPDATE exams SET judging = ${tx.json(stored)} WHERE ${tx.owner()} AND id = ${examId}`;
+  return res.count > 0;
+}
+
+/** Asked every few seconds by a page that shows the exam: how far the judge is; null: done. */
+export async function watchJudging(tx: Tx, examId: string, { write = true } = {}): Promise<ExamJudging | null> {
+  const [exam] = await tx<{ judging: StoredJudging | null; judgingSeenAt: Date | null }[]>`SELECT judging, judging_seen_at FROM exams WHERE ${tx.owner()} AND id = ${examId}`;
+  if (!exam?.judging) return null;
+  if (write && (!exam.judgingSeenAt || tx.now.getTime() - exam.judgingSeenAt.getTime() > 5000)) {
+    await tx`UPDATE exams SET judging_seen_at = ${tx.now} WHERE ${tx.owner()} AND id = ${examId}`;
+  }
+  return examJudging(exam.judging, tx.now);
+}
+
+/** The judge is done with an exam: its title, points, and whether a page was watching just now. Null: it was deleted. */
+export async function endJudging(tx: Tx, examId: string) {
+  const exam = await lockExam(tx, examId);
+  if (!exam) return null;
+  const [{ judgingSeenAt }] = await tx<{ judgingSeenAt: Date | null }[]>`SELECT judging_seen_at FROM exams WHERE ${tx.owner()} AND id = ${examId}`;
+  await tx`UPDATE exams SET judging = NULL, judging_seen_at = NULL WHERE ${tx.owner()} AND id = ${examId}`;
+  const items = await tx<{ type: QuestionType; score: number | null }[]>`
+    SELECT q.type, i.score FROM exam_items i JOIN questions q ON q.id = i.question_id WHERE ${tx.owner("i")} AND i.exam_id = ${examId}`;
+  return { title: exam.title, points: weightedScore(exam.config, items), watched: !!judgingSeenAt && tx.now.getTime() - judgingSeenAt.getTime() < 12_000 };
 }
 
 /** `timeUp`: the client's countdown reached zero (recorded as an automatic submission). */
@@ -364,11 +420,11 @@ export async function rateExamItem(tx: Tx, ownerId: string, input: { examId: str
   return { rating: input.rating };
 }
 
-/** Coding answers of an active exam, for the judge (run before submitting, outside the transaction), with how many hidden cases each question has. */
+/** Coding answers of an exam that have no grade or self-rating yet, for the judge, with how many cases each question has. */
 export async function codingAnswers(tx: Tx, examId: string) {
   const rows = await tx<{ id: string; questionId: string; response: Response | null; answerKey: CodingKey | null }[]>`
-    SELECT i.id, i.question_id, i.response, q.answer_key FROM exam_items i JOIN questions q ON q.id = i.question_id JOIN exams e ON e.id = i.exam_id
-    WHERE ${tx.owner("i")} AND i.exam_id = ${examId} AND q.type = 'coding' AND e.status = 'active' AND i.response IS NOT NULL
+    SELECT i.id, i.question_id, i.response, q.answer_key FROM exam_items i JOIN questions q ON q.id = i.question_id
+    WHERE ${tx.owner("i")} AND i.exam_id = ${examId} AND q.type = 'coding' AND i.is_correct IS NULL AND i.self_rating IS NULL AND i.response IS NOT NULL
     ORDER BY i.position`;
   const totals = await questionCaseTotals(tx, rows.map((r) => r.questionId), { archived: true });
   return rows.map((r) => ({ ...r, caseTotal: totals.get(r.questionId) ?? 0 }));

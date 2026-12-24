@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import { Check, X } from "lucide-react";
 import { Markdown } from "@/components/markdown";
 import { optionLetter, shuffled, type AnswerKey, type BlankKey, type ChoiceOption, type CodingKey, type OrderingKey, type OutputKey, type QuestionType } from "@/lib/question-types";
+import { SHOWN_ORDER } from "@/lib/speech";
 
 /** Read-only view of a question's options and answer key (detail pages, shared banks). */
 export function AnswerKeyView({
@@ -36,7 +37,7 @@ export function AnswerKeyView({
   }
   // 排序题: hidden, the items are listed out of order (the stored order is the answer).
   if (type === "ordering" && options) {
-    const order = hideKey ? shuffled(options.map((o) => o.id), "view") : ((answerKey as OrderingKey | null)?.order ?? options.map((o) => o.id));
+    const order = hideKey ? shuffled(options.map((o) => o.id), SHOWN_ORDER) : ((answerKey as OrderingKey | null)?.order ?? options.map((o) => o.id));
     return (
       <ol className="grid gap-2" aria-label={hideKey ? "待排序的各项" : "正确顺序"}>
         {order.map((id, i) => {

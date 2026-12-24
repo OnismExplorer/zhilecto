@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { miniProgram, settle } from "../support/miniprogram";
 
 const ORIGIN = "http://127.0.0.1:3000";
@@ -92,6 +92,31 @@ describe("mini program exam", () => {
     expect(mp.requests.findLast((r) => r.operation === "exam-answer")?.body).toMatchObject({ itemId: "i2", response: { text: "kept" } });
     expect(mp.storage.has("zhilecto.exam.e1.i2")).toBe(false);
     expect(String(mp.calls.find((c) => c.api === "showModal")?.options.content)).toContain("还有 1 题未作答");
+  });
+});
+
+describe("mini program exam results", () => {
+  it("says how far the judge is, asks again, and offers the self-rating only once it is done", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const coding = { id: "i1", position: 1, questionId: "q1", type: "coding", prompt: "p", response: { kind: "code", code: "x" }, flagged: false, score: null as number | null, isCorrect: null as boolean | null };
+      let judging: unknown = { answer: 1, answers: 2, done: 120, total: 600, stopped: false };
+      const mp = miniProgram({ exam: () => mp.ok({ ...exam(), status: "submitted", judging, score: { ratio: null }, items: [coding] }) });
+      signedIn(mp.storage);
+      const page = mp.instance("pages/exams/run.js");
+      page.onLoad({ id: "e1" } as never);
+      page.onShow();
+      await vi.waitFor(() => expect(page.data.exam).toBeTruthy());
+      expect(page.data).toMatchObject({ judging: true, judgeText: "正在评测编程题 1 / 2 · 用例 120 / 600…" });
+      judging = null;
+      Object.assign(coding, { score: 1, isCorrect: true });
+      await vi.advanceTimersByTimeAsync(3000);
+      await vi.waitFor(() => expect(page.data).toMatchObject({ judging: false, judgeText: "", current: { score: 1 } }));
+      const asked = mp.requests.length;
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(mp.requests).toHaveLength(asked);
+      page.onUnload();
+    } finally { vi.useRealTimers(); }
   });
 });
 

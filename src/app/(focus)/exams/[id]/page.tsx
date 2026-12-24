@@ -7,7 +7,8 @@ import { writesClosed } from "@/lib/maintenance";
 import { aiEnabled } from "@/features/ai/client";
 import { ExamResult } from "@/features/exams/components/exam-result";
 import { ExamRunner } from "@/features/exams/components/exam-runner";
-import { getExamView } from "@/features/exams/service";
+import { forJudge } from "@/features/exams/judging";
+import { codingAnswers, getExamView } from "@/features/exams/service";
 import { getProfile } from "@/features/practice/service";
 import { serverJudgeLanguages } from "@/features/questions/coding-judge";
 import { challengeOfExam } from "@/features/challenges/service";
@@ -23,7 +24,15 @@ export default async function ExamPage({ params }: PageProps<"/exams/[id]">) {
   const data = await withUser(user.id, async (tx) => {
     const exam = await getExamView(tx, user.id, id, closed?.since);
     const profile = await getProfile(tx, user.id);
-    return exam ? { exam, timezone: profile.timezone, challenge: exam.status === "submitted" ? await challengeOfExam(tx, id) : null } : null;
+    if (!exam) return null;
+    const submitted = exam.status === "submitted";
+    return {
+      exam,
+      timezone: profile.timezone,
+      challenge: submitted ? await challengeOfExam(tx, id) : null,
+      // Coding answers without a grade that the judge service could still go over.
+      judgeable: submitted ? forJudge(await codingAnswers(tx, id)).filter((a) => a.caseTotal > 0).map((a) => a.id) : [],
+    };
   });
   if (!data) notFound();
   const { exam } = data;
@@ -32,5 +41,5 @@ export default async function ExamPage({ params }: PageProps<"/exams/[id]">) {
     return <ExamRunner key={exam.id} exam={exam} judge={languages.length ? { mode: "server", languages } : { mode: "browser" }} />;
   }
   const challengeHref = data.challenge ? (data.challenge.track ? `/challenge?track=${encodeURIComponent(data.challenge.track)}` : "/challenge") : undefined;
-  return <ExamResult key={exam.id} exam={exam} timezone={data.timezone} aiEnabled={await aiEnabled(user.id)} challengeHref={challengeHref} />;
+  return <ExamResult key={exam.id} exam={exam} timezone={data.timezone} aiEnabled={await aiEnabled(user.id)} challengeHref={challengeHref} judgeable={data.judgeable} />;
 }

@@ -30,6 +30,16 @@ export const maxTimeouts = (limitMs: number) => Math.max(3, Math.ceil(TIMEOUT_BU
 export const AI_CASE_COUNTS = [5, 10, 25, 50] as const;
 /** Size of test data as it is stored and sent to the judge. */
 export const casesBytes = (cases: CodingCase[]) => new TextEncoder().encode(JSON.stringify(cases)).length;
+/** How many of the first `incoming` cases fit next to the existing ones, by number and size. */
+export function casesThatFit(existing: CodingCase[], incoming: CodingCase[]): number {
+  let bytes = casesBytes(existing), n = 0;
+  while (n < incoming.length && existing.length + n < CODING_LIMITS.cases) {
+    bytes += casesBytes([incoming[n]]);
+    if (bytes > CODING_LIMITS.totalBytes) break;
+    n++;
+  }
+  return n;
+}
 export type CodingCase = z.infer<typeof codingCaseSchema>;
 export const COMPARISONS = ["exact", "trim-end", "tokens", "checker"] as const;
 export type Comparison = (typeof COMPARISONS)[number];

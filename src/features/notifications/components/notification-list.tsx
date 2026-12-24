@@ -1,7 +1,7 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Bot, CheckCheck, Inbox, KeyRound, Trophy, UsersRound, Zap } from "lucide-react";
+import { Bot, CheckCheck, ClipboardCheck, Inbox, KeyRound, Trophy, UsersRound, Zap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
@@ -13,7 +13,7 @@ import { clearReadNotificationsAction, markNotificationsReadAction } from "../ac
 
 export type NotificationItem = { id: string; kind: string; title: string; body: string; href: string | null; read: boolean; createdAt: string };
 
-const ICON: Record<string, typeof Inbox> = { contribution: Inbox, ai_access: Bot, achievement: Trophy, account: KeyRound, group: UsersRound, challenge: Zap };
+const ICON: Record<string, typeof Inbox> = { contribution: Inbox, ai_access: Bot, achievement: Trophy, account: KeyRound, group: UsersRound, challenge: Zap, exam: ClipboardCheck };
 
 /** The account's notifications; opening one marks it read, and all can be marked or cleared at once. */
 export function NotificationList({ items, unread }: { items: NotificationItem[]; unread: number }) {

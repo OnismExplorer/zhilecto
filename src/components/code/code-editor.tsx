@@ -36,6 +36,9 @@ export function CodeEditor({
   const editor = useRef<EditorHandle | null>(null);
   const latest = useRef({ onChange, onSubmit, value, language, readOnly });
   const [ready, setReady] = useState(false);
+  const plain = useRef<HTMLTextAreaElement>(null);
+  /** Where the cursor was in the text area when the editor took its place. */
+  const cursor = useRef<{ from: number; to: number } | null>(null);
 
   useEffect(() => {
     latest.current = { onChange, onSubmit, value, language, readOnly };
@@ -60,6 +63,8 @@ export function CodeEditor({
           if (cancelled) return h.destroy();
           handle = h;
           editor.current = h;
+          const area = plain.current;
+          if (area && document.activeElement === area) cursor.current = { from: area.selectionStart, to: area.selectionEnd };
           setReady(true);
         });
       })
@@ -74,6 +79,12 @@ export function CodeEditor({
   }, [placeholder, ariaLabel]);
 
   useEffect(() => editor.current?.setValue(value), [value, ready]);
+  // After the value: someone already typing goes on where they were.
+  useEffect(() => {
+    if (!ready || !cursor.current) return;
+    editor.current?.focus(cursor.current);
+    cursor.current = null;
+  }, [ready]);
   useEffect(() => void editor.current?.setLanguage(language), [language, ready]);
   useEffect(() => editor.current?.setReadOnly(readOnly), [readOnly, ready]);
 
@@ -82,6 +93,7 @@ export function CodeEditor({
       <div ref={host} id={ready ? id : undefined} className={clsx("h-full", !ready && "hidden")} />
       {!ready && (
         <textarea
+          ref={plain}
           id={id}
           aria-label={ariaLabel}
           value={value}

@@ -165,7 +165,7 @@ export async function claimImportJob(
   return job.result;
 }
 
-async function finishImportJob(tx: Tx, requestId: string, result: unknown) {
+export async function finishImportJob(tx: Tx, requestId: string, result: unknown) {
   await tx`
     UPDATE import_jobs SET result = ${tx.json(JSON.parse(JSON.stringify(result)))} WHERE ${tx.owner()} AND request_id = ${requestId}`;
 }
