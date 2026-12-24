@@ -2,7 +2,7 @@
 
 import { clsx } from "clsx";
 import { Glide } from "@/components/ui/glide";
-import { ArrowRight, BarChart3, Bell, BookOpen, ClipboardCheck, Coins, CodeXml, CornerDownLeft, DatabaseBackup, FileUp, FolderOpen, Hash, Headphones, LayoutGrid, Library, Mic, Network, NotebookPen, Plus, Search, Send, Settings, Sparkles, SunMedium, Target, Trophy, Users, UsersRound, WifiOff, X, Zap } from "lucide-react";
+import { ArrowRight, BarChart3, Bell, BookOpen, ClipboardCheck, Coins, CodeXml, CornerDownLeft, DatabaseBackup, FileUp, FolderOpen, Hash, CalendarDays, Headphones, LayoutGrid, Library, Mic, Network, NotebookPen, Plus, Search, Send, Settings, Sparkles, SunMedium, Target, Trophy, Users, UsersRound, WifiOff, X, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePresence } from "@/lib/motion/presence";
@@ -55,6 +55,7 @@ const COMMANDS: Result[] = [
   { key: "p-tags", group: "页面", label: "标签管理", href: "/manage/tags", icon: Hash },
   { key: "p-settings", group: "页面", label: "学习设置", href: "/manage/settings", icon: Settings },
   { key: "p-synonyms", group: "页面", label: "搜索同义词", href: "/manage/settings#synonyms", icon: Search },
+  { key: "p-calendar", group: "页面", label: "日历订阅", href: "/manage/settings#calendar", icon: CalendarDays },
   { key: "p-appearance", group: "页面", label: "外观与阅读", href: "/manage/settings/appearance", icon: Settings },
   { key: "p-account", group: "页面", label: "账号与安全", href: "/manage/settings/account", icon: Settings },
   { key: "p-ai-models", group: "页面", label: "AI 模型", href: "/manage/ai/models", icon: Sparkles },

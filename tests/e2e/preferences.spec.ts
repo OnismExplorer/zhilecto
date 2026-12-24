@@ -50,6 +50,26 @@ test("the sidebar hides, reorders and folds entries, and keeps it with the accou
   await page.mouse.move(from.x + from.width / 2, top.y + 4, { steps: 8 });
   await expect(dialog.getByRole("listitem").first()).toContainText("错题本");
   await page.mouse.up();
+  await expect(row).not.toHaveAttribute("data-dragging");
+  // Let go beside the handle, downwards (the item itself moves in the document): it stays where it was put.
+  const order = () => dialog.getByRole("listitem").evaluateAll((l) => l.slice(0, 5).map((x) => /今日|题库|知识库|考试|错题本/.exec(x.textContent!)?.[0]));
+  expect(await order()).toEqual(["错题本", "今日", "知识库", "题库", "考试"]);
+  const exam = dialog.getByRole("listitem", { name: /^考试/ });
+  const height = (await exam.boundingBox())!.height;
+  const drag = async (name: RegExp, by: number) => {
+    const grip = dialog.getByRole("listitem", { name }).locator("span").first();
+    await grip.hover();
+    const at = (await grip.boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(at.x + at.width / 2 + 90, at.y + at.height / 2 + by * height, { steps: 8 });
+    await page.mouse.up();
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2 + 3 * height, { steps: 4 });
+    await page.mouse.move(at.x + at.width / 2, at.y - 3 * height, { steps: 4 });
+  };
+  await drag(/^知识库/, 1.3);
+  expect(await order()).toEqual(["错题本", "今日", "题库", "知识库", "考试"]);
+  await drag(/^知识库/, -1.3);
+  expect(await order()).toEqual(["错题本", "今日", "知识库", "题库", "考试"]);
   await dialog.getByRole("button", { name: "完成" }).click();
   await expect.poll(async () => (await names()).slice(0, 4)).toEqual(["错题本", "今日", "知识库", "题库"]);
   await expect(nav.getByRole("link", { name: "考试" })).toHaveCount(0);

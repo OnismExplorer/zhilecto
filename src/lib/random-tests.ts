@@ -124,7 +124,11 @@ func main() {
 	rng := rand.New(rand.NewSource(seed))
 	random := func(a, b int) int { return a + rng.Intn(b-a+1) }
 
-	n := random(1, int(min(10, seed+1))) // ${SMALL}
+	limit := 10 // ${SMALL}
+	if seed < 9 {
+		limit = int(seed) + 1
+	}
+	n := random(1, limit)
 ${sql ? `	fmt.Println("CREATE TABLE t (id INTEGER, value INTEGER);")
 	for i := 1; i <= n; i++ {
 		fmt.Printf("INSERT INTO t VALUES (%d, %d);\\n", i, random(-100, 100))
