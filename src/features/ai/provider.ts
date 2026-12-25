@@ -9,7 +9,9 @@ export class ModelProviderError extends Error {
   /** `detail` is for logs only: a short, content-free note such as "stop_reason=pause_turn". */
   constructor(public kind: "auth" | "rate_limit" | "request" | "connection" | "response", public detail?: string) { super(kind); }
 }
-type ModelRequest = { system: string; user: string; maxTokens: number; signal?: AbortSignal; timeoutMs?: number };
+/** A picture for the model to look at, base64-encoded. */
+export type ModelImage = { mime: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string };
+type ModelRequest = { system: string; user: string; images?: ModelImage[]; maxTokens: number; signal?: AbortSignal; timeoutMs?: number };
 export type ModelReply = {
   text: string; model: string; inputTokens: number; outputTokens: number;
   stop: "complete" | "refusal" | "truncated";
@@ -62,6 +64,8 @@ async function post(url: string, apiKey: string, body: unknown, signal: AbortSig
 /** One billable request, no silent retry, fallback model, or cross-protocol retry. */
 export async function requestModel(config: ModelConfig, input: ModelRequest): Promise<ModelReply> {
   const signal = input.signal ? AbortSignal.any([input.signal, AbortSignal.timeout(input.timeoutMs ?? 120_000)]) : AbortSignal.timeout(input.timeoutMs ?? 120_000);
+  const images = input.images ?? [];
+  const dataUrl = (i: ModelImage) => `data:${i.mime};base64,${i.data}`;
   try {
     const base = config.baseURL || DEFAULT_BASE_URLS[config.provider];
     if (config.provider === "anthropic") {
@@ -69,7 +73,9 @@ export async function requestModel(config: ModelConfig, input: ModelRequest): Pr
         defaultHeaders: { "x-api-key": config.apiKey, Authorization: null, "anthropic-version": "2023-06-01" },
         fetch: (url, init) => fetch(url, { ...init, redirect: "error" }),
       }).messages.create({
-        model: config.model, max_tokens: input.maxTokens, system: input.system, messages: [{ role: "user", content: input.user }],
+        model: config.model, max_tokens: input.maxTokens, system: input.system, messages: [{ role: "user", content: images.length
+          ? [...images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mime, data: i.data } })), { type: "text" as const, text: input.user }]
+          : input.user }],
       }, { signal });
       if (!["end_turn", "stop_sequence", "max_tokens", "refusal"].includes(response.stop_reason || "")) throw new ModelProviderError("response", `stop_reason=${token(response.stop_reason)}`);
       return { text: response.content.filter((b) => b.type === "text").map((b) => b.text).join(""), model: response.model,
@@ -78,7 +84,9 @@ export async function requestModel(config: ModelConfig, input: ModelRequest): Pr
     }
     if (config.provider === "openai" || config.provider === "openai-compatible") {
       const response = chatResponse.parse(await post(endpoint(base, "chat/completions"), config.apiKey, {
-        model: config.model, messages: [{ role: "system", content: input.system }, { role: "user", content: input.user }],
+        model: config.model, messages: [{ role: "system", content: input.system }, { role: "user", content: images.length
+          ? [...images.map((i) => ({ type: "image_url", image_url: { url: dataUrl(i) } })), { type: "text", text: input.user }]
+          : input.user }],
         ...(config.provider === "openai" ? { max_completion_tokens: input.maxTokens, store: false } : { max_tokens: input.maxTokens }),
         response_format: { type: "json_object" },
       }, signal));
@@ -90,7 +98,9 @@ export async function requestModel(config: ModelConfig, input: ModelRequest): Pr
     }
     if (config.provider === "openai-responses") {
       const response = responsesResponse.parse(await post(endpoint(base, "responses"), config.apiKey, {
-        model: config.model, instructions: input.system, input: input.user, max_output_tokens: input.maxTokens,
+        model: config.model, instructions: input.system, input: images.length
+          ? [{ role: "user", content: [...images.map((i) => ({ type: "input_image", image_url: dataUrl(i) })), { type: "input_text", text: input.user }] }]
+          : input.user, max_output_tokens: input.maxTokens,
         store: false, text: { format: { type: "json_object" } },
       }, signal));
       if (response.status !== "completed" && response.status !== "incomplete") throw new ModelProviderError("response", `status=${response.status}`);
@@ -102,7 +112,7 @@ export async function requestModel(config: ModelConfig, input: ModelRequest): Pr
     if (config.provider !== "gemini") throw new ModelProviderError("request");
     const model = config.model.replace(/^models\//, "");
     const response = geminiResponse.parse(await post(endpoint(base, `models/${encodeURIComponent(model)}:generateContent`), config.apiKey, {
-      systemInstruction: { parts: [{ text: input.system }] }, contents: [{ role: "user", parts: [{ text: input.user }] }],
+      systemInstruction: { parts: [{ text: input.system }] }, contents: [{ role: "user", parts: [...images.map((i) => ({ inlineData: { mimeType: i.mime, data: i.data } })), { text: input.user }] }],
       generationConfig: { maxOutputTokens: input.maxTokens, responseMimeType: "application/json" },
     }, signal, true));
     const candidate = response.candidates[0];

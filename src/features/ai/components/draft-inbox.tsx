@@ -74,7 +74,7 @@ function initialItems(d: Draft): QItem[] | CItem[] {
       topic: q.topic,
       tags: q.tags.join(", "),
       difficulty: q.difficulty,
-      sourceNote: "AI 拆题",
+      sourceNote: d.title.startsWith("拍照录题") ? "拍照录题" : "AI 拆题",
       type: (q.type ?? "essay") as QType,
       options: q.options ?? [],
       correct: q.correct ?? [],
@@ -104,7 +104,10 @@ function initialItems(d: Draft): QItem[] | CItem[] {
   return p.items.map((i) => ({ include: true, id: i.id, prompt: p.questions?.[i.id] ?? i.id, topic: i.topic, tags: i.tags.join(", ") }));
 }
 
-function DraftCard({ draft }: { draft: Draft }) {
+export type InboxDraft = Draft;
+
+/** `onDone` is told once the draft was dealt with: how many questions were added, 0 when it was thrown away. */
+export function DraftCard({ draft, onDone }: { draft: Draft; onDone?: (added: number) => void }) {
   const router = useRouter();
   const [items, setItems] = useState(() => initialItems(draft));
   const [open, setOpen] = useState(true);
@@ -124,8 +127,10 @@ function DraftCard({ draft }: { draft: Draft }) {
               data: toQuestionInput(i),
             }));
       const res = await callAction(() => acceptDraftAction(draft.id, draft.version, edited));
-      if (res.ok) router.refresh();
-      else setMsg(res.message + (res.fieldErrors ? `（${Object.values(res.fieldErrors)[0]}）` : ""));
+      if (res.ok) {
+        router.refresh();
+        onDone?.(selected);
+      } else setMsg(res.message + (res.fieldErrors ? `（${Object.values(res.fieldErrors)[0]}）` : ""));
     });
 
   return (
@@ -151,7 +156,7 @@ function DraftCard({ draft }: { draft: Draft }) {
                 ) : (
                   <div className="grid gap-2">
                     {(it as QItem).type !== "essay" && <span className="w-fit shrink-0 whitespace-nowrap rounded-md border border-line px-1.5 text-xs text-ink-3">{TYPE_NAME[(it as QItem).type]}</span>}
-                    <Input aria-label="题干" value={(it as QItem).prompt} onChange={(e) => set(i, { prompt: e.target.value })} />
+                    <Textarea aria-label="题干" rows={1} showCount={false} maxLength={LIMITS.promptMax} value={(it as QItem).prompt} onChange={(e) => set(i, { prompt: e.target.value })} />
                     <ObjectiveEditor item={it as QItem} onChange={(patch) => set(i, patch)} />
                     <Textarea aria-label="核心要点" rows={2} maxLength={LIMITS.markdownMax} value={(it as QItem).keyPointsMd} placeholder="核心要点（可选）" onChange={(e) => set(i, { keyPointsMd: e.target.value })} />
                     <Textarea aria-label={(it as QItem).type === "essay" ? "参考答案" : "解析"} maxLength={LIMITS.markdownMax} placeholder={(it as QItem).type === "essay" ? undefined : "解析（可选）"} rows={4} value={(it as QItem).answerMd} onChange={(e) => set(i, { answerMd: e.target.value })} />
@@ -180,8 +185,10 @@ function DraftCard({ draft }: { draft: Draft }) {
               onClick={() =>
                 start(async () => {
                   const res = await callAction(() => discardDraftAction(draft.id, draft.version));
-                  if (res.ok) router.refresh();
-                  else setMsg(res.message);
+                  if (res.ok) {
+                    router.refresh();
+                    onDone?.(0);
+                  } else setMsg(res.message);
                 })
               }
             >

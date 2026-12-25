@@ -12,6 +12,9 @@ export function FileDrop({
   multiple,
   hint,
   disabled,
+  label = "选择文件",
+  icon,
+  children,
 }: {
   accept: string;
   onFile?: (file: File) => void;
@@ -20,6 +23,10 @@ export function FileDrop({
   multiple?: boolean;
   hint: ReactNode;
   disabled?: boolean;
+  label?: string;
+  icon?: ReactNode;
+  /** Another way in, under the button (拍照). */
+  children?: ReactNode;
 }) {
   const deliver = (list: FileList | null) => {
     const files = [...(list ?? [])];
@@ -47,7 +54,7 @@ export function FileDrop({
       )}
     >
       <span className="flex size-11 items-center justify-center rounded-2xl bg-pine-soft text-pine">
-        <Upload className="size-5" aria-hidden="true" />
+        {icon ?? <Upload className="size-5" aria-hidden="true" />}
       </span>
       <button
         type="button"
@@ -55,9 +62,10 @@ export function FileDrop({
         onClick={() => input.current?.click()}
         className="mt-4 rounded-lg text-body font-medium text-pine underline-offset-4 hover:underline disabled:opacity-50"
       >
-        选择文件
+        {label}
       </button>
-      <span className="mt-1 text-sm text-ink-3">或拖拽到这里</span>
+      {children}
+      <span className="mt-1 text-sm text-ink-3 pointer-coarse:hidden">或拖拽到这里</span>
       <span className="mt-3 text-xs text-ink-3">{hint}</span>
       <input
         ref={input}
@@ -65,7 +73,7 @@ export function FileDrop({
         accept={accept}
         multiple={multiple}
         className="sr-only"
-        aria-label="选择文件"
+        aria-label={label}
         onChange={(e) => {
           deliver(e.target.files);
           e.target.value = "";

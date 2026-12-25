@@ -14,6 +14,7 @@ import { shiftDay } from "@/features/engagement/streak";
  */
 export const AI_FEATURES = {
   split: "拆题",
+  scan: "拍照录题",
   classify: "分类",
   followup: "生成追问",
   similar: "举一反三",
@@ -28,7 +29,7 @@ export const AI_FEATURES = {
   ask: "问资料",
 } as const;
 export type AiFeature = keyof typeof AI_FEATURES;
-const DRAFTING: readonly AiFeature[] = ["split", "classify", "followup", "similar", "jd_plan"];
+const DRAFTING: readonly AiFeature[] = ["split", "scan", "classify", "followup", "similar", "jd_plan"];
 
 export const AI_USAGE_KEEP_DAYS = 180;
 export const DEFAULT_HOURLY_LIMIT = 30;

@@ -96,7 +96,7 @@ export function AskLibrary({ userId, initial, starters }: { userId: string; init
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       {loaded && turns.length === 0 && (
         <EmptyState icon={<MessageCircleQuestion className="size-6" aria-hidden="true" />} title="问问自己记过的东西" actions={starters.map((s) => (
           <Button key={s} variant="secondary" size="sm" disabled={busy} onClick={() => void ask(s, turns)}>

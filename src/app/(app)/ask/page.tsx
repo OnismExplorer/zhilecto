@@ -24,7 +24,7 @@ export default async function AskPage({ searchParams }: PageProps<"/ask">) {
     .slice(0, 3)
     .map((t) => `${t.name}里我记过哪些要点？`);
   return (
-    <div>
+    <div className="mx-auto max-w-3xl">
       <PageHeader title="问资料" description="用一句话提问，AI 只从你的知识点和题目里找答案，并标出每句话的出处。" />
       {ai ? (
         <AskLibrary userId={user.id} initial={typeof sp.q === "string" ? sp.q.slice(0, 500) : ""} starters={starters} />

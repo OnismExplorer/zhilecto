@@ -44,6 +44,20 @@ async function provider(protocol: ModelProtocol, options: Options = {}) {
 const input = { system: 'Return JSON {"code":"source"}.', user: "the user's prompt", maxTokens: 8192 };
 
 describe.each(MODEL_PROTOCOLS)("%s provider", (protocol) => {
+  it("sends pictures in the protocol's own shape, before the text", async () => {
+    const { config, calls } = await provider(protocol);
+    await requestModel(config, { ...input, images: [{ mime: "image/jpeg", data: "QUJD" }] });
+    const url = "data:image/jpeg;base64,QUJD";
+    const sent = calls[0].body as { messages?: { role: string; content: unknown }[]; input?: unknown; contents?: unknown };
+    if (protocol === "anthropic") expect(sent.messages).toEqual([{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: "QUJD" } }, { type: "text", text: input.user }] }]);
+    else if (protocol === "gemini") expect(sent.contents).toEqual([{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: "QUJD" } }, { text: input.user }] }]);
+    else if (protocol === "openai-responses") expect(sent.input).toEqual([{ role: "user", content: [{ type: "input_image", image_url: url }, { type: "input_text", text: input.user }] }]);
+    else expect(sent.messages!.at(-1)).toEqual({ role: "user", content: [{ type: "image_url", image_url: { url } }, { type: "text", text: input.user }] });
+  });
+  it("a refused picture is explained", async () => {
+    const { config } = await provider(protocol, { status: 400 });
+    await expect(generateStructured(config, "s", "u", z.object({}), undefined, [{ mime: "image/png", data: "QQ==" }])).rejects.toThrow("不能识别图片");
+  });
   it("sends the correct protocol, credentials and token budget without leaking reasoning", async () => {
     const { config, calls } = await provider(protocol);
     expect(await requestModel(config, input)).toEqual({ text: '{"code":"print(input())"}', model: "fixed-model", stop: "complete", inputTokens: 10, outputTokens: 20 });

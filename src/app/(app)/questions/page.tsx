@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { TaxonomyLabel } from "@/components/content/taxonomy-label";
-import { FileUp, Library, Play, Plus, SearchX, Star } from "lucide-react";
+import { Camera, FileUp, Library, Play, Plus, SearchX, Star } from "lucide-react";
 import Link from "next/link";
 import { RatingBadge, Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
@@ -62,6 +62,10 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/questi
         actions={
           <>
             {f.status === "active" && list.total > 0 && <PracticeFilteredButton params={practiceParams} filtered={filtered} />}
+            <Link href="/questions/scan" className={buttonClass("secondary")}>
+              <Camera className="size-4" aria-hidden="true" />
+              拍照<span className="-ml-2 max-sm:sr-only">录题</span>
+            </Link>
             <Link href="/questions/new" className={buttonClass("primary")}>
               <Plus className="size-4" aria-hidden="true" />
               新增题目

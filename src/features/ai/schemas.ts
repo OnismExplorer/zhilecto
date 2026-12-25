@@ -24,6 +24,9 @@ export const draftQuestion = z.object({
 });
 export const splitOutput = z.object({ questions: z.array(draftQuestion).max(30) });
 
+/** 拍照录题: `figure` is the number of the picture a question needs to be understood. */
+export const scanOutput = z.object({ questions: z.array(draftQuestion.extend({ figure: z.number().int().min(1).max(20).nullable().optional() })).max(30) });
+
 export const classifyOutput = z.object({
   items: z.array(z.object({ id: z.string(), topic: z.string().max(50), tags: z.array(z.string().max(30)).max(10) })).max(50),
 });

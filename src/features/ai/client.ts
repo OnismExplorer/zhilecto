@@ -4,7 +4,7 @@ import { withAdmin, type Tx } from "@/lib/db";
 import { ActionFailure } from "@/lib/action-failure";
 import { resolveModelConfig, type ModelConfig } from "./model-settings";
 import { finishAiUsage, limitsOf, reserveAiUsage, type AiCaller, type AiFeature } from "./usage";
-import { ModelProviderError, requestModel, type ModelReply } from "./provider";
+import { ModelProviderError, requestModel, type ModelImage, type ModelReply } from "./provider";
 
 /**
  * Resolves the caller's personal model or approved shared model from settings.
@@ -54,11 +54,11 @@ export async function reserveCall(tx: Tx, access: AiAccess, feature: AiFeature):
  * One structured-output request for a call reserved with reserveCall; the response is validated
  * against `schema` before use, and the reservation is completed with what the call took.
  */
-export async function generate<S extends z.ZodType>({ access, usageId }: AiCall, system: string, user: string, schema: S): Promise<{ data: z.infer<S>; model: string }> {
+export async function generate<S extends z.ZodType>({ access, usageId }: AiCall, system: string, user: string, schema: S, images?: ModelImage[]): Promise<{ data: z.infer<S>; model: string }> {
   let reply: ModelReply | undefined;
   let ok = false;
   try {
-    const result = await generateStructured(access.config, system, user, schema, (r) => (reply = r));
+    const result = await generateStructured(access.config, system, user, schema, (r) => (reply = r), images);
     ok = true;
     return result;
   } finally {
@@ -66,12 +66,12 @@ export async function generate<S extends z.ZodType>({ access, usageId }: AiCall,
   }
 }
 
-export async function generateStructured<S extends z.ZodType>(cfg: ModelConfig, system: string, user: string, schema: S, onReply?: (reply: ModelReply) => void): Promise<{ data: z.infer<S>; model: string }> {
+export async function generateStructured<S extends z.ZodType>(cfg: ModelConfig, system: string, user: string, schema: S, onReply?: (reply: ModelReply) => void, images?: ModelImage[]): Promise<{ data: z.infer<S>; model: string }> {
   let res: ModelReply | undefined;
   try {
     res = await requestModel(cfg, {
       system: `${system}\n只返回符合以下 JSON Schema 的 JSON 对象，不要添加 Markdown 围栏或解释：\n${JSON.stringify(z.toJSONSchema(schema))}`,
-      user, maxTokens: 16000,
+      user, images, maxTokens: 16000,
     });
     onReply?.(res);
     if (res.stop === "refusal") throw new ActionFailure("VALIDATION", "AI 没有处理这段内容。可以调整后再试。");
@@ -83,6 +83,7 @@ export async function generateStructured<S extends z.ZodType>(cfg: ModelConfig, 
     if (err instanceof ModelProviderError) {
       if (err.kind === "auth") throw new ActionFailure("ERROR", "AI 服务的密钥无效或没有访问权限，请检查模型配置。");
       if (err.kind === "rate_limit") throw new ActionFailure("ERROR", "AI 服务繁忙，请稍后重试。");
+      if (err.kind === "request" && images?.length) throw new ActionFailure("VALIDATION", "AI 服务拒绝了这次请求：当前模型可能不能识别图片。请在「AI 助手 → 模型设置」里换成支持图片的模型。");
       if (err.kind === "request") throw new ActionFailure("VALIDATION", "AI 服务拒绝了这次请求，请检查模型名称、接口协议或材料长度。");
       if (err.kind === "connection") throw new ActionFailure("ERROR", "无法连接 AI 服务，请检查配置或稍后重试。");
     }

@@ -2,7 +2,7 @@
 
 import { clsx } from "clsx";
 import { Glide } from "@/components/ui/glide";
-import { ArrowRight, BarChart3, Bell, BookOpen, ClipboardCheck, Coins, CodeXml, CornerDownLeft, DatabaseBackup, FileUp, FolderOpen, Hash, CalendarDays, Headphones, LayoutGrid, Library, MessageCircleQuestion, Mic, Network, NotebookPen, Plus, Search, Send, Settings, Sparkles, SunMedium, Target, Trophy, Users, UsersRound, WifiOff, X, Zap } from "lucide-react";
+import { ArrowRight, BarChart3, Bell, BookOpen, Camera, ClipboardCheck, Coins, CodeXml, CornerDownLeft, DatabaseBackup, FileUp, FolderOpen, Hash, CalendarDays, Headphones, LayoutGrid, Library, MessageCircleQuestion, Mic, Network, NotebookPen, Plus, Search, Send, Settings, Sparkles, SunMedium, Target, Trophy, Users, UsersRound, WifiOff, X, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePresence } from "@/lib/motion/presence";
@@ -28,6 +28,7 @@ type SearchData = {
 const COMMANDS: Result[] = [
   { key: "c-practice", group: "快捷操作", label: "开始今日复习", href: "/today", icon: SunMedium },
   { key: "c-new-q", group: "快捷操作", label: "新增题目", href: "/questions/new", icon: Plus },
+  { key: "c-scan", group: "快捷操作", label: "拍照录题", href: "/questions/scan", icon: Camera },
   { key: "c-new-k", group: "快捷操作", label: "新增知识点", href: "/knowledge/new", icon: Plus },
   { key: "c-exam", group: "快捷操作", label: "新建考试", href: "/exams/new", icon: ClipboardCheck },
   { key: "c-wrong", group: "快捷操作", label: "练习错题", href: "/wrong", icon: NotebookPen },

@@ -49,6 +49,21 @@ function aiResponse(request) {
     const title = /<source n=\\"1\\" title=\\"([^"\\]*)/.exec(user)?.[1] ?? "?";
     const turns = (user.match(/<earlier_turn>/g) ?? []).length;
     value = { found: true, answer_md: `${turns ? `（接着第 ${turns} 轮）` : ""}你在「${title}」里记过：主动关闭的一方最后进入 **TIME_WAIT**[1][99]。\n\n\`arr[1]\` 不是引用。` };
+  } else if (system.includes("识别图片里的题目")) {
+    // As many questions as pictures arrived; the first needs its picture.
+    const n = (user.match(/"type":"image"/g) ?? []).length;
+    value = {
+      questions: Array.from({ length: n }, (_, i) => ({
+        prompt: i ? `第 ${i + 1} 题：判断二叉树是否平衡。` : "如图，电路中的总电阻是多少？\n\n已知 $R_1=2$。",
+        key_points_md: "",
+        answer_md: "并联。\n\n（答案由 AI 补充，请核对）",
+        topic: "电路",
+        tags: [],
+        difficulty: "easy",
+        type: i ? "essay" : "single",
+        ...(i ? {} : { options: ["1 Ω", "2 Ω"], correct: [0], figure: 1 }),
+      })),
+    };
   } else if (system.includes("Write a complete single-file")) {
     value = { code: "print(input())" };
   } else if (system.includes("编程题的学习者一条提示")) {
