@@ -15,6 +15,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { SpeakButton } from "@/components/speech/speak-button";
 import { answerSpeech, questionSpeech } from "@/lib/speech";
 import { Markdown } from "@/components/markdown";
+import { mdToPlain } from "@/lib/plain-text";
+import { PickText } from "@/features/questions/components/pick-text";
 import { TaxonomyLabel } from "@/components/content/taxonomy-label";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -938,8 +940,10 @@ function AnswerSections({
   onNote: (questionId: string, body: string) => void;
 }) {
   const hasKeyPoints = item.keyPointsMd.trim().length > 0;
+  const source = { title: item.title?.trim() || mdToPlain(item.prompt, 60), topic: item.topicName ?? "", tags: item.tags.map((t) => t.name), knowledgeIds: item.knowledge.map((k) => k.id) };
   return (
     // The parts of the answer arrive one after another (top first), not as one block.
+    <PickText source={source}>
     <section className="zl-cascade mt-8 space-y-6" aria-live="polite">
       {recall && <RecallPanel check={recall} />}
       <SpeakButton text={() => answerSpeech({ ...item, options: authored(item) }, showFull)} label="朗读答案" short="朗读答案" className="-mb-3 -ml-3" />
@@ -995,6 +999,7 @@ function AnswerSections({
         </div>
       )}
     </section>
+    </PickText>
   );
 }
 

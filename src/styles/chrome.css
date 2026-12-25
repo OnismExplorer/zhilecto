@@ -163,6 +163,10 @@
 }
 
 /* ---- Text --------------------------------------------------------------------------------- */
+::highlight(zl-carded) {
+  text-decoration: underline 2px color-mix(in srgb, var(--jade) 75%, transparent);
+  text-underline-offset: 0.3em;
+}
 ::selection {
   background: var(--highlight);
 }

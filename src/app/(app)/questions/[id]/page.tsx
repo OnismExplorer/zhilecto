@@ -34,6 +34,8 @@ import { submissionCounts } from "@/features/insights/coding-service";
 import { getProfile } from "@/features/practice/service";
 import { questionNotes } from "@/features/questions/notes";
 import { QuestionNote } from "@/components/content/question-note";
+import { PickText } from "@/features/questions/components/pick-text";
+import { mdToPlain } from "@/lib/plain-text";
 import { NAV_BACK } from "@/lib/motion/nav";
 import { solutionsView, type SolutionSort } from "@/features/solutions/service";
 import { SolutionsPanel } from "@/features/solutions/components/solutions-panel";
@@ -65,6 +67,7 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
   const { q, history, tz, now, banks, revisions, submissions } = data;
   const sort: SolutionSort = sp.sort === "clever" || sp.sort === "new" ? sp.sort : "clear";
   const solutions = await solutionsView(user.id, id, sort);
+  const ai = await aiEnabled(user.id);
   const hasProgress = !!q.review?.dueAt;
   const spoken = { type: q.type, title: q.title, prompt: q.prompt, options: q.options, answerKey: q.answerKey, keyPointsMd: q.keyPointsMd, answerMd: q.answerMd };
 
@@ -117,7 +120,7 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
             </Link>
             <StarButton kind="question" id={q.id} starred={!!q.starredAt} />
             {q.type === "coding" && !q.archivedAt && <Link href={`/questions/${q.id}/ai-coding`} className={buttonClass("secondary", "md")}>AI 编程评测</Link>}
-            {(await aiEnabled(user.id)) && (
+            {ai && (
               <>
                 <FollowupButton questionId={q.id} />
                 {SIMILAR_TYPES.includes(q.type) && <SimilarButton questionId={q.id} />}
@@ -134,7 +137,7 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
           )}
           <div className="mt-10 space-y-8">
             <AnswerGate open={sp.reveal === "1"}>
-              <div className="space-y-8">
+              <PickText className="space-y-8" source={{ title: q.title || mdToPlain(q.prompt, 60), topic: q.topicName ?? "", tags: q.tags.map((t) => t.name), knowledgeIds: q.knowledge.map((k) => k.id) }} ai={ai}>
                 <SpeakQuestion q={spoken} part="answer" className="-mb-4 -ml-3" />
                 {q.type !== "essay" && <AnswerKeyView type={q.type} options={q.options} answerKey={q.answerKey} />}
                 {q.keyPointsMd.trim() && (
@@ -156,7 +159,7 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
                   </Section>
                 )}
                 <QuestionNote questionId={q.id} initial={data.note} />
-              </div>
+              </PickText>
             </AnswerGate>
             <section>
               <h2 className="mb-3 text-meta font-semibold tracking-wide text-ink-3">关联知识</h2>

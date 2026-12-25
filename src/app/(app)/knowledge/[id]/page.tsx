@@ -17,7 +17,9 @@ import { countRevisions } from "@/features/revisions/service";
 import { formatDateTime } from "@/lib/time";
 import { KnowledgeArchiveButton } from "@/features/knowledge/components/knowledge-actions";
 import { StarButton } from "@/components/content/star-button";
-import { getKnowledge, knowledgeBacklinks, markKnowledgeViewed } from "@/features/knowledge/service";
+import { aiEnabled } from "@/features/ai/client";
+import { PickText } from "@/features/questions/components/pick-text";
+import { clozeMarks, getKnowledge, knowledgeBacklinks, markKnowledgeViewed } from "@/features/knowledge/service";
 import { getProfile } from "@/features/practice/service";
 import { ViewTransition } from "react";
 import { NAV_BACK } from "@/lib/motion/nav";
@@ -34,11 +36,11 @@ export default async function KnowledgeDetailPage({ params, searchParams }: Page
     if (!k) return null;
     // Reading records "recently viewed" only; it never creates a review record.
     await markKnowledgeViewed(tx, id);
-    const [profile, backlinks, revisions] = await Promise.all([getProfile(tx, user.id), knowledgeBacklinks(tx, id), countRevisions(tx, "knowledge", id)]);
-    return { k, now: tx.now, tz: profile.timezone, backlinks, revisions };
+    const [profile, backlinks, revisions, marks] = await Promise.all([getProfile(tx, user.id), knowledgeBacklinks(tx, id), countRevisions(tx, "knowledge", id), clozeMarks(tx, id)]);
+    return { k, marks, now: tx.now, tz: profile.timezone, backlinks, revisions };
   });
   if (!data) notFound();
-  const { k, now, tz, backlinks, revisions } = data;
+  const { k, now, tz, backlinks, revisions, marks } = data;
   const toc = extractHeadings(k.bodyMd);
 
   return (
@@ -91,7 +93,13 @@ export default async function KnowledgeDetailPage({ params, searchParams }: Page
           </div>}
 
           <div className="reading-measure mt-10">
-            <Markdown>{k.bodyMd}</Markdown>
+            {k.deletedAt ? (
+              <Markdown>{k.bodyMd}</Markdown>
+            ) : (
+              <PickText source={{ title: k.title, topic: k.topicName ?? "", tags: k.tags.map((t) => t.name), knowledgeIds: [k.id] }} ai={await aiEnabled(user.id)} marks={marks}>
+                <Markdown>{k.bodyMd}</Markdown>
+              </PickText>
+            )}
           </div>
 
           <section className="mt-14 border-t border-line pt-8">
@@ -103,7 +111,7 @@ export default async function KnowledgeDetailPage({ params, searchParams }: Page
               </Link>
             </div>
             {k.questions.length === 0 ? (
-              <p className="text-sm text-ink-3">还没有关联题目。</p>
+              <p className="text-sm text-ink-3">还没有关联题目。在正文里选中一句话，就能直接把它变成一道题。</p>
             ) : (
               <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
                 {k.questions.map((q) => (

@@ -4,7 +4,9 @@ import { ActionFailure } from "@/lib/action";
 import { LIMITS } from "@/lib/validation/limits";
 import { matchSnippet, type MatchSnippet } from "@/lib/search";
 import { planSearch } from "@/features/search/synonyms";
+import { clozeKey } from "@/lib/cloze";
 import { mdToPlain } from "@/lib/plain-text";
+import type { BlankKey } from "@/lib/question-types";
 import { searchPage } from "@/lib/search-page";
 import type { KnowledgeData } from "@/lib/validation/schemas";
 import { ensureTags, ensureTopic, inTopicTree, type Tag } from "@/features/taxonomy/service";
@@ -119,6 +121,14 @@ export async function getKnowledge(tx: Tx, id: string): Promise<KnowledgeDetail 
       WHERE ${tx.owner("qk")} AND qk.knowledge_id = ${id} AND q.deleted_at IS NULL ORDER BY qk.created_at`,
   ]);
   return { ...k, tags, questions };
+}
+
+/** Sentences of a knowledge item that already are fill-ins (划线出题), as the page finds them again. */
+export async function clozeMarks(tx: Tx, id: string): Promise<string[]> {
+  const rows = await tx<{ prompt: string; answerKey: BlankKey }[]>`
+    SELECT q.prompt, q.answer_key FROM question_knowledge qk JOIN questions q ON q.id = qk.question_id
+    WHERE ${tx.owner("qk")} AND qk.knowledge_id = ${id} AND q.type = 'blank' AND q.deleted_at IS NULL LIMIT 300`;
+  return [...new Set(rows.map((r) => clozeKey(r.prompt, r.answerKey?.blanks ?? [])))].filter(Boolean);
 }
 
 export async function markKnowledgeViewed(tx: Tx, id: string) {
