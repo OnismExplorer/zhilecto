@@ -9,11 +9,18 @@
  * value as canonical JSON after a marker — so the same task runs in the browser's workers and on
  * the judge service. What the code logs goes to standard error (shown as 控制台), never into the
  * result.
+ *
+ * A question may also state its types (coding-signature.ts); then Java, C++ and Go can be used too.
  */
 import type { CodingLanguage } from "./question-types";
+import { callInput, ownLines, TYPED_LANGUAGES, typedProgram, type Signature } from "./coding-signature";
 
 export const FUNCTION_LANGUAGES: readonly CodingLanguage[] = ["javascript", "typescript", "python"];
-export const supportsFunctionStyle = (language: string) => (FUNCTION_LANGUAGES as readonly string[]).includes(language);
+/** Languages a function-style question can be answered in; with a signature, the typed ones as well. */
+export const functionLanguages = (signature?: unknown): readonly CodingLanguage[] => (signature ? [...FUNCTION_LANGUAGES, ...TYPED_LANGUAGES] : FUNCTION_LANGUAGES);
+export const supportsFunctionStyle = (language: string, signature?: unknown) => (functionLanguages(signature) as readonly string[]).includes(language);
+/** Why a language cannot be used, in words. */
+export const functionLanguagesNote = (signature?: unknown) => (signature ? "函数模式支持 JavaScript、TypeScript、Python、Java、C++ 和 Go。" : "函数模式只支持 JavaScript、TypeScript 和 Python；题目声明函数签名后还支持 Java、C++ 和 Go。");
 
 /** Separates what the program logged from the value (ASCII record separators: never in real output). */
 export const RESULT_MARK = "\u001eZL-RESULT\u001e";
@@ -108,6 +115,31 @@ export function withFunctionHarness(language: string, code: string, target: "bro
   return plain + "\n" + jsHarness("server", language === "typescript");
 }
 
+export type PreparedAnswer = {
+  code: string;
+  /** What the program reads for a case. Throws CallProblem when the case does not fit the signature. */
+  input: (stdin: string) => string;
+  /** A compiler's or program's message, with the learner's own line numbers. */
+  message: (text: string) => string;
+};
+
+/**
+ * The program that answers a question's cases with the learner's code: the code itself, or in
+ * function style with what calls it. Every place that runs an answer goes through here.
+ */
+export function prepareAnswer(language: string, code: string, rules: { style?: string; signature?: Signature }, target: "browser" | "server"): PreparedAnswer {
+  const same = (text: string) => text;
+  if (rules.style !== "function") return { code, input: same, message: same };
+  const { signature } = rules;
+  if (!signature) return { code: withFunctionHarness(language, code, target), input: same, message: same };
+  const typed = typedProgram(language, signature, code, target);
+  return {
+    code: supportsFunctionStyle(language) ? withFunctionHarness(language, typed.code, target) : typed.code,
+    input: (stdin) => callInput(language, signature, stdin),
+    message: (text) => ownLines(language, text),
+  };
+}
+
 /** The returned value (JSON) and what was logged before it. Without the marker the call never returned. */
 export function splitFunctionOutput(stdout: string): { value: string | null; logs: string } {
   const at = stdout.lastIndexOf(RESULT_MARK);
@@ -135,7 +167,22 @@ function sameNumber(a: number, b: number): boolean {
   return a === b || (!(Number.isInteger(a) && Number.isInteger(b)) && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b)));
 }
 
+/** Whole numbers too long for JavaScript, kept digit by digit. */
+class Big {
+  constructor(readonly digits: string) {}
+}
+/** JSON.parse that does not round long whole numbers. */
+function parseExact(text: string): unknown {
+  JSON.parse(text);
+  // Outside strings only: a string is matched as a whole and left alone.
+  const marked = text.replace(/"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g, (m) => (/^-?\d{16,}$/.test(m) ? `{"\\u0000big":"${m}"}` : m));
+  return JSON.parse(marked, (_, v: unknown) => (v && typeof v === "object" && "\u0000big" in v ? new Big(String((v as Record<string, unknown>)["\u0000big"])) : v));
+}
+
 function deepEqual(a: unknown, b: unknown): boolean {
+  if (a instanceof Big && b instanceof Big) return a.digits === b.digits;
+  if (a instanceof Big && typeof b === "number") return Number(a.digits) === b;
+  if (b instanceof Big && typeof a === "number") return Number(b.digits) === a;
   if (typeof a === "number" && typeof b === "number") return sameNumber(a, b);
   if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => deepEqual(x, b[i]));
   if (a && b && typeof a === "object" && typeof b === "object") {
@@ -148,7 +195,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
 /** Whether a returned value (JSON) equals the expected one: the same JSON value; whole numbers exactly, others within 1e-9. */
 export function sameValue(actual: string, expected: string): boolean {
   try {
-    return deepEqual(JSON.parse(actual), JSON.parse(expected));
+    return deepEqual(parseExact(actual), parseExact(expected));
   } catch {
     return actual.trim() === expected.trim();
   }

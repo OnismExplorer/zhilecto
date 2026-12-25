@@ -10,7 +10,9 @@ import { getQuestion } from "@/features/questions/service";
 import { listTags, listTopics } from "@/features/taxonomy/service";
 import { generate, requireAi, reserveCall } from "./client";
 import type { AiFeature } from "./usage";
-import { AI_CASE_COUNTS, CODING_LIMITS } from "@/lib/coding-task";
+import { AI_CASE_COUNTS, CODING_LIMITS, codingSettings } from "@/lib/coding-task";
+import { answerForm } from "@/lib/coding-languages";
+import { caseProblem } from "@/lib/coding-signature";
 import { CODING_LANGUAGES } from "@/lib/question-types";
 import { classifyOutput, codingCasesOutput, draftQuestion, followupOutput, splitOutput } from "./schemas";
 import { existingTaxonomy, RULES, typeRules } from "./rules";
@@ -140,9 +142,9 @@ export async function aiFollowupAction(questionId: string) {
   });
 }
 
-const CASE_RULES = `你在帮助出题人为一道标准输入输出的编程题编写测试用例。
+const CASE_RULES = `你在帮助出题人为一道编程题编写测试用例。
 - 只依据题干、公开样例和参考解答推断输入格式与数据范围，不要添加题目没有的条件。
-- 每个输入必须严格符合题目的输入格式，能直接作为程序的标准输入；行末不要多余空格，以换行结尾。
+- 每个输入必须严格符合题目的输入格式和 <answer_form> 里说明的形式，能直接使用；行末不要多余空格，以换行结尾。
 - 用例要互不相同且不同于样例，覆盖：一般情况、边界（题目允许的最小 / 最大规模和取值、单个元素等）、容易写错的特殊情况。
 - note 用一句简短的中文说明这个用例测什么，例如“边界：n=1”。`;
 
@@ -157,6 +159,7 @@ export async function aiCodingCasesAction(input: unknown) {
           prompt: z.string().trim().min(5, "请先填写题干，AI 需要根据题目要求编写用例。").max(20_000, "题干最多 20,000 字"),
           samples: z.array(z.object({ stdin: z.string().max(CODING_LIMITS.caseChars), expected: z.string().max(CODING_LIMITS.caseChars) })).max(3).default([]),
           reference: z.object({ language: z.enum(CODING_LANGUAGES), code: z.string().max(20_000) }).nullable().default(null),
+          rules: z.object({ style: codingSettings.style, signature: codingSettings.signature, sqlDialect: codingSettings.sqlDialect }).default({}),
           count: z.number().int().min(1).max(Math.max(...AI_CASE_COUNTS)),
           withOutputs: z.boolean(),
           notes: z.string().trim().max(500).default(""),
@@ -168,9 +171,10 @@ export async function aiCodingCasesAction(input: unknown) {
       const clip = (s: string) => (s.length > 2000 ? `${s.slice(0, 2000)}\n…（已截断）` : s);
       const { data: out, model } = await generate(
         call,
-        `${CASE_RULES}\n- 每个输入不超过 ${perCase} 字符；需要大规模数据时，在这个长度内取尽量大的规模。\n${data.withOutputs ? "- expected 给出正确程序对该输入的精确标准输出，逐步计算并核对。" : "- 不需要给出 expected，期望输出会由参考解答运行得到。"}\n任务：生成 ${data.count} 个测试用例。`,
+        `${CASE_RULES}\n- 每个输入不超过 ${perCase} 字符；需要大规模数据时，在这个长度内取尽量大的规模。\n${data.withOutputs ? "- expected 给出正确答案对该输入的精确输出，逐步计算并核对。" : "- 不需要给出 expected，期望输出会由参考解答运行得到。"}\n任务：生成 ${data.count} 个测试用例。`,
         [
           `<problem>\n${data.title ? `${data.title}\n\n` : ""}${data.prompt}\n</problem>`,
+          `<answer_form>${answerForm(data.rules)}</answer_form>`,
           data.samples.length ? `<samples>\n${JSON.stringify(data.samples.map((c) => ({ input: clip(c.stdin), output: clip(c.expected) })))}\n</samples>` : "",
           data.reference?.code.trim() ? `<reference_solution language="${data.reference.language}">\n${data.reference.code}\n</reference_solution>` : "",
           data.notes ? `<author_notes>\n${data.notes}\n</author_notes>` : "",
@@ -185,6 +189,8 @@ export async function aiCodingCasesAction(input: unknown) {
       const cases = out.cases
         .map((c) => ({ stdin: text(c.stdin), expected: data.withOutputs ? text(c.expected ?? "") : "", note: c.note?.trim().slice(0, 80) ?? "" }))
         .filter((c) => c.stdin.trim() && c.stdin.length <= CODING_LIMITS.caseChars && !seen.has(c.stdin.trim()) && seen.add(c.stdin.trim()))
+        // A call the signature does not allow cannot be run in any language.
+        .filter((c) => data.rules.style !== "function" || !data.rules.signature || !caseProblem(data.rules.signature, { stdin: c.stdin, expected: data.withOutputs ? c.expected : "" }))
         .slice(0, data.count);
       if (!cases.length) throw new ActionFailure("ERROR", "AI 没有生成可用的测试用例，请补充题干中的输入格式后重试。");
       return { cases, model };

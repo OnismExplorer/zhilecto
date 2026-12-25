@@ -104,7 +104,9 @@ a, b = map(int, sys.stdin.read().split())
 print(a + b)
 ```
 
-Java 使用 `public class Main`；所有语言提交完整程序。首版不包装 LeetCode 的函数签名，不支持交互题、多文件提交、自定义可执行 checker、浮点误差比较或 SQL 数据库题。这些可在同一协议之后扩展，不需要把宿主机命令开放给用户。
+Java 使用 `public class Main`；目录里的题目提交完整程序。网站自己的题目走 `/execute`：函数题由网站把作答代码包装成完整程序后发送，自定义判题程序和返回值比较也在网站这一侧完成，判题服务只负责运行。不支持交互题和多文件提交。
+
+SQL 题中，SQLite 和 PostgreSQL 在作答者的浏览器里运行，不经过判题服务；MySQL 题由本地 Docker 判题服务运行，语言名是 `mysql`。Judge0 没有 MySQL，会返回 422：同时配置了远程 Judge0 和本地服务时，MySQL 题自动交给本地服务，其他语言仍按原来的顺序。
 
 ## 目录约束与输出比较
 
@@ -128,7 +130,9 @@ Judge0 CE 1.13.1 官方 Compose 中的 server / workers 使用特权模式，应
 
 ### 安装（联网时一次性准备）
 
-要求 Node.js ≥ 22.20、Docker Engine 的 Linux 容器模式；Windows 使用 Docker Desktop / WSL2。镜像包含 Java 17、C++17、C17、Python 3、JavaScript、TypeScript、Go、Rust 和 Shell 工具链。只使用标准库，不在判题时安装 Maven / npm / pip / Go 模块依赖；SQL 和 `other` 不支持。
+要求 Node.js ≥ 22.20、Docker Engine 的 Linux 容器模式；Windows 使用 Docker Desktop / WSL2。镜像包含 Java 17、C++17、C17、Python 3、JavaScript、TypeScript、Go、Rust 和 Shell 工具链。只使用标准库，不在判题时安装 Maven / npm / pip / Go 模块依赖；`other` 不支持。镜像还带有 MySQL 8.4，用来判 MySQL 题：每个容器启动自己的数据库（约 1 秒），每个用例使用全新的数据库，作答的账号只能访问这个数据库；没有网络，不能读写文件，容器结束后全部丢弃。
+
+升级到支持 MySQL 的版本后需要重新运行 `npm run judge:build`。如果设置过 `JUDGE_LANGUAGE_IDS`，在其中加上 `"mysql":1` 才会启用。MySQL 取自官方镜像 `mysql:8.4`，可以用构建参数 `MYSQL_IMAGE` 换成镜像站的地址。
 
 ```sh
 npm ci

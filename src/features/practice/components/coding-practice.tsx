@@ -7,12 +7,12 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useStopwatch } from "@/components/content/timer";
 import { CaseResults, CodingWorkbench, judgeRouteOf, RunStatus, useRunStop, type CaseResult, type CodeValue, type JudgeSetup } from "@/components/code/coding-workbench";
-import { runInBrowser, RunStopped, summarize } from "@/components/code/browser-runner";
+import { preparingText, runInBrowser, RunStopped, summarize } from "@/components/code/browser-runner";
 import { LANGUAGE_LABEL } from "@/lib/coding-languages";
 import { answerCode } from "@/lib/coding-case-files";
-import { FUNCTION_LANGUAGES } from "@/lib/coding-function";
+import { functionLanguages } from "@/lib/coding-function";
 import { BROWSER_LANGUAGES } from "@/lib/coding-languages";
-import { PRACTICE_SHARE, type CodingCase } from "@/lib/coding-task";
+import { PRACTICE_SHARE, runRules, type CodingCase } from "@/lib/coding-task";
 import type { CodingKey, CodingLanguage } from "@/lib/question-types";
 import { callJudge, progressText } from "@/lib/judge/client";
 import { callAction } from "@/lib/result";
@@ -68,7 +68,7 @@ export function CodingPractice({
   const route = judgeRouteOf(judge, value.language, coding);
   const auto = caseCount > 0 && !!route;
   // The reference solution in the explanation (its code stays hidden): a custom input runs it too, to compare outputs.
-  const reference = answerCode(item.answerMd, coding.style === "sql" ? ["sql"] : coding.style === "function" ? FUNCTION_LANGUAGES : BROWSER_LANGUAGES.filter((l) => l !== "sql"));
+  const reference = answerCode(item.answerMd, coding.style === "sql" ? ["sql"] : coding.style === "function" ? functionLanguages(coding.signature) : BROWSER_LANGUAGES.filter((l) => l !== "sql"));
   const [submissions, setSubmissions] = useState<Submission[]>(item.submissions ?? []);
   const [busy, setBusy] = useState<string | null>(null);
   // May still be stopped: nothing is recorded before the last case ran.
@@ -101,13 +101,10 @@ export function CodingPractice({
           cases.current = loaded.data;
         }
         const own = cases.current;
-        setBusy(value.language === "python" ? "正在准备 Python 运行环境…" : value.language === "sql" ? "正在准备 SQLite 沙箱…" : "正在评测…");
+        setBusy(preparingText(value.language, coding.sqlDialect));
         const runs = await runInBrowser(value.language, value.code, own, {
           timeLimitMs: coding.timeLimitMs,
-          comparison: coding.comparison,
-          checker: coding.checker,
-          style: coding.style,
-          sqlOrdered: coding.sqlOrdered,
+          ...runRules(coding),
           signal,
           onProgress: (n) => setBusy(progressText({ done: Math.min(n + 1, own.length), total: own.length })),
         });

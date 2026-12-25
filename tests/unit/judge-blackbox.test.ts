@@ -56,6 +56,7 @@ describe("black box judge", () => {
       { token: "one", status_id: 6, stdout: null, compile_output: encoded(`main.cpp:1: error\n${"x".repeat(5000)}`), time: null },
       { token: "two", status_id: 11, stdout: null, stderr: encoded("Traceback\u0007\nValueError"), message: encoded("Exited with error status 1"), time: "0.021" },
     ] }));
+    await expect(createRunner({ url: "http://judge0/", fetch: fetcher }).execute({ ...submission, language: "mysql" }, { ...catalog.sum, languages: { mysql: 1 } })).rejects.toMatchObject({ status: 422, message: expect.stringContaining("Judge0") });
     const [ce, re] = await createRunner({ url: "http://judge0/", fetch: fetcher }).execute(submission, catalog.sum);
     // A compiler's first errors are kept, a program's last words.
     expect(ce.message).toMatch(/^main\.cpp:1: error\n/);

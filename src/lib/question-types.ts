@@ -16,7 +16,8 @@
  */
 import { z } from "zod";
 import { codingSettings } from "./coding-task";
-import { canonicalJson, supportsFunctionStyle } from "./coding-function";
+import { canonicalJson, functionLanguagesNote, supportsFunctionStyle } from "./coding-function";
+import { caseProblem } from "./coding-signature";
 import type { Rating } from "@/lib/review/scheduler";
 
 export const QUESTION_TYPES = ["essay", "single", "multiple", "judge", "blank", "coding", "ordering", "output"] as const;
@@ -88,6 +89,16 @@ export type OutputKey = z.output<(typeof answerKeySchemas)["output"]>;
 export type BlankKey = z.output<(typeof answerKeySchemas)["blank"]>;
 export type CodingKey = z.output<(typeof answerKeySchemas)["coding"]>;
 
+/** The first case of a function-style question that cannot be right ("2 的期望返回值…"), or null. */
+export function functionCaseProblem(coding: Pick<CodingKey, "signature">, cases: { stdin: string; expected: string }[]): string | null {
+  for (const [i, c] of cases.entries()) {
+    if (c.expected.trim() && canonicalJson(c.expected) === null) return `${i + 1} 的期望返回值不是合法的 JSON（字符串要加双引号）`;
+    const problem = coding.signature ? caseProblem(coding.signature, c) : null;
+    if (problem) return `${i + 1}：${problem}`;
+  }
+  return null;
+}
+
 /**
  * Validates the type-specific part of a question. Returns field errors keyed like the form
  * ("options", "answerKey") or the normalized options/key.
@@ -124,15 +135,24 @@ export function validateTypeData(
     const coding = key.data as CodingKey;
     const style = coding.style ?? "stdio";
     if (style === "sql" && coding.language !== "sql") return { ok: false, errors: { answerKey: "SQL 查询题的默认语言必须是 SQL" } };
-    if (style === "function" && !supportsFunctionStyle(coding.language)) return { ok: false, errors: { answerKey: "函数模式只支持 JavaScript、TypeScript 和 Python" } };
+    if (style === "function" && !supportsFunctionStyle(coding.language, coding.signature)) return { ok: false, errors: { answerKey: `默认语言不能用：${functionLanguagesNote(coding.signature)}` } };
     if (style !== "stdio" && coding.comparison === "checker") return { ok: false, errors: { answerKey: "函数模式和 SQL 查询题不使用自定义判题程序" } };
     if (style === "function") {
-      const bad = (coding.samples ?? []).findIndex((c) => c.expected.trim() && canonicalJson(c.expected) === null);
-      if (bad >= 0) return { ok: false, errors: { answerKey: `样例 ${bad + 1} 的期望返回值不是合法的 JSON（字符串要加双引号）` } };
+      const problem = functionCaseProblem(coding, coding.samples ?? []);
+      if (problem) return { ok: false, errors: { answerKey: `样例 ${problem}` } };
     }
     if (coding.comparison === "checker" && !coding.checker?.code.trim()) return { ok: false, errors: { answerKey: "选择了自定义判题程序，请填写判题程序代码" } };
-    // A checker is kept only while it is in use.
-    if (coding.comparison !== "checker" && coding.checker) return { ok: true, options: null, answerKey: { ...coding, checker: undefined } };
+    // What belongs to another way of answering is not kept.
+    return {
+      ok: true,
+      options: null,
+      answerKey: {
+        ...coding,
+        ...(coding.checker && coding.comparison !== "checker" ? { checker: undefined } : {}),
+        ...(coding.signature && style !== "function" ? { signature: undefined } : {}),
+        ...(coding.sqlDialect && (style !== "sql" || coding.sqlDialect === "sqlite") ? { sqlDialect: undefined } : {}),
+      },
+    };
   }
   return { ok: true, options: null, answerKey: key.data };
 }

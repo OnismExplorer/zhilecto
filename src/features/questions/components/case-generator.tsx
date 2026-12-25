@@ -11,20 +11,19 @@ import { Dialog } from "@/components/ui/dialog";
 import { Pagination } from "@/components/ui/pagination";
 import { answerCode, referenceCode } from "@/lib/coding-case-files";
 import { BROWSER_LANGUAGES, languagesFor, starterFor } from "@/lib/coding-languages";
-import { CODING_LIMITS, VERDICT_LABEL, type CodingStyle } from "@/lib/coding-task";
-import { supportsFunctionStyle } from "@/lib/coding-function";
+import { CODING_LIMITS, VERDICT_LABEL, type OutputRules } from "@/lib/coding-task";
 import { CODING_LANGUAGES, type CodingLanguage } from "@/lib/question-types";
 import type { CaseKind, CaseRow } from "../case-list";
-import { EXEC_LABEL, runProgram, type Program, type ProgramRun, type Runtime } from "../run-programs";
+import { EXEC_LABEL, runProgram, runtimeFor, type Program, type ProgramRun, type Runtime } from "../run-programs";
 
 type Outcome = { row: CaseRow; ok: boolean; output: string; message?: string; label: string };
 
 /** Languages a reference solution can run in: the browser's, plus the judge service's. */
 export const runnableLanguages = (judgeLanguages: readonly string[]) => CODING_LANGUAGES.filter((l) => BROWSER_LANGUAGES.includes(l) || judgeLanguages.includes(l));
 
-/** Languages a reference solution to a question of this style can run in (SQL only in the browser's sandbox). */
-export const referenceLanguages = (style: CodingStyle, judgeLanguages: readonly string[]) =>
-  runnableLanguages(style === "stdio" ? judgeLanguages : style === "function" ? judgeLanguages.filter(supportsFunctionStyle) : []).filter((l) => languagesFor(style, CODING_LANGUAGES).includes(l) && (style === "sql" || l !== "sql"));
+/** Languages a reference solution to a question answered this way can run in. */
+export const referenceLanguages = (rules: OutputRules, judgeLanguages: readonly string[]) =>
+  languagesFor(rules, CODING_LANGUAGES).filter((l) => (rules.style === "sql" || l !== "sql") && runtimeFor(l, judgeLanguages, rules.sqlDialect));
 
 /** Rows of the result table: a page of them, those that need a look first. */
 const PAGE = 10;
@@ -43,8 +42,7 @@ export function CaseGenerator({
   code,
   onCode,
   language,
-  style = "stdio",
-  sqlOrdered,
+  rules,
   answerMd,
   timeLimitMs,
   memoryLimitMb,
@@ -58,8 +56,7 @@ export function CaseGenerator({
   code: Program | null;
   onCode: (c: Program) => void;
   language: CodingLanguage;
-  style?: CodingStyle;
-  sqlOrdered?: boolean;
+  rules: OutputRules;
   answerMd: string;
   timeLimitMs: number;
   memoryLimitMb: number;
@@ -67,10 +64,12 @@ export function CaseGenerator({
   judgeLanguages: readonly string[];
   onApply: (updates: { kind: CaseKind; index: number; expected: string }[]) => void;
 }) {
-  const languages = referenceLanguages(style, judgeLanguages);
-  const current = code ?? referenceCode(answerMd, language, languages);
-  const inBrowser = BROWSER_LANGUAGES.includes(current.language);
-  const onServer = judgeLanguages.includes(current.language);
+  const languages = referenceLanguages(rules, judgeLanguages);
+  const start = (l: CodingLanguage) => starterFor(l, { ...rules, language: l, starter: "" });
+  const current = code ?? referenceCode(answerMd, language, languages, start);
+  const mysql = current.language === "sql" && rules.sqlDialect === "mysql";
+  const inBrowser = BROWSER_LANGUAGES.includes(current.language) && !mysql;
+  const onServer = mysql || judgeLanguages.includes(current.language);
   // The judge service runs code as it is judged; the browser needs no service.
   const [chosenRuntime, setRuntime] = useState<Runtime | null>(null);
   const runtime: Runtime = onServer && (chosenRuntime === "server" || !inBrowser || chosenRuntime === null) ? "server" : "browser";
@@ -104,7 +103,7 @@ export function CaseGenerator({
     setProgress({ done: 0, total: targets.length, loading: false });
     const { signal } = (running.current = new AbortController());
     try {
-      const runs = await runProgram(current, targets.map((r) => r.c.stdin), { runtime, style, sqlOrdered, timeLimitMs, memoryLimitMb, signal, onProgress: (p) => setProgress({ ...p, total: targets.length }) });
+      const runs = await runProgram(current, targets.map((r) => r.c.stdin), { runtime, rules, timeLimitMs, memoryLimitMb, signal, onProgress: (p) => setProgress({ ...p, total: targets.length }) });
       setOutcomes(runs.map((r, i) => outcome(targets[i], r)));
     } catch (e) {
       if (!signal.aborted) setFailure(e instanceof Error ? e.message : String(e));
@@ -145,7 +144,7 @@ export function CaseGenerator({
       }
     >
       <div className="space-y-4">
-        <ProgramEditor id="generator-code" label="参考解答" note="参考解答 · 从标准输入读取，向标准输出打印" value={current} languages={languages} onChange={set} starter={(l) => answerCode(answerMd, [l])?.code ?? starterFor(l, { language: l, starter: "", style })} readOnly={busy} onRun={() => void run()} />
+        <ProgramEditor id="generator-code" label="参考解答" note={rules.style === "function" ? "参考解答 · 只写函数，每个用例调用一次" : rules.style === "sql" ? "参考解答 · 一条查询，每个用例运行一次" : "参考解答 · 从标准输入读取，向标准输出打印"} value={current} languages={languages} onChange={set} starter={(l) => answerCode(answerMd, [l])?.code ?? start(l)} readOnly={busy} onRun={() => void run()} />
 
         <div className="flex flex-wrap items-center gap-3">
           {empty.length > 0 && empty.length < rows.length && (

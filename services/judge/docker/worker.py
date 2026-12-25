@@ -216,6 +216,154 @@ def run_case(language, command, stdin, request):
     return {"verdict": verdict, "stdout": base64.b64encode(output).decode("ascii"), "timeMs": round(used * 1000), "message": message}
 
 
+# A small server on a copy of the data folder made with the image: one connection at a time, no network.
+MYSQL, MYSQL_DATA, SOCKET = "/opt/mysql", "/work/mysql", "/work/mysql.sock"
+MYSQL_SETTINGS = [
+    f"{MYSQL}/bin/mysqld", "--no-defaults", f"--datadir={MYSQL_DATA}", f"--socket={SOCKET}", "--pid-file=/work/mysql.pid",
+    f"--lc-messages-dir={MYSQL}/share", f"--character-sets-dir={MYSQL}/share/charsets", f"--tmpdir={MYSQL_DATA}",
+    "--skip-networking", "--mysqlx=OFF", "--disable-log-bin", "--performance-schema=OFF", "--event-scheduler=OFF",
+    "--local-infile=OFF", "--secure-file-priv=NULL", "--default-time-zone=+00:00", "--max-connections=8",
+    "--table-open-cache=100", "--table-definition-cache=400", "--open-files-limit=800", "--thread-cache-size=0",
+    "--innodb-data-file-path=ibdata1:12M:autoextend", "--innodb-temp-data-file-path=ibtmp1:12M:autoextend",
+    "--innodb-autoextend-increment=8", "--innodb-redo-log-capacity=8M", "--innodb-log-buffer-size=1M", "--innodb-buffer-pool-size=32M",
+    "--innodb-flush-log-at-trx-commit=0", "--innodb-doublewrite=OFF", "--innodb-use-native-aio=OFF",
+    "--innodb-read-io-threads=1", "--innodb-write-io-threads=1", "--innodb-purge-threads=1", "--innodb-page-cleaners=1",
+    "--innodb-parallel-read-threads=1", "--temptable-max-ram=16M", "--tmp-table-size=16M", "--log-error-verbosity=1",
+]
+# A question's tables and rows are the author's: they get this long whatever its answers are allowed.
+SETUP_SECONDS = 10
+
+
+class TooMuch(Exception):
+    pass
+
+
+def start_mysql():
+    """Starts the server and returns its process and a connection that may do everything."""
+    import pymysql
+    subprocess.run(["cp", "-r", "--sparse=always", f"{MYSQL}/data", MYSQL_DATA], check=True)
+    process = subprocess.Popen(MYSQL_SETTINGS, cwd=WORK, env={"LD_LIBRARY_PATH": f"{MYSQL}/lib", "PATH": os.environ.get("PATH", "")},
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            return process, pymysql.connect(unix_socket=SOCKET, user="root", autocommit=True)
+        except pymysql.err.OperationalError:
+            if process.poll() is not None or time.monotonic() > deadline:
+                raise
+            time.sleep(0.05)
+
+
+def cell(value):
+    return "NULL" if value is None else value.hex() if isinstance(value, bytes) else str(value)
+
+
+def rows_of(cursor, sql):
+    """Runs statements; the rows of the last one that returns any (one per line, columns apart by a tab) and its columns."""
+    cursor.execute(sql)
+    output, columns = "", []
+    while True:
+        if cursor.description:
+            lines, size = [], 0
+            columns = [c[0] for c in cursor.description]
+            for row in cursor:
+                lines.append("\t".join(cell(v) for v in row) + "\n")
+                size += len(lines[-1].encode("utf-8"))
+                if size > LIMIT:
+                    raise TooMuch
+            output = "".join(lines)
+        if not cursor.nextset():
+            return output, columns
+
+
+def query_case(admin, setup, query, seconds):
+    """One case in a database of its own: the tables and rows of the case, then the answer."""
+    import pymysql
+    import threading
+    admin.query("DROP DATABASE IF EXISTS answer")
+    admin.query("CREATE DATABASE answer CHARACTER SET utf8mb4")
+    # Values stay as MySQL writes them (dates, decimals); only binary ones arrive as bytes.
+    learner = pymysql.connect(unix_socket=SOCKET, user="answer", database="answer", charset="utf8mb4", autocommit=True, conv={},
+                              client_flag=pymysql.constants.CLIENT.MULTI_STATEMENTS)
+    late = []
+
+    def run(sql, limit):
+        cursor = learner.cursor(pymysql.cursors.SSCursor)
+        timer = threading.Timer(limit, lambda: (late.append(True), admin.query(f"KILL {learner.thread_id()}")))
+        started = time.monotonic()
+        timer.start()
+        try:
+            return *rows_of(cursor, sql), time.monotonic() - started
+        except TooMuch:
+            # Before the cursor goes: it would read the rest of the rows first.
+            learner._force_close()
+            raise
+        finally:
+            timer.cancel()
+            timer.join()
+
+    def told(error):
+        code, message = (*error.args, "", "")[:2] if len(error.args) > 1 else (0, str(error))
+        return code, f"ERROR {code}: {message}"
+
+    try:
+        if setup.strip():
+            try:
+                run(setup, SETUP_SECONDS)
+            except pymysql.err.Error as error:
+                return {"verdict": "RE", "stdout": "", "message": "建表数据出错：" + (f"超过 {SETUP_SECONDS} 秒" if late else told(error)[1])}
+            except TooMuch:
+                return {"verdict": "RE", "stdout": "", "message": "建表数据出错：输出超过 64 KiB"}
+        started = time.monotonic()
+        try:
+            output, columns, took = run(query, seconds)
+        except TooMuch:
+            return {"verdict": "OLE", "stdout": "", "timeMs": round((time.monotonic() - started) * 1000), "message": ""}
+        except pymysql.err.Error as error:
+            took = round((time.monotonic() - started) * 1000)
+            if late:
+                return {"verdict": "TLE", "stdout": "", "timeMs": took, "message": ""}
+            code, message = told(error)
+            # 1064: syntax; 1065: nothing but comments.
+            return {"verdict": "CE" if code in (1064, 1065) else "RE", "stdout": "", "timeMs": took, "message": text(message.encode("utf-8"))}
+        return {"verdict": "OK", "stdout": base64.b64encode(output.encode("utf-8")).decode("ascii"), "timeMs": round(took * 1000),
+                "message": "列：" + "\t".join(columns) if columns else ""}
+    finally:
+        learner._force_close()
+        try:
+            admin.query(f"KILL {learner.thread_id()}")
+        except pymysql.err.Error:
+            pass
+
+
+def answer_queries(request):
+    """MySQL questions: `code` is a query, and each input the statements that make the tables it runs on."""
+    import pymysql
+    process, admin = start_mysql()
+    admin.query("SET SESSION lock_wait_timeout = 5")
+    deadline = time.monotonic() + request["seconds"]
+    printed, timeouts, stop = 0, 0, request["stopAfterTimeouts"]
+    for place, setup in enumerate(request["inputs"]):
+        try:
+            outcome = query_case(admin, setup, request["code"], request["cpuSeconds"])
+        except pymysql.err.Error:
+            # The container ran out of memory and ended the server; anything else is not the answer's doing.
+            time.sleep(0.2)
+            if process.poll() != -signal.SIGKILL:
+                if place:
+                    return
+                raise
+            outcome = {"verdict": "RE", "stdout": "", "message": "查询占用的内存超出了判题数据库的限制"}
+        line = json.dumps({"case": place, **outcome})
+        print(line, flush=True)
+        printed += len(line)
+        timeouts += outcome["verdict"] == "TLE"
+        if stop and timeouts == stop == place + 1:
+            return
+        if time.monotonic() >= deadline or printed > REPLY or process.poll() is not None:
+            return
+
+
 def main():
     """
     One line per input: {"case": its place, "verdict", "stdout", "timeMs", "message"}. Ends early
@@ -224,6 +372,8 @@ def main():
     put back as they were.
     """
     request = json.loads(sys.stdin.buffer.read(16_000_000))
+    if request["language"] == "mysql":
+        return answer_queries(request)
     language, memory = request["language"], request["memoryKb"] // 1024
     filename, compile_command, command = LANGUAGES[language]
     if language == "javascript" and MODULE.search(request["code"]):

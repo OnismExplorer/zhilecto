@@ -25,7 +25,7 @@ function runnersHash() {
 /**
  * The code runners evaluate code that others may have written (a shared question's checker or
  * reference solution), so each is served with a policy of its own: the JavaScript one may load
- * nothing at all; Python and SQLite only their runtime from this site.
+ * nothing at all; Python and the databases only their runtime from this site.
  */
 const RUNNER_POLICY = {
   js: "default-src 'none'; script-src 'unsafe-eval'",
@@ -61,7 +61,7 @@ const nextConfig: NextConfig = {
       // The service worker must be revalidated on every check so updates reach devices.
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Service-Worker-Allowed", value: "/" }] },
       { source: "/runners/js-runner.js", headers: [{ key: "Content-Security-Policy", value: RUNNER_POLICY.js }] },
-      { source: "/runners/:file(py-runner.js|sql-runner.js)", headers: [{ key: "Content-Security-Policy", value: RUNNER_POLICY.runtime }] },
+      { source: "/runners/:file(py-runner.js|sql-runner.js|pg-runner.js)", headers: [{ key: "Content-Security-Policy", value: RUNNER_POLICY.runtime }] },
       // Only an address with the content hash may be kept for good.
       ...(runnerCache.length ? [{ source: "/runners/:file", has: [{ type: "query" as const, key: "v" }], headers: runnerCache }] : []),
       {

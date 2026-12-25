@@ -272,7 +272,7 @@ export async function submitCodeAction(input: unknown) {
       SELECT i.question_id, q.answer_key FROM practice_session_items i JOIN questions q ON q.id = i.question_id
       WHERE ${tx.owner("i")} AND i.id = ${data.itemId} AND i.session_id = ${data.sessionId}`);
     if (!item) throw new ActionFailure("NOT_FOUND", "练习题项不存在。");
-    const route = judgeRoute("server", data.language, serverJudgeLanguages(), item.answerKey?.style);
+    const route = judgeRoute("server", data.language, serverJudgeLanguages(), item.answerKey);
     let result = data.result;
     let run: PracticeRun | undefined;
     if (route === "server") {

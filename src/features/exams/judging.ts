@@ -13,7 +13,7 @@ import { addGrades, codingAnswers, endJudging, saveJudging } from "./service";
 /** Where an exam's coding answer in `language` is judged now: the judge service, the browser, or neither. */
 export function examRoute(language: string, key: CodingKey) {
   const languages = serverJudgeLanguages();
-  return judgeRoute(languages.length ? "server" : "browser", language, languages, key.style);
+  return judgeRoute(languages.length ? "server" : "browser", language, languages, key);
 }
 
 type Answer = Awaited<ReturnType<typeof codingAnswers>>[number];

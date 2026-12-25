@@ -118,6 +118,7 @@ class HttpJudge implements Judge {
       if (tried && res.ok) this.legacyUntil = Date.now() + LEGACY.checkAgainMs;
     }
     // An older service (no /execute) or one that only judges its own catalog.
+    if (!res.ok && req.language === "mysql" && res.httpStatus === 422) return { ...res.error, message: "判题服务没有 MySQL：MySQL 题需要用本地 Docker 判题服务，Judge0 不支持" };
     if (!res.ok) return res.httpStatus === 404 || res.httpStatus === 403
       ? { ...res.error, message: "判题服务不支持运行网站题目的代码：请升级判题服务并设置 JUDGE_ALLOW_INLINE_TASKS=true" }
       : { ...res.error, ...(res.httpStatus === 429 ? { busy: true } : {}) };
@@ -153,8 +154,10 @@ class FailoverJudge implements Judge {
       const result = await this.remote.execute(req, signal);
       signal?.throwIfAborted();
       if (result.status === "executed") { this.retryRemoteAt = 0; return { ...result, source: "remote" }; }
-      if (result.status === "error" && !result.retryable) return result;
-      this.retryRemoteAt = Date.now() + 30_000;
+      // MySQL may be something only the local service has: Judge0 does not know it.
+      if (result.status === "error" && !result.retryable) {
+        if (req.language !== "mysql") return result;
+      } else this.retryRemoteAt = Date.now() + 30_000;
     }
     const result = await this.local.execute!(req, signal);
     return result.status === "executed" ? { ...result, source: "local" } : result;

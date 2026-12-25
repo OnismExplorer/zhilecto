@@ -1,6 +1,7 @@
 import "server-only";
 import { ActionFailure } from "@/lib/action";
 import { withUser } from "@/lib/db";
+import { answerForm } from "@/lib/coding-languages";
 import type { CodingKey } from "@/lib/question-types";
 import { generate, requireAi, reserveCall } from "./client";
 import type { AiFeature } from "./usage";
@@ -27,6 +28,7 @@ async function loadCoding(userId: string, questionId: string, feature: AiFeature
 const statement = (q: Awaited<ReturnType<typeof loadCoding>>["q"]) =>
   [
     `<question>\n${q.title ? `${q.title}\n\n` : ""}${q.prompt}\n</question>`,
+    `<answer_form>${answerForm(q.answerKey ?? {})}</answer_form>`,
     q.answerKey?.samples?.length ? `<samples>\n${q.answerKey.samples.map((s, i) => `样例 ${i + 1}\n输入：\n${s.stdin}\n输出：\n${s.expected}`).join("\n\n")}\n</samples>` : "",
     q.keyPointsMd.trim() ? `<key_points>\n${q.keyPointsMd}\n</key_points>` : "",
     `<reference_solution>\n${q.answerMd.slice(0, 8000)}\n</reference_solution>`,

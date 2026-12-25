@@ -1,6 +1,7 @@
-import { BROWSER_LANGUAGES } from "@/lib/coding-languages";
-import { withFunctionHarness } from "@/lib/coding-function";
-import { CODING_LIMITS, maxTimeouts, nextInputs, outputMatches, programOutput, TIMEOUTS_USED_UP, VERDICT_LABEL, type Checker, type CodingStyle, type OutputRules } from "@/lib/coding-task";
+import { BROWSER_LANGUAGES, MYSQL } from "@/lib/coding-languages";
+import { prepareAnswer } from "@/lib/coding-function";
+import { CallProblem } from "@/lib/coding-signature";
+import { CODING_LIMITS, maxTimeouts, nextInputs, outputMatches, programOutput, TIMEOUTS_USED_UP, VERDICT_LABEL, type CallRules, type Checker, type CodingStyle, type OutputRules, type SqlDialect } from "@/lib/coding-task";
 import { seedsFrom, seedStdin } from "@/lib/random-tests";
 import type { CodingLanguage } from "@/lib/question-types";
 import { callAction } from "@/lib/result";
@@ -15,8 +16,8 @@ export const EXEC_LABEL = { CE: VERDICT_LABEL.CE, RE: VERDICT_LABEL.RE, TLE: VER
 
 export type ProgramOptions = {
   runtime: Runtime;
-  style?: CodingStyle;
-  sqlOrdered?: boolean;
+  /** How the question's answers are called; without them the program reads standard input. */
+  rules?: CallRules;
   timeLimitMs: number;
   memoryLimitMb: number;
   signal: AbortSignal;
@@ -30,17 +31,35 @@ export type ProgramOptions = {
  */
 export async function runProgram(program: Program, stdins: string[], o: ProgramOptions): Promise<ProgramRun[]> {
   const { language, code } = program;
-  const style = o.style ?? "stdio";
+  const { rules = {} } = o;
+  const style = rules.style ?? "stdio";
   if (o.runtime === "browser") {
     const { prepareRuntime, runInBrowser } = await import("@/components/code/browser-runner");
     o.onProgress?.({ done: 0, loading: language === "python" || language === "sql" });
-    await prepareRuntime(language, o.signal);
+    await prepareRuntime(language, o.signal, rules.sqlDialect);
     o.onProgress?.({ done: 0, loading: false });
-    const runs = await runInBrowser(language, code, stdins.map((stdin) => ({ stdin, expected: "" })), { timeLimitMs: o.timeLimitMs, style, sqlOrdered: o.sqlOrdered, judge: false, signal: o.signal, onProgress: (done) => o.onProgress?.({ done, loading: false }) });
+    const runs = await runInBrowser(language, code, stdins.map((stdin) => ({ stdin, expected: "" })), { ...rules, timeLimitMs: o.timeLimitMs, judge: false, signal: o.signal, onProgress: (done) => o.onProgress?.({ done, loading: false }) });
     return runs.map((r) => ({ ok: r.verdict === "AC", output: r.stdout, label: VERDICT_LABEL[r.verdict], message: r.message, ...(r.verdict === "TLE" && !r.timeMs ? { skipped: true } : {}) }));
   }
+  const answer = prepareAnswer(language, code, rules, "server");
+  // A case that does not fit the question's signature is not run at all.
+  const read = stdins.map((stdin) => {
+    try {
+      return { input: answer.input(stdin) };
+    } catch (e) {
+      if (e instanceof CallProblem) return { problem: e.message };
+      throw e;
+    }
+  });
+  const inputs = read.flatMap((r) => (r.input === undefined ? [] : [r.input]));
+  const runs = await onService(language === "sql" ? MYSQL : language, answer.code, inputs, style, answer.message, o);
+  let next = 0;
+  return read.map((r) => (r.problem === undefined ? runs[next++] : { ok: false, output: "", label: "调用无效", message: r.problem }));
+}
+
+/** Runs a program on the judge service, input by input. */
+async function onService(language: string, source: string, stdins: string[], style: CodingStyle, own: (message: string) => string, o: ProgramOptions): Promise<ProgramRun[]> {
   const out: ProgramRun[] = [];
-  const source = style === "function" ? withFunctionHarness(language, code, "server") : code;
   let timeouts = 0;
   // The service answers with as many as it got to in a few seconds, and is asked again for the rest.
   while (out.length < stdins.length) {
@@ -51,7 +70,7 @@ export async function runProgram(program: Program, stdins: string[], o: ProgramO
       const shown = programOutput(r.stdout ?? "", style);
       if (r.verdict === "TLE") timeouts++;
       const ok = r.verdict === "OK" && shown.returned;
-      out.push({ ok, output: ok ? shown.output : "", label: ok ? "" : r.verdict === "OK" ? VERDICT_LABEL.RE : EXEC_LABEL[r.verdict], ...(ok ? {} : { message: r.verdict === "OK" ? "函数没有返回结果" : r.message || EXEC_LABEL[r.verdict] }) });
+      out.push({ ok, output: ok ? shown.output : "", label: ok ? "" : r.verdict === "OK" ? VERDICT_LABEL.RE : EXEC_LABEL[r.verdict], ...(ok ? {} : { message: r.verdict === "OK" ? "函数没有返回结果" : own(r.message ?? "") || EXEC_LABEL[r.verdict] }) });
     }
     // The rest cannot differ, or is not worth waiting for.
     const last = out[out.length - 1];
@@ -64,9 +83,11 @@ export async function runProgram(program: Program, stdins: string[], o: ProgramO
 
 /**
  * Where a program in this language runs: on the judge service when it knows the language (as
- * answers are judged), otherwise in this browser; null when neither can. SQL never leaves the browser.
+ * answers are judged), otherwise in this browser; null when neither can. SQL runs in the browser,
+ * except for MySQL, which only the judge service has.
  */
-export function runtimeFor(language: string, judgeLanguages: readonly string[]): Runtime | null {
+export function runtimeFor(language: string, judgeLanguages: readonly string[], dialect?: SqlDialect): Runtime | null {
+  if (language === "sql" && dialect === "mysql") return judgeLanguages.includes(MYSQL) ? "server" : null;
   if (language !== "sql" && judgeLanguages.includes(language)) return "server";
   return (BROWSER_LANGUAGES as readonly string[]).includes(language) ? "browser" : null;
 }
@@ -105,10 +126,10 @@ export async function stressTest(o: {
 }): Promise<StressEnd> {
   const { signal, rules } = o;
   const limits = { timeLimitMs: o.timeLimitMs, memoryLimitMb: o.memoryLimitMb };
-  const run = (program: Program, stdins: string[], style: CodingStyle | undefined, extra: Partial<ProgramOptions> = {}) => {
-    const runtime = runtimeFor(program.language, o.judgeLanguages);
+  const run = (program: Program, stdins: string[], call: CallRules, extra: Partial<ProgramOptions> = {}) => {
+    const runtime = runtimeFor(program.language, o.judgeLanguages, call.sqlDialect);
     if (!runtime) throw new Error("判题服务不支持这种语言。");
-    return runProgram(program, stdins, { runtime, style, sqlOrdered: rules.sqlOrdered, ...limits, signal, ...extra });
+    return runProgram(program, stdins, { runtime, rules: call, ...limits, signal, ...extra });
   };
   const seen = new Set<string>();
   let repeated = 0;
@@ -116,7 +137,7 @@ export async function stressTest(o: {
     const seeds = seedsFrom(o.from + done, Math.min(BATCHES[Math.min(batch, BATCHES.length - 1)], o.rounds - done));
     const loading = (p: { loading: boolean }) => o.onProgress?.({ done, loading: p.loading });
     // A generator gets time enough whatever the question allows its answers.
-    const made = await run(o.generator, seeds.map(seedStdin), "stdio", { timeLimitMs: 5000, onProgress: loading });
+    const made = await run(o.generator, seeds.map(seedStdin), {}, { timeLimitMs: 5000, onProgress: loading });
     const bad = made.findIndex((r) => !r.ok || !r.output.trim() || r.output.length > CODING_LIMITS.caseChars);
     if (bad >= 0) {
       const r = made[bad];
@@ -128,9 +149,9 @@ export async function stressTest(o: {
     if (tests.length) {
       const stdins = tests.map((t) => t.input);
       // On the judge service the two run side by side; this browser runs one program at a time.
-      const testing = () => run(o.subject, stdins, rules.style, { onProgress: loading });
-      const together = [o.reference, o.subject].every((p) => runtimeFor(p.language, o.judgeLanguages) === "server");
-      const [right, early] = await Promise.all([run(o.reference, stdins, rules.style, { onProgress: loading }), together ? testing() : null]);
+      const testing = () => run(o.subject, stdins, rules, { onProgress: loading });
+      const together = [o.reference, o.subject].every((p) => runtimeFor(p.language, o.judgeLanguages, rules.sqlDialect) === "server");
+      const [right, early] = await Promise.all([run(o.reference, stdins, rules, { onProgress: loading }), together ? testing() : null]);
       const wrong = right.findIndex((r) => !r.ok);
       if (wrong >= 0) return { kind: "broken", who: "reference", ...tests[wrong], label: right[wrong].label, message: right[wrong].message };
       if (printsNothing(right, rules.style)) return { kind: "broken", who: "reference", ...tests[0], ...NO_OUTPUT };

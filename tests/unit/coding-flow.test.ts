@@ -11,7 +11,7 @@ import { judgeRoute, languagesFor, starterFor } from "@/lib/coding-languages";
 import { diffOutput } from "@/lib/output-diff";
 import { CODING_LANGUAGES } from "@/lib/question-types";
 import { questionInput } from "@/lib/validation/schemas";
-import { compileScript, SQLJS_VERSION } from "@/components/code/browser-runner";
+import { compileScript, PGLITE_VERSION, SQLJS_VERSION } from "@/components/code/browser-runner";
 import { tidyMessage } from "@/features/questions/coding-judge";
 
 describe("practice judges the first 60 % of the cases, exams all of them", () => {
@@ -94,16 +94,24 @@ describe("SQL style", () => {
     expect(outputMatches("2\tb\n1\ta\n", "1\ta\n2\tb\n", { style: "sql", sqlOrdered: true })).toBe(false);
     expect(outputMatches("1\ta\n", "1\ta\n2\tb\n", { style: "sql" })).toBe(false);
   });
-  it("is only ever judged in the browser, and only in SQL", () => {
-    expect(judgeRoute("server", "sql", ["python", "sql"], "sql")).toBe("browser");
-    expect(judgeRoute("server", "python", ["python"], "sql")).toBeNull();
-    expect(judgeRoute("server", "sql", ["sql"], "stdio")).toBeNull();
-    expect(languagesFor("sql", CODING_LANGUAGES)).toEqual(["sql"]);
-    expect(judgeRoute("server", "java", ["java"], "function")).toBeNull();
-    expect(judgeRoute("server", "python", ["java"], "function")).toBe("browser");
-    expect(judgeRoute("browser", "java", [], "stdio")).toBeNull();
+  it("runs MySQL on the judge service, and nowhere else", () => {
+    const mysql = { style: "sql", sqlDialect: "mysql" } as const;
+    expect(judgeRoute("server", "sql", ["python", "mysql"], mysql)).toBe("server");
+    expect(judgeRoute("server", "sql", ["python"], mysql)).toBeNull();
+    expect(judgeRoute("browser", "sql", ["mysql"], mysql)).toBeNull();
+    expect(judgeRoute("server", "sql", ["mysql"], { style: "sql", sqlDialect: "postgres" })).toBe("browser");
   });
-  it("serves the installed sql.js runtime", () => {
+  it("is otherwise judged in the browser, and only in SQL", () => {
+    expect(judgeRoute("server", "sql", ["python", "sql"], { style: "sql" })).toBe("browser");
+    expect(judgeRoute("server", "python", ["python"], { style: "sql" })).toBeNull();
+    expect(judgeRoute("server", "sql", ["sql"], { style: "stdio" })).toBeNull();
+    expect(languagesFor({ style: "sql" }, CODING_LANGUAGES)).toEqual(["sql"]);
+    expect(judgeRoute("server", "java", ["java"], { style: "function" })).toBeNull();
+    expect(judgeRoute("server", "python", ["java"], { style: "function" })).toBe("browser");
+    expect(judgeRoute("browser", "java", [], { style: "stdio" })).toBeNull();
+  });
+  it("serves the installed sql.js and PGlite runtimes", () => {
+    expect(PGLITE_VERSION).toBe(JSON.parse(readFileSync("node_modules/@electric-sql/pglite/package.json", "utf8")).version);
     expect(SQLJS_VERSION).toBe(JSON.parse(readFileSync("node_modules/sql.js/package.json", "utf8")).version);
   });
 });

@@ -51,6 +51,8 @@ it("asks for functions only when the question calls them", async () => {
   await generateCode(modelProfile(), "add", "python", "", AbortSignal.timeout(5000));
   expect(JSON.stringify(calls[0].system)).toContain("do not read standard input");
   expect(JSON.stringify(calls[1].system)).toContain("using standard input/output");
+  await generateCode(modelProfile(), "add", "java", "class Solution {}", AbortSignal.timeout(5000), undefined, "function");
+  expect(JSON.stringify(calls[2].system)).toContain("public methods of class Solution");
 });
 it.each([
   ["gpt-x", "gpt-x-2026-01-31", true], ["claude-y-latest", "claude-y-20260131", true], ["models/gemini-z", "gemini-z-001", true], ["vendor/m-1", "m-1", true],

@@ -2,6 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Tx } from "@/lib/db/core";
 import { lockAccount } from "@/lib/db/account-lock";
 import { aiUsed, DEFAULT_HOURLY_LIMIT, overLimit, reserveAiUsage, type AiCaller } from "@/features/ai/usage";
+import { signatureStarter } from "@/lib/coding-signature";
+import type { CodingKey } from "@/lib/question-types";
 import { taskManifest } from "./catalog";
 import { modelProfile } from "./generation";
 import { CodingFailure, submissionInput, summarize, type CodingSubmission, type Snapshot, type ModelProfile } from "./schemas";
@@ -29,13 +31,15 @@ export async function createSubmission(tx: Tx, input: unknown, selectedProfile?:
     if (prior.inputHash !== hash) throw new CodingFailure(409, "请求标识已用于另一份提交，请新建评测");
     return prior;
   }
-  const [q] = await tx<{ version: number; type: string; archivedAt: Date | null; answerKey: { language?: string; starter?: string } | null }[]>`
+  const [q] = await tx<{ version: number; type: string; archivedAt: Date | null; answerKey: Partial<CodingKey> | null }[]>`
     SELECT version,type,archived_at,answer_key FROM questions WHERE ${tx.owner()} AND id=${data.questionId}`;
   if (!q || q.type !== "coding" || q.archivedAt) throw new CodingFailure(404, "可评测的编程题不存在或已归档");
   const language = q.answerKey?.language ?? "javascript";
   const manifest = await taskManifest(data.questionId, language, tx);
   if (data.mode === "prompt" && selectedProfile === null) throw new CodingFailure(403, "请先配置自己的模型，或申请共享模型并等待审批");
-  const snapshot: Snapshot = { questionVersion: q.version, language, starter: q.answerKey?.starter ?? "", ...manifest,
+  const snapshot: Snapshot = { questionVersion: q.version, language,
+    // The names and types to write, when the author gave a signature and no code of their own.
+    starter: q.answerKey?.starter || (q.answerKey?.style === "function" && q.answerKey.signature && signatureStarter(language, q.answerKey.signature)) || "", ...manifest,
     profile: data.mode === "prompt" ? selectedProfile ?? modelProfile() : null };
   const id = randomUUID();
   const since = new Date(tx.now.getTime() - 3600_000);

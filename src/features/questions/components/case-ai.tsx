@@ -12,8 +12,8 @@ import { Pagination } from "@/components/ui/pagination";
 import { Field, Textarea } from "@/components/ui/field";
 import { aiCodingCasesAction } from "@/features/ai/actions";
 import { answerCode, formatBytes } from "@/lib/coding-case-files";
-import { LANGUAGE_LABEL } from "@/lib/coding-languages";
-import { AI_CASE_COUNTS, casesBytes, CODING_LIMITS, type CodingCase } from "@/lib/coding-task";
+import { LANGUAGE_LABEL, languagesFor } from "@/lib/coding-languages";
+import { AI_CASE_COUNTS, casesBytes, CODING_LIMITS, type CallRules, type CodingCase } from "@/lib/coding-task";
 import { CODING_LANGUAGES, type CodingLanguage } from "@/lib/question-types";
 import { callAction } from "@/lib/result";
 
@@ -35,6 +35,7 @@ export function CaseAiDialog({
   prompt,
   answerMd,
   existing,
+  rules,
   runnable,
   onApply,
 }: {
@@ -46,11 +47,13 @@ export function CaseAiDialog({
   prompt: string;
   answerMd: string;
   existing: { samples: CodingCase[]; hidden: CodingCase[] };
+  /** How the question is answered: what an input looks like. */
+  rules: CallRules;
   /** Languages a reference solution can run in now (browser, plus the judge service). */
   runnable: readonly CodingLanguage[];
   onApply: (cases: CodingCase[], mode: "append" | "replace", compute: boolean) => void;
 }) {
-  const reference = answerCode(answerMd, CODING_LANGUAGES.filter((l) => l !== "sql" && l !== "other"));
+  const reference = answerCode(answerMd, languagesFor(rules, CODING_LANGUAGES).filter((l) => (rules.style === "sql" || l !== "sql") && l !== "other"));
   const canCompute = !!answerCode(answerMd, runnable);
   const [count, setCount] = useState<string>("10");
   const [chosenOutputs, setOutputs] = useState<Outputs | null>(null);
@@ -83,6 +86,7 @@ export function CaseAiDialog({
         prompt,
         samples: existing.samples.slice(0, 3),
         reference,
+        rules: { style: rules.style, signature: rules.signature, sqlDialect: rules.style === "sql" ? rules.sqlDialect : undefined },
         count: wanted,
         withOutputs: outputs === "ai",
         notes,

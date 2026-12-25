@@ -39,6 +39,7 @@ export function createExecutor(options: RunnerOptions) {
   }
   const fetcher = options.fetch ?? fetch;
   return async (request: Submission, problem: Catalog[string], signal?: AbortSignal): Promise<ExecOutcome[]> => {
+    if (request.language === "mysql") throw new JudgeFailure(422, "Judge0 没有 MySQL：MySQL 题需要本地 Docker 判题服务");
     const languageId = problem.languages[request.language];
     if (!Object.hasOwn(problem.languages, request.language)) throw new JudgeFailure(422, "此题不支持该编程语言");
     const deadline = AbortSignal.timeout(options.timeoutMs ?? 60_000);

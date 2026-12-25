@@ -1,13 +1,14 @@
 "use client";
 
 import pyodidePackage from "pyodide/package.json";
-import { CHECKER_LIMITS, checkerStdin, checkerVerdict, maxTimeouts, outputMatches, programOutput, TIMEOUTS_USED_UP, type Checker, type CodingCase, type CodingStyle, type Comparison, type Verdict } from "@/lib/coding-task";
-import { withFunctionHarness } from "@/lib/coding-function";
+import { CHECKER_LIMITS, checkerStdin, checkerVerdict, maxTimeouts, outputMatches, programOutput, TIMEOUTS_USED_UP, type Checker, type CodingCase, type OutputRules, type SqlDialect, type Verdict } from "@/lib/coding-task";
+import { prepareAnswer } from "@/lib/coding-function";
+import { CallProblem } from "@/lib/coding-signature";
 import type { CodingLanguage } from "@/lib/question-types";
 
 /**
- * Judges coding answers in the learner's browser (JavaScript, TypeScript, Python; SQL on an
- * in-memory SQLite) when no judge service runs them. Each run executes in a Web Worker; a run past
+ * Judges coding answers in the learner's browser (JavaScript, TypeScript, Python; SQL on SQLite or
+ * PostgreSQL in its memory) when no judge service runs them. Each run executes in a Web Worker; a run past
  * the time limit is stopped by terminating the worker.
  *
  * `stdout` is what is compared and shown as the output: for a function-style answer, the value it
@@ -22,13 +23,18 @@ export const SQLJS_VERSION = "1.17.0";
 const SQLJS_BASE = `/runtimes/sqljs/${SQLJS_VERSION}/`;
 /** Content hash of the runners (next.config.ts), so browsers can keep them without asking again before every case. */
 const VERSION = process.env.ZL_RUNNERS ? `?v=${process.env.ZL_RUNNERS}` : "";
-type Kind = "js" | "py" | "sql";
+/** The installed PGlite version (a unit test keeps this in step). */
+export const PGLITE_VERSION = "0.6.4";
+const PGLITE_BASE = `/runtimes/pglite/${PGLITE_VERSION}/`;
+type Kind = "js" | "py" | "sql" | "pg";
 const WORKERS: Record<Kind, () => Worker> = {
   js: () => new Worker(`/runners/js-runner.js${VERSION}`),
   py: () => new Worker(`/runners/py-runner.js${VERSION}`, { type: "module" }),
   sql: () => new Worker(`/runners/sql-runner.js${VERSION}`),
+  pg: () => new Worker(`/runners/pg-runner.js${VERSION}`, { type: "module" }),
 };
-const kindOf = (language: CodingLanguage): Kind => (language === "python" ? "py" : language === "sql" ? "sql" : "js");
+const kindOf = (language: CodingLanguage, dialect?: SqlDialect): Kind => (language === "python" ? "py" : language === "sql" ? (dialect === "postgres" ? "pg" : "sql") : "js");
+const RUNTIME: Record<Kind, string> = { js: "JavaScript", py: "Python", sql: "SQLite", pg: "PostgreSQL" };
 
 /** The learner stopped the run. */
 export class RunStopped extends Error {
@@ -87,7 +93,7 @@ class Runner {
     const reply = await this.call({ type: "load" }, 120_000, signal);
     if (!reply?.loaded) {
       this.dispose();
-      throw new Error(reply?.failed ?? `${this.kind === "sql" ? "SQLite" : "Python"} 运行环境加载超时，请检查网络后重试`);
+      throw new Error(reply?.failed ?? `${RUNTIME[this.kind]} 运行环境加载超时，请检查网络后重试`);
     }
     this.loaded = true;
   }
@@ -118,7 +124,7 @@ class Runner {
       worker.addEventListener("message", onMessage);
       worker.addEventListener("error", onError);
       signal?.addEventListener("abort", onAbort, { once: true });
-      worker.postMessage({ id, base: PYODIDE_BASE, sqlBase: SQLJS_BASE, ...message });
+      worker.postMessage({ id, base: PYODIDE_BASE, sqlBase: SQLJS_BASE, pgBase: PGLITE_BASE, ...message });
     });
   }
 }
@@ -131,10 +137,13 @@ function runner(kind: Kind, use: "answer" | "checker" = "answer"): Runner {
   return runners.get(key)!;
 }
 
-/** Prepares the runtime for a language (Python downloads about 12 MB the first time, SQLite about 1 MB). */
-export async function prepareRuntime(language: CodingLanguage, signal?: AbortSignal): Promise<void> {
-  if (language === "python" || language === "sql") await runner(kindOf(language)).load(signal);
+/** Prepares the runtime for a language (Python downloads about 12 MB the first time, SQLite about 1 MB, PostgreSQL about 5 MB). */
+export async function prepareRuntime(language: CodingLanguage, signal?: AbortSignal, dialect?: SqlDialect): Promise<void> {
+  if (language === "python" || language === "sql") await runner(kindOf(language, dialect)).load(signal);
 }
+
+/** What a run says while its runtime gets ready. */
+export const preparingText = (language: string, dialect?: SqlDialect) => (language === "python" ? "正在准备 Python 运行环境…" : language === "sql" ? `正在准备 ${dialect === "postgres" ? "PostgreSQL" : "SQLite"} 沙箱…` : "正在运行…");
 
 const STATIC_MODULE = /^[ \t]*(?:import(?:\s+[\w{*"']|\s*[{*"'])|export(?:\s+[\w{*]|\s*[{*]))/m;
 
@@ -159,12 +168,9 @@ export async function compileScript(language: CodingLanguage, code: string): Pro
 /** Once the first cases all run out of time the answer is not going to finish: the rest are not run. */
 const TIMEOUTS_TO_STOP = 3;
 
-export type RunOptions = {
+export type RunOptions = OutputRules & {
   timeLimitMs?: number;
-  comparison?: Comparison;
   checker?: Checker;
-  style?: CodingStyle;
-  sqlOrdered?: boolean;
   /** false: only run (custom input, generating expected outputs): every finished run is AC. */
   judge?: boolean;
   onProgress?: (done: number) => void;
@@ -190,19 +196,30 @@ export async function runInBrowser(language: CodingLanguage, code: string, cases
     if ("error" in compiled) return cases.map(() => ({ verdict: "CE" as const, stdout: "", stderr: "", message: compiled.error, timeMs: 0 }));
     ({ code: source, esm } = compiled);
   } else if (language === "python" || language === "sql") {
-    await prepareRuntime(language, signal);
+    await prepareRuntime(language, signal, options.sqlDialect);
   } else {
     throw new Error(`浏览器中不能运行 ${language}`);
   }
   // Errors name lines of the learner's code, not of the harness after it.
-  const lines = source.split("\n").length;
-  if (style === "function") source = withFunctionHarness(language, source, "browser");
+  const own = source.split("\n").length;
+  const answer = prepareAnswer(language, source, options, "browser");
+  source = answer.code;
+  // In Python the signature's definitions take a line before the learner's first.
+  const lines = own + (language === "python" && options.signature && style === "function" ? 1 : 0);
   const checker = judging && options.comparison === "checker" && style === "stdio" ? await prepareChecker(options.checker, signal) : null;
   const results: CaseRun[] = [];
   let timeouts = 0;
   for (const c of cases) {
+    let stdin: string;
+    try {
+      stdin = answer.input(c.stdin);
+    } catch (e) {
+      if (!(e instanceof CallProblem)) throw e;
+      results.push({ verdict: "RE", stdout: "", stderr: "", message: `调用无效：${e.message}`, timeMs: 0 });
+      continue;
+    }
     const t0 = performance.now();
-    const reply = await runner(kindOf(language)).run({ code: source, stdin: c.stdin, lines, esm }, limit, signal);
+    const reply = await runner(kindOf(language, options.sqlDialect)).run({ code: source, stdin, lines, esm }, limit, signal);
     if (!reply) {
       results.push({ verdict: "TLE", stdout: "", stderr: "", message: `超过时间限制（${asked / 1000} 秒，浏览器中放宽到 ${limit / 1000} 秒），已停止`, timeMs: Math.round(performance.now() - t0) });
       timeouts++;
@@ -214,7 +231,7 @@ export async function runInBrowser(language: CodingLanguage, code: string, cases
       const shown = programOutput(reply.stdout ?? "", style);
       const stdout = shown.output;
       let verdict: Verdict;
-      let message = reply.error?.message;
+      let message = reply.error ? answer.message(reply.error.message) : undefined;
       if (reply.error) verdict = reply.error.kind;
       else if (!shown.returned) [verdict, message] = ["RE", "函数没有返回结果：程序在调用结束前退出了"];
       else if (!judging) verdict = "AC";
@@ -222,7 +239,7 @@ export async function runInBrowser(language: CodingLanguage, code: string, cases
         const judged = await checker.check(c, stdout);
         verdict = judged.accepted ? "AC" : "WA";
         message = judged.message;
-      } else verdict = outputMatches(stdout, c.expected, { style, comparison: options.comparison, sqlOrdered: options.sqlOrdered }) ? "AC" : "WA";
+      } else verdict = outputMatches(stdout, c.expected, options) ? "AC" : "WA";
       // What the answer logged: before a function's value, and on standard error.
       const logs = [shown.logs, style === "sql" ? "" : (reply.stderr ?? "")].filter((l) => l.trim()).join("\n");
       results.push({ verdict, stdout, stderr: reply.stderr ?? "", ...(logs ? { logs } : {}), message, timeMs: reply.timeMs ?? 0 });

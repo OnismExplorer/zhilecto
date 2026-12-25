@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { sameValue, splitFunctionOutput } from "./coding-function";
+import { signatureSchema, type Signature } from "./coding-signature";
 
 /** Test data limits: per case (characters), per question (cases, and bytes of the serialised list). */
 export const CODING_LIMITS = { caseChars: 65536, cases: 1000, totalBytes: 4_000_000 } as const;
@@ -56,16 +57,31 @@ export const CHECKER_LIMITS = { timeLimitMs: 5000, memoryLimitMb: 256 } as const
  *   stdio     reads standard input and prints the answer (ACM style)
  *   function  only writes the function(s); each case's input is a call (`twoSum([2, 7], 9)`),
  *             its expected output the returned value as JSON (core-code / LeetCode style)
- *   sql       a query run against a fresh in-memory SQLite database built by the case's input
- *             (CREATE TABLE … / INSERT …); its rows are the output. Always runs in the browser.
+ *   sql       a query run against a fresh database built by the case's input (CREATE TABLE … /
+ *             INSERT …); its rows are the output.
  */
 export const CODING_STYLES = ["stdio", "function", "sql"] as const;
 export type CodingStyle = (typeof CODING_STYLES)[number];
+
+/**
+ * The database a SQL question is written for. SQLite and PostgreSQL run in the learner's browser,
+ * compiled to WebAssembly; MySQL runs on the judge service, in its sandbox.
+ */
+export const SQL_DIALECTS = ["sqlite", "postgres", "mysql"] as const;
+export type SqlDialect = (typeof SQL_DIALECTS)[number];
+export const DIALECT_LABEL: Record<SqlDialect, string> = { sqlite: "SQLite", postgres: "PostgreSQL", mysql: "MySQL" };
+
+/** What decides how an answer is run and in which languages. */
+export type CallRules = { style?: CodingStyle; signature?: Signature; sqlDialect?: SqlDialect };
 
 export const codingSettings = {
   style: z.enum(CODING_STYLES).optional(),
   /** SQL: rows must come in the expected order (otherwise any order is accepted). */
   sqlOrdered: z.boolean().optional(),
+  /** SQL: the database (SQLite without one). */
+  sqlDialect: z.enum(SQL_DIALECTS).optional(),
+  /** Function style: names and types, which Java, C++ and Go need. */
+  signature: signatureSchema.optional(),
   mode: z.enum(["acm", "oi"]).optional(),
   timeLimitMs: z.number().int().min(100).max(10000).optional(),
   memoryLimitMb: z.number().int().min(16).max(500).optional(),
@@ -138,7 +154,10 @@ export const CASE_LABELS: Record<CodingStyle, { input: string; expected: string;
   sql: { input: "建表与数据", expected: "期望结果", actual: "查询结果" },
 };
 
-export type OutputRules = { style?: CodingStyle; comparison?: Comparison; sqlOrdered?: boolean };
+export type OutputRules = CallRules & { comparison?: Comparison; sqlOrdered?: boolean };
+
+/** The settings of a question that running and comparing an answer takes. */
+export const runRules = (q: OutputRules & { checker?: Checker }) => ({ style: q.style, signature: q.signature, sqlDialect: q.sqlDialect, sqlOrdered: q.sqlOrdered, comparison: q.comparison, checker: q.checker });
 
 /** Rows of a SQL result, sorted (a query without ORDER BY may return them in any order). */
 const sortedRows = (s: string) => s.replace(/\r\n/g, "\n").split("\n").map((l) => l.trim().split(/\s+/).join(" ")).filter(Boolean).sort().join("\n");

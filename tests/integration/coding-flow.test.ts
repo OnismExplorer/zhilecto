@@ -77,7 +77,7 @@ describe("judging coding answers", () => {
     expect(exam.items[0].questionId).toBe(q.id);
     await withUser(u, (tx) => saveExamAnswer(tx, u, { examId, itemId, response: { kind: "code", code: "print(0)", language: "python" } }));
     const answers = await withUser(u, (tx) => codingAnswers(tx, examId));
-    const route = (language: string, key: { style?: "stdio" | "function" | "sql" }) => judgeRoute("browser", language, [], key.style);
+    const route = (language: string, key: { style?: "stdio" | "function" | "sql" }) => judgeRoute("browser", language, [], key);
     // A result over the wrong number of cases (e.g. only the practice share) is not trusted.
     expect(browserGrades(answers, [{ itemId, verdict: "WA", passed: 2, total: 3 }], route).size).toBe(0);
     const judged = browserGrades(answers, [{ itemId, verdict: "WA", passed: 3, total: 5, sample: { index: 1, verdict: "WA", actual: "6\n" } }], route);
@@ -123,6 +123,34 @@ describe("judging coding answers", () => {
     await expect(runOnJudge(u, sql.id, "sql", "SELECT 1", "practice")).rejects.toMatchObject({ code: "VALIDATION" });
     await expect(runCustomOnJudge(u, sql.id, "sql", "SELECT 1", "")).rejects.toMatchObject({ code: "VALIDATION" });
     expect(calls.length).toBe(before);
+  });
+
+  it("sends typed functions and MySQL queries to the judge service in its own form, and shows messages at the learner's lines", async () => {
+    const u = await createUser();
+    const signature = { name: "add", params: [{ name: "a", type: "int" }, { name: "b", type: "int" }], returns: "int" };
+    const typed = await withUser(u, (tx) => createQuestion(tx, u, questionInput.parse(coding({ language: "java", style: "function", signature, samples: [{ stdin: "add(1, 2)", expected: "3" }] }, []))));
+    const mysql = await withUser(u, (tx) => createQuestion(tx, u, questionInput.parse(coding({ language: "sql", style: "sql", sqlDialect: "mysql", samples: [{ stdin: "CREATE TABLE t(x INT); INSERT INTO t VALUES (2), (1);", expected: "1\n2" }] }, []))));
+    const calls: ExecuteRequest[] = [];
+    let reply: { verdict: "OK" | "CE"; stdout?: string; message?: string } = { verdict: "OK", stdout: `${RESULT_MARK}3\n` };
+    setJudgeForTesting({ name: "test", available: true, run: async () => ({ status: "error", message: "/execute is used" }), execute: async (req) => (calls.push(req), { status: "executed", results: req.task.cases.map(() => reply) }) });
+
+    const code = "class Solution { public int add(int a, int b) { return a + b; } }";
+    expect((await runOnJudge(u, typed.id, "java", code, "all"))[0]).toMatchObject({ verdict: "AC", passed: 1 });
+    expect(calls[0].language).toBe("java");
+    expect(calls[0].code).toContain(code);
+    // The program reads tokens, not the call.
+    expect(calls[0].task.cases[0].stdin.trim().split(/\s+/)).toEqual(["1", "2"]);
+    await expect(runCustomOnJudge(u, typed.id, "java", code, "add(1)")).rejects.toMatchObject({ code: "VALIDATION", message: expect.stringContaining("调用无效") });
+    await expect(runOnJudge(u, typed.id, "rust", "fn add() {}", "all")).rejects.toMatchObject({ code: "VALIDATION" });
+    expect(calls).toHaveLength(1);
+
+    reply = { verdict: "OK", stdout: "2\n1\n", message: "列：x" };
+    expect((await runOnJudge(u, mysql.id, "sql", "SELECT x FROM t", "all"))[0]).toMatchObject({ verdict: "AC", cases: [{ verdict: "AC", output: "2\n1\n" }] });
+    expect(calls[1]).toMatchObject({ language: "mysql", code: "SELECT x FROM t" });
+    expect(Object.keys(calls[1].task.languages)).toContain("mysql");
+    reply = { verdict: "CE", message: "ERROR 1064 (42000): near 'SELEC'" };
+    expect(await runCustomOnJudge(u, mysql.id, "sql", "SELEC", "")).toMatchObject({ verdict: "CE", message: expect.stringContaining("1064") });
+    await expect(runOnJudge(u, mysql.id, "python", "print(1)", "all")).rejects.toMatchObject({ code: "VALIDATION" });
   });
 
   it("stores an SQL answer as plain text: statements in it never run against the site's database", async () => {

@@ -4,7 +4,7 @@ import { availableParallelism } from "node:os";
 import { z } from "zod";
 import { decodeOutput, judgeOutcomes, JudgeFailure, restOfCases, said, TIMEOUTS_TO_STOP, withRest, type Catalog, type ExecOutcome, type RunResult, type Submission } from "./contracts";
 
-const LANGUAGES = new Set(["java", "cpp", "c", "python", "javascript", "typescript", "go", "rust", "shell"]);
+const LANGUAGES = new Set(["java", "cpp", "c", "python", "javascript", "typescript", "go", "rust", "shell", "mysql"]);
 const outputSchema = z.object({ case: z.number().int().nonnegative(), verdict: z.enum(["OK", "CE", "RE", "TLE", "OLE"]), stdout: z.string().max(90000), message: z.string().max(5000).optional(), timeMs: z.number().int().nonnegative().optional() }).strict();
 export type CommandResult = { code: number | null; stdout: Buffer; stderr: Buffer };
 export type Command = (args: string[], input?: string, signal?: AbortSignal, outputLimit?: number) => Promise<CommandResult>;
@@ -54,6 +54,8 @@ type Options = {
 export const defaultContainers = () => Math.max(1, Math.min(8, availableParallelism() - 1));
 /** Fewer cases than this per container are not worth compiling the program once more. */
 const CASES_PER_CONTAINER = 15;
+/** MySQL starts once per container and then answers each case within milliseconds. */
+const QUERIES_PER_CONTAINER = 100;
 /** How long one container goes on starting cases when the request sets no budget. */
 const CONTAINER_SECONDS = 100;
 /** What a container may print: a few megabytes of outcomes (the worker stops there) and one more case. */
@@ -109,7 +111,8 @@ export function createDockerExecutor(options: Options = {}) {
   async function container(req: Submission, problem: Catalog[string], inputs: string[], stopAfterTimeouts: number, seconds: number, combined: AbortSignal): Promise<ExecOutcome[]> {
     const name = `zhilecto-judge-${randomUUID()}`;
     // The worker holds the program to the question's memory; the container has room for the compiler and runtime too.
-    const memory = String(Math.max(problem.memoryKb + 192 * 1024, 448 * 1024) * 1024);
+    const database = req.language === "mysql";
+    const memory = String((database ? 768 * 1024 : Math.max(problem.memoryKb + 192 * 1024, 448 * 1024)) * 1024);
     // Whether this container failed, and whether the docker CLI itself was cut off (aborted or crashed).
     let failed = false, interrupted = false;
     // Whole milliseconds: AbortSignal.timeout() refuses 34995.00000000001.
@@ -119,7 +122,7 @@ export function createDockerExecutor(options: Options = {}) {
       const args = ["run", "--rm", "--pull=never", "--name", name, "--label", "zhilecto.judge=local",
         "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
         "--user=10001:10001", "--pids-limit=64", "--cpus=1", `--memory=${memory}`, `--memory-swap=${memory}`,
-        "--ulimit=nofile=128:128", "--log-driver=none", "--ipc=none",
+        `--ulimit=nofile=${database ? "1024:1024" : "128:128"}`, "--log-driver=none", "--ipc=none",
         // Docker client proxy defaults can contain credentials; clear them for submitted code.
         ...["HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "ftp_proxy", "all_proxy", "no_proxy"].map((key) => `--env=${key}=`),
         "--tmpfs=/work:rw,exec,nosuid,nodev,size=192m,uid=10001,gid=10001,mode=700",
@@ -139,7 +142,7 @@ export function createDockerExecutor(options: Options = {}) {
       if (lines.length > inputs.length || lines.some((line, i) => line.case !== i)) throw new Error("Outcomes out of order");
       const outcomes = lines.map((out): ExecOutcome => ({ ...(out.verdict === "OK" ? decodeOutput(out.stdout) : { verdict: out.verdict }), ...said(out.message, out.timeMs) }));
       // A cgroup OOM or submitted program killing its own container is a failed execution of the case it was at.
-      if (result.code === 137 && outcomes.length < inputs.length) outcomes.push({ verdict: "RE", message: `超出内存限制（${Math.round(problem.memoryKb / 1024)} MiB）` });
+      if (result.code === 137 && outcomes.length < inputs.length) outcomes.push({ verdict: "RE", message: database ? "查询占用的内存超出了判题数据库的限制" : `超出内存限制（${Math.round(problem.memoryKb / 1024)} MiB）` });
       if (!outcomes.length) throw new Error("No outcome");
       return outcomes;
     } catch (error) {
@@ -171,7 +174,7 @@ export function createDockerExecutor(options: Options = {}) {
     const until = Date.now() + (req.budgetMs ?? Infinity);
     const total = problem.cases.length;
     const outcomes = Array.from({ length: total }, (): ExecOutcome | undefined => undefined);
-    const lanes = 1 + Math.max(0, Math.min(Math.ceil(total / CASES_PER_CONTAINER), containers - running) - 1);
+    const lanes = 1 + Math.max(0, Math.min(Math.ceil(total / (req.language === "mysql" ? QUERIES_PER_CONTAINER : CASES_PER_CONTAINER)), containers - running) - 1);
     const firstTimeouts = Math.ceil(TIMEOUTS_TO_STOP / lanes);
 
     /** Every `lanes`-th case, so that the cases that are done are the first ones whenever time is up. */

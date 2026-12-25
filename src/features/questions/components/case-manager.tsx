@@ -16,13 +16,14 @@ import { Field, Textarea } from "@/components/ui/field";
 import { SearchField } from "@/components/ui/search-field";
 import { useToast } from "@/components/ui/toast";
 import { CASE_FILE_ACCEPT, casesZip, formatBytes, readCaseFiles, type CaseImport } from "@/lib/coding-case-files";
-import { CASE_LABELS, casesBytes, CODING_LIMITS, type Checker, type CodingCase, type CodingStyle, type Comparison } from "@/lib/coding-task";
+import { CASE_LABELS, casesBytes, CODING_LIMITS, type Checker, type CodingCase, type OutputRules } from "@/lib/coding-task";
+import { caseProblem, exampleCall } from "@/lib/coding-signature";
 import type { CodingLanguage } from "@/lib/question-types";
 import { callAction } from "@/lib/result";
 import { caseToolsAction } from "../actions";
 import { caseRows, findCases, isMissing, parseNumbers, previewLine, putBack, repeatedRows, type CaseKind, type CaseRow, type CaseView } from "../case-list";
 import { CaseAiDialog } from "./case-ai";
-import { CaseGenerator, runnableLanguages } from "./case-generator";
+import { CaseGenerator, referenceLanguages } from "./case-generator";
 import { NO_RANDOM_STATE, RandomCases, type RandomState } from "./random-cases";
 import type { Program } from "../run-programs";
 
@@ -47,10 +48,7 @@ export function CaseManager({
   hidden,
   onChange,
   language,
-  style = "stdio",
-  sqlOrdered,
-  comparison,
-  checker,
+  rules,
   title,
   prompt,
   answerMd,
@@ -62,10 +60,8 @@ export function CaseManager({
   hidden: CodingCase[];
   onChange: (samples: CodingCase[], hidden: CodingCase[]) => void;
   language: CodingLanguage;
-  style?: CodingStyle;
-  sqlOrdered?: boolean;
-  comparison?: Comparison;
-  checker?: Checker;
+  /** How answers are called and compared. */
+  rules: OutputRules & { checker?: Checker };
   title: string;
   prompt: string;
   answerMd: string;
@@ -75,7 +71,7 @@ export function CaseManager({
 }) {
   const toast = useToast();
   const confirm = useConfirm();
-  const labels = CASE_LABELS[style];
+  const labels = CASE_LABELS[rules.style ?? "stdio"];
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   // The target stays set while the dialog animates closed; `seq` gives each opening fresh fields.
@@ -379,7 +375,7 @@ export function CaseManager({
         open={editOpen}
         title={editing?.index === null ? "添加用例" : `编辑用例 ${editing?.no ?? ""}`}
         initial={editing && editing.index !== null && listOf(editing.kind)[editing.index] ? { kind: editing.kind, c: listOf(editing.kind)[editing.index] } : { kind: editing?.kind ?? "hidden", c: { stdin: "", expected: "" } }}
-        style={style}
+        rules={rules}
         onClose={() => setEditOpen(false)}
         onSave={save}
       />
@@ -409,8 +405,7 @@ export function CaseManager({
         code={generator}
         onCode={setGenerator}
         language={language}
-        style={style}
-        sqlOrdered={sqlOrdered}
+        rules={rules}
         answerMd={answerMd}
         timeLimitMs={timeLimitMs}
         memoryLimitMb={memoryLimitMb}
@@ -432,10 +427,7 @@ export function CaseManager({
         reference={generator}
         onReference={setGenerator}
         language={language}
-        style={style}
-        comparison={comparison}
-        checker={checker}
-        sqlOrdered={sqlOrdered}
+        rules={rules}
         answerMd={answerMd}
         existing={{ samples, hidden }}
         timeLimitMs={timeLimitMs}
@@ -459,7 +451,8 @@ export function CaseManager({
         prompt={prompt}
         answerMd={answerMd}
         existing={{ samples, hidden }}
-        runnable={runnableLanguages(tools?.judgeLanguages ?? [])}
+        rules={rules}
+        runnable={referenceLanguages(rules, tools?.judgeLanguages ?? [])}
         onApply={(cases, mode, compute) => {
           onChange(samples, mode === "replace" ? cases : [...hidden, ...cases]);
           setDrafting(false);
@@ -517,13 +510,17 @@ function IconButton({ label, onClick, danger, className, children }: { label: st
   );
 }
 
-function CaseDialog({ open, title, initial, style = "stdio", onClose, onSave }: { open: boolean; title: string; initial: { kind: CaseKind; c: CodingCase }; style?: CodingStyle; onClose: () => void; onSave: (kind: CaseKind, c: CodingCase) => void }) {
+function CaseDialog({ open, title, initial, rules, onClose, onSave }: { open: boolean; title: string; initial: { kind: CaseKind; c: CodingCase }; rules: OutputRules; onClose: () => void; onSave: (kind: CaseKind, c: CodingCase) => void }) {
+  const { style = "stdio", signature } = rules;
   const labels = CASE_LABELS[style];
   const [kind, setKind] = useState(initial.kind);
   const [stdin, setStdin] = useState(initial.c.stdin);
   const [expected, setExpected] = useState(initial.c.expected);
   const tooLong = (s: string) => (s.length > CODING_LIMITS.caseChars ? `最多 ${CODING_LIMITS.caseChars} 字符，当前 ${s.length}` : undefined);
-  const invalid = !!tooLong(stdin) || !!tooLong(expected);
+  // Whether the call fits the signature is said while it is written: the question could not be saved with it.
+  const misfit = style === "function" && signature && stdin.trim() ? caseProblem(signature, { stdin, expected }) : null;
+  const invalid = !!tooLong(stdin) || !!tooLong(expected) || !!misfit;
+  const wrongCall = misfit?.startsWith("调用") ? misfit : undefined;
   return (
     <Dialog
       open={open}
@@ -544,10 +541,10 @@ function CaseDialog({ open, title, initial, style = "stdio", onClose, onSave }: 
       <div className="space-y-4">
         <Segmented aria-label="用例类型" size="sm" value={kind} onChange={setKind} options={KIND_OPTIONS} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={labels.input} htmlFor="case-in" hint={style === "function" ? "一次调用，例如 twoSum([2, 7], 9)；也可以写成 (async () => { … })()" : style === "sql" ? "CREATE TABLE 与 INSERT 语句，每个用例都从空数据库开始" : undefined} error={tooLong(stdin)} aside={<span className="tabular text-xs text-ink-3">{stdin.length} 字符</span>}>
+          <Field label={labels.input} htmlFor="case-in" hint={style === "function" ? (signature?.name ? `一次调用，例如 ${exampleCall(signature)}` : "一次调用，例如 twoSum([2, 7], 9)；也可以写成 (async () => { … })()") : style === "sql" ? "CREATE TABLE 与 INSERT 语句，每个用例都从空数据库开始" : undefined} error={tooLong(stdin) ?? wrongCall} aside={<span className="tabular text-xs text-ink-3">{stdin.length} 字符</span>}>
             <Textarea id="case-in" rows={8} maxLength={CODING_LIMITS.caseChars} value={stdin} spellCheck={false} className="font-mono text-sm" onChange={(e) => setStdin(e.target.value)} />
           </Field>
-          <Field label={labels.expected} htmlFor="case-out" hint={style === "function" ? "返回值的 JSON，例如 [0, 1]、\"abc\"、null" : style === "sql" ? "每行一条记录，列之间用制表符分隔，NULL 写作 NULL" : undefined} error={tooLong(expected)} aside={<span className="tabular text-xs text-ink-3">{expected.length} 字符</span>}>
+          <Field label={labels.expected} htmlFor="case-out" hint={style === "function" ? "返回值的 JSON，例如 [0, 1]、\"abc\"、null" : style === "sql" ? "每行一条记录，列之间用制表符分隔，NULL 写作 NULL" : undefined} error={tooLong(expected) ?? (misfit && !wrongCall ? misfit : undefined)} aside={<span className="tabular text-xs text-ink-3">{expected.length} 字符</span>}>
             <Textarea id="case-out" rows={8} maxLength={CODING_LIMITS.caseChars} value={expected} spellCheck={false} className="font-mono text-sm" onChange={(e) => setExpected(e.target.value)} />
           </Field>
         </div>

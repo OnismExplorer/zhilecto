@@ -1,10 +1,13 @@
 /** Random test data (随机数据与对拍): a generator program reads a seed and prints one input. Pure. */
 import type { CodingStyle } from "./coding-task";
+import type { Signature, ValueType } from "./coding-signature";
 import type { CodingLanguage } from "./question-types";
 
 /** Languages a generator can be written in: each has a template that reads the seed. */
 export const GENERATOR_LANGUAGES = ["python", "javascript", "typescript", "cpp", "java", "go"] as const satisfies readonly CodingLanguage[];
 export type GeneratorLanguage = (typeof GENERATOR_LANGUAGES)[number];
+/** With a signature the arguments can be of any type: the languages that print those as they are written in a case. */
+export const generatorLanguages = (signature?: Signature): readonly GeneratorLanguage[] => (signature ? GENERATOR_LANGUAGES.filter((l) => l === "python" || l === "javascript" || l === "typescript") : GENERATOR_LANGUAGES);
 export const RANDOM_COUNTS = [10, 50, 100, 200] as const;
 export const STRESS_ROUNDS = [50, 200, 500, 1000] as const;
 
@@ -33,8 +36,29 @@ const nums = Array.from({ length: n }, () => int(-100, 100));
 ${body}
 `;
 
-/** A generator to start from: an array of numbers, printed the way this kind of question is fed. */
-export function generatorTemplate(language: GeneratorLanguage, style: CodingStyle = "stdio", sample?: string): string {
+/** An expression that makes a random value of a type (`n`: how long lists and text get). */
+function randomValue(python: boolean, type: string): string {
+  if (type === "ListNode" || type === "TreeNode") return randomValue(python, "int[]");
+  if (type.endsWith("[]")) {
+    const item = randomValue(python, type.slice(0, -2) as ValueType);
+    return python ? `[${item} for _ in range(n)]` : `Array.from({ length: n }, () => ${item})`;
+  }
+  const letter = python ? 'random.choice("abc")' : '"abc"[int(0, 2)]';
+  if (type === "double") return python ? "round(random.uniform(-100, 100), 2)" : "int(-10000, 10000) / 100";
+  if (type === "bool") return python ? "random.random() < 0.5" : "random() < 0.5";
+  if (type === "char") return letter;
+  if (type === "string") return python ? `"".join(${letter} for _ in range(n))` : `Array.from({ length: n }, () => ${letter}).join("")`;
+  return python ? "random.randint(-100, 100)" : "int(-100, 100)";
+}
+
+/** A generator to start from: an array of numbers (or the arguments of the question's signature), printed the way this kind of question is fed. */
+export function generatorTemplate(language: GeneratorLanguage, style: CodingStyle = "stdio", sample?: string, signature?: Signature): string {
+  if (style === "function" && signature && generatorLanguages(signature).includes(language)) {
+    const args = (python: boolean) => signature.params.map((p) => `    ${randomValue(python, p.type)},${python ? `  # ${p.name}` : ` // ${p.name}`}\n`).join("");
+    if (language === "python") return `# ${HEAD}\nimport json\nimport random\n\nseed = int(input())\nrandom.seed(seed)\n\nn = random.randint(1, min(10, seed + 1))  # ${SMALL}\nargs = [\n${args(true)}]\nprint(f"${signature.name}({', '.join(json.dumps(a) for a in args)})")\n`;
+    const script = generatorTemplate(language);
+    return `${script.slice(0, script.indexOf("const nums"))}const args = [\n${args(false).replace(/^ {4}/gm, "  ")}];\nconsole.log(\`${signature.name}(\${args.map((a) => JSON.stringify(a)).join(", ")})\`);\n`;
+  }
   const fn = calledFunction(sample);
   if (language === "python") {
     const body =

@@ -2,7 +2,8 @@ import type { PickerItem } from "@/components/forms/link-picker";
 import type { AnswerKey, BlankKey, ChoiceOption, CodingKey, CodingLanguage, OrderingKey, OutputKey, QuestionType } from "@/lib/question-types";
 import type { Difficulty } from "@/lib/validation/schemas";
 import type { EditableQuestion } from "./service";
-import { starterSource, type Checker, type CodingCase, type CodingStyle, type Comparison } from "@/lib/coding-task";
+import { starterSource, type Checker, type CodingCase, type CodingStyle, type Comparison, type SqlDialect } from "@/lib/coding-task";
+import type { Signature } from "@/lib/coding-signature";
 
 /** Form values shared by server pages (initial data) and the client form. */
 export type QuestionFormValues = {
@@ -19,6 +20,9 @@ export type QuestionFormValues = {
   codingStyle: CodingStyle;
   /** SQL: rows must come in the expected order. */
   codingSqlOrdered: boolean;
+  codingSqlDialect: SqlDialect;
+  /** Function style: names and types (null: JavaScript, TypeScript and Python only). */
+  codingSignature: Signature | null;
   /** 代码输出题: the snippet and what it prints. */
   outputLanguage: OutputKey["language"];
   outputCode: string;
@@ -58,7 +62,7 @@ const defaultOptions = (): ChoiceOption[] => ["", "", "", ""].map((md) => ({ id:
 export const EMPTY_QUESTION: QuestionFormValues = {
   title: "", judgeCases: [], codingMode: "acm", codingTimeLimitMs: 2000,
   codingMemoryLimitMb: 250, codingComparison: "tokens", codingChecker: { language: "python", code: "" }, codingSamples: [],
-  codingStyle: "stdio", codingSqlOrdered: false,
+  codingStyle: "stdio", codingSqlOrdered: false, codingSqlDialect: "sqlite", codingSignature: null,
   outputLanguage: "javascript", outputCode: "", outputExpected: "",
   type: "essay",
   prompt: "",
@@ -113,6 +117,7 @@ export function typeFieldsToPayload(v: QuestionFormValues): { options: ChoiceOpt
       return { options: null, answerKey: { language: v.codingLanguage, starter: starterSource(v.codingStarter), starterMd: v.codingStarter,
         mode: v.codingMode, timeLimitMs: v.codingTimeLimitMs, memoryLimitMb: v.codingMemoryLimitMb,
         ...(v.codingStyle !== "stdio" ? { style: v.codingStyle } : {}), ...(v.codingStyle === "sql" && v.codingSqlOrdered ? { sqlOrdered: true } : {}),
+        ...(v.codingStyle === "sql" && v.codingSqlDialect !== "sqlite" ? { sqlDialect: v.codingSqlDialect } : {}), ...(v.codingStyle === "function" && v.codingSignature ? { signature: v.codingSignature } : {}),
         comparison: v.codingStyle === "stdio" ? v.codingComparison : "tokens",
         ...(v.codingStyle === "stdio" && v.codingComparison === "checker" ? { checker: v.codingChecker } : {}), samples: v.codingSamples } };
     case "ordering":
@@ -127,7 +132,7 @@ export function typeFieldsToPayload(v: QuestionFormValues): { options: ChoiceOpt
 
 type TypeFields = Pick<
   QuestionFormValues,
-  "type" | "options" | "correct" | "judge" | "blanks" | "blankOrdered" | "blankCaseSensitive" | "optionsFixed" | "codingLanguage" | "codingStarter" | "codingMode" | "codingTimeLimitMs" | "codingMemoryLimitMb" | "codingComparison" | "codingChecker" | "codingSamples" | "codingStyle" | "codingSqlOrdered" | "outputLanguage" | "outputCode" | "outputExpected"
+  "type" | "options" | "correct" | "judge" | "blanks" | "blankOrdered" | "blankCaseSensitive" | "optionsFixed" | "codingLanguage" | "codingStarter" | "codingMode" | "codingTimeLimitMs" | "codingMemoryLimitMb" | "codingComparison" | "codingChecker" | "codingSamples" | "codingStyle" | "codingSqlOrdered" | "codingSqlDialect" | "codingSignature" | "outputLanguage" | "outputCode" | "outputExpected"
 >;
 
 /** The type-specific form fields for stored type data (questions and shared-bank questions). */
@@ -156,6 +161,8 @@ export function typeFieldsFromData(type: QuestionType, options: ChoiceOption[] |
     codingSamples: coding?.samples ?? [],
     codingStyle: coding?.style ?? "stdio",
     codingSqlOrdered: coding?.sqlOrdered ?? false,
+    codingSqlDialect: coding?.sqlDialect ?? "sqlite",
+    codingSignature: coding?.signature ?? null,
     outputLanguage: output?.language ?? "javascript",
     outputCode: output?.code ?? "",
     outputExpected: output?.expected ?? "",

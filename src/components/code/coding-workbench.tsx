@@ -11,16 +11,16 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useConfirm } from "@/components/ui/confirm";
 import { useOptionalUser } from "@/components/shell/user-context";
 import { BROWSER_LANGUAGES, judgeRoute, LANGUAGE_LABEL, languagesFor, SERVER_LANGUAGES, starterFor, type JudgeMode } from "@/lib/coding-languages";
-import { outputMatches, VERDICT_LABEL, type CodingCase, type Verdict } from "@/lib/coding-task";
+import { DIALECT_LABEL, outputMatches, runRules, VERDICT_LABEL, type CallRules, type CodingCase, type Verdict } from "@/lib/coding-task";
 import { draftKey, readDraft, writeDraft } from "@/lib/drafts";
 import { CODING_LANGUAGES, type CodingKey, type CodingLanguage } from "@/lib/question-types";
-import { GENERATOR_LANGUAGES, generatorTemplate } from "@/lib/random-tests";
+import { generatorLanguages, generatorTemplate } from "@/lib/random-tests";
 import { callAction } from "@/lib/result";
 import { callJudge, progressText } from "@/lib/judge/client";
 import { runtimeFor } from "@/features/questions/run-programs";
 import { runCustomCodeAction, type runCodeAction } from "@/features/practice/actions";
 import { CodeEditor } from "./code-editor";
-import { runInBrowser, RunStopped } from "./browser-runner";
+import { preparingText, runInBrowser, RunStopped } from "./browser-runner";
 import { StressTest, type StressProgram } from "./stress-test";
 import { useRunStop } from "./use-run-stop";
 import { CASE_LABELS, CaseResults, Output, OutputCompare, type CaseResult } from "./case-results";
@@ -50,12 +50,12 @@ export function RunStatus({ text, onStop }: { text: string; onStop?: () => void 
 const isLanguage = (l: unknown): l is CodingLanguage => (CODING_LANGUAGES as readonly unknown[]).includes(l);
 
 /** Where answers in this language to this question are judged (null: self-assessed). */
-export function judgeRouteOf(judge: JudgeSetup | undefined, language: string, coding?: Pick<CodingKey, "style"> | null): JudgeMode | null {
-  return judge ? judgeRoute(judge.mode, language, judge.languages, coding?.style) : null;
+export function judgeRouteOf(judge: JudgeSetup | undefined, language: string, coding?: CallRules | null): JudgeMode | null {
+  return judge ? judgeRoute(judge.mode, language, judge.languages, coding) : null;
 }
 
 /** Whether answers in this language are judged automatically under this setup. */
-export function judgeable(judge: JudgeSetup | undefined, language: string, coding?: Pick<CodingKey, "style"> | null) {
+export function judgeable(judge: JudgeSetup | undefined, language: string, coding?: CallRules | null) {
   return judgeRouteOf(judge, language, coding) !== null;
 }
 
@@ -63,7 +63,7 @@ export function judgeable(judge: JudgeSetup | undefined, language: string, codin
 export const codeDraftKey = (userId: string, questionId: string, language: string) => draftKey(userId, `code:${questionId}:${language}`);
 
 /** The answer to start with: the code last written here for this question, or its starter. */
-export function initialCode(userId: string | null, questionId: string, coding: Pick<CodingKey, "language" | "starter" | "style">, language: CodingLanguage = coding.language): CodeValue {
+export function initialCode(userId: string | null, questionId: string, coding: Pick<CodingKey, "language" | "starter"> & CallRules, language: CodingLanguage = coding.language): CodeValue {
   const saved = userId ? readDraft<string>(codeDraftKey(userId, questionId, language))?.value : undefined;
   return { language, code: saved ?? starterFor(language, coding) };
 }
@@ -132,7 +132,7 @@ export function CodingWorkbench({
   const canRun = !readOnly && samples.length > 0 && !!route;
   const canCustom = !readOnly && !!route && coding.comparison !== "checker";
   const canStress = stress && !readOnly && !!route;
-  const languages = languagesFor(style, CODING_LANGUAGES);
+  const languages = languagesFor(coding, CODING_LANGUAGES);
 
   function change(code: string) {
     if (user) writeDraft(codeDraftKey(user.id, questionId, value.language), code);
@@ -164,13 +164,10 @@ export function CodingWorkbench({
         if (!res.ok) return setRunError(res.message);
         setRuns(res.data.map((r, i) => ({ label: `样例 ${i + 1}`, verdict: r.verdict, input: samples[i].stdin, expected: samples[i].expected, actual: r.output, logs: r.logs, message: r.message, timeMs: r.timeMs })));
       } else {
-        setRunning(value.language === "python" ? "正在准备 Python 运行环境…" : value.language === "sql" ? "正在准备 SQLite 沙箱…" : "正在运行…");
+        setRunning(preparingText(value.language, coding.sqlDialect));
         const results = await runInBrowser(value.language, value.code, samples, {
           timeLimitMs: coding.timeLimitMs,
-          comparison: coding.comparison,
-          checker: coding.checker,
-          style,
-          sqlOrdered: coding.sqlOrdered,
+          ...runRules(coding),
           signal: run.start(),
           onProgress: (n) => setRunning(progressText({ done: Math.min(n + 1, samples.length), total: samples.length }, "运行")),
         });
@@ -189,11 +186,13 @@ export function CodingWorkbench({
     ? null
     : route
       ? route === "server"
-        ? "判题服务评测"
+        ? value.language === "sql" ? "在判题服务的 MySQL 沙箱中评测（与网站数据库隔离）" : "判题服务评测"
         : value.language === "sql"
-          ? "在浏览器的 SQLite 沙箱中评测（与网站数据库隔离）"
+          ? `在浏览器的 ${DIALECT_LABEL[coding.sqlDialect ?? "sqlite"]} 沙箱中评测（与网站数据库隔离）`
           : "在浏览器中评测"
-      : judge.mode === "browser"
+      : value.language === "sql"
+        ? "MySQL 题需要判题服务才能自动评测"
+        : judge.mode === "browser"
         ? `${LANGUAGE_LABEL[value.language]} 需要判题服务才能自动评测；可改用 ${BROWSER_LANGUAGES.filter((l) => l !== "sql").map((l) => LANGUAGE_LABEL[l]).join(" / ")}`
         : `判题服务不支持 ${LANGUAGE_LABEL[value.language]}`;
 
@@ -337,7 +336,7 @@ function CustomRun({
       if (!res.ok) throw new Error(res.message);
       return res.data;
     }
-    const [r] = await runInBrowser(code.language, code.code, [{ stdin: input, expected: "" }], { timeLimitMs: coding.timeLimitMs, style, judge: false, signal });
+    const [r] = await runInBrowser(code.language, code.code, [{ stdin: input, expected: "" }], { ...runRules(coding), timeLimitMs: coding.timeLimitMs, judge: false, signal });
     return { verdict: r.verdict, output: r.stdout, logs: r.logs, message: r.message, timeMs: r.timeMs };
   }
 
@@ -350,8 +349,8 @@ function CustomRun({
     try {
       setMine(await once(value, route, signal));
       // The reference runs where it can: the browser for its languages, otherwise the judge service.
-      const refRoute = reference ? ((BROWSER_LANGUAGES as readonly string[]).includes(reference.language) && reference.language !== "sql" ? "browser" : route === "server" ? "server" : null) : null;
-      if (reference && (refRoute || style === "sql")) setTheirs(await once(reference, style === "sql" ? "browser" : refRoute!, signal).catch((e) => ({ verdict: "RE" as const, output: "", message: e instanceof Error ? e.message : String(e) })));
+      const refRoute = !reference ? null : reference.language === "sql" ? route : (BROWSER_LANGUAGES as readonly string[]).includes(reference.language) ? "browser" : route === "server" ? "server" : null;
+      if (reference && refRoute) setTheirs(await once(reference, refRoute, signal).catch((e) => ({ verdict: "RE" as const, output: "", message: e instanceof Error ? e.message : String(e) })));
     } catch (e) {
       if (!(e instanceof RunStopped)) setFailure(e instanceof Error ? e.message : String(e));
     } finally {
@@ -359,7 +358,7 @@ function CustomRun({
     }
   }
 
-  const same = mine && theirs && mine.verdict === "AC" && theirs.verdict === "AC" ? outputMatches(mine.output, theirs.output, { style, comparison: coding.comparison === "checker" ? "tokens" : coding.comparison, sqlOrdered: coding.sqlOrdered }) : null;
+  const same = mine && theirs && mine.verdict === "AC" && theirs.verdict === "AC" ? outputMatches(mine.output, theirs.output, coding) : null;
   return (
     <section className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-soft" aria-label="自定义输入">
       <label htmlFor={`${idPrefix}-custom`} className="block text-meta font-semibold tracking-wide text-ink-2">
@@ -436,18 +435,18 @@ function PracticeStress({
   const style = coding.style ?? "stdio";
   const sample = coding.samples?.[0]?.stdin;
   const judgeLanguages = judge.mode === "server" ? (judge.languages ?? SERVER_LANGUAGES) : [];
-  const runnable = (l: CodingLanguage) => runtimeFor(l, judgeLanguages) !== null;
-  const generators = GENERATOR_LANGUAGES.filter(runnable);
-  const answers = languagesFor(style, CODING_LANGUAGES).filter((l) => (style === "sql" || l !== "sql") && runnable(l));
+  const runnable = (l: CodingLanguage) => runtimeFor(l, judgeLanguages, coding.sqlDialect) !== null;
+  const generators = generatorLanguages(coding.signature).filter(runnable);
+  const answers = languagesFor(coding, CODING_LANGUAGES).filter((l) => (style === "sql" || l !== "sql") && runnable(l));
   const key = user ? draftKey(user.id, `stress:${questionId}`) : null;
   const [draft, setDraft] = useState<StressDraft>(() => {
     const saved = key ? readDraft<StressDraft>(key)?.value : undefined;
     const generator = generators.find((l) => l === value.language) ?? generators.find((l) => l === "python") ?? generators[0];
-    return saved ?? { generator: { language: generator, code: generatorTemplate(generator, style, sample) }, reference: null };
+    return saved ?? { generator: { language: generator, code: generatorTemplate(generator, style, sample, coding.signature) }, reference: null };
   });
   const [own, setOwn] = useState(!reference || !!draft.reference);
   const save = (next: StressDraft) => (setDraft(next), key && writeDraft(key, next));
-  const starter = (l: CodingLanguage) => starterFor(l, { language: coding.language, starter: "", style: coding.style });
+  const starter = (l: CodingLanguage) => starterFor(l, { ...runRules(coding), language: coding.language, starter: "" });
   const mine = draft.reference ?? { language: answers.includes(value.language) ? value.language : answers[0], code: starter(answers.includes(value.language) ? value.language : answers[0]) };
   const referenceProgram: StressProgram =
     !own && reference
@@ -480,7 +479,7 @@ function PracticeStress({
           )
         }
         subject={{ value, note: "就是上面编辑器里的代码，修改后可以直接再次对拍。" }}
-        rules={{ style, comparison: coding.comparison, checker: coding.checker, sqlOrdered: coding.sqlOrdered }}
+        rules={runRules(coding)}
         sample={sample}
         timeLimitMs={coding.timeLimitMs ?? 2000}
         memoryLimitMb={coding.memoryLimitMb ?? 250}

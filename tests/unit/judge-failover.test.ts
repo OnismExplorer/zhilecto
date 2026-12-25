@@ -57,6 +57,16 @@ describe("remote to local failover", () => {
     expect(await getJudge().run(request)).toMatchObject({ status: "error", retryable: false });
     expect(local.called).not.toHaveBeenCalled();
   });
+  it("runs MySQL on the local service when the remote one has none, and keeps the remote for the rest", async () => {
+    const remote = await serve(422, {}), local = await serve(200, { results: [{ verdict: "OK", stdout: "1\n" }] });
+    configure(remote.url, local.url);
+    const task = { cpuSeconds: 1, wallSeconds: 2, memoryKb: 64_000, comparison: "tokens" as const, languages: { mysql: 1 }, cases: [{ stdin: "", expected: "" }] };
+    expect(await getJudge().execute!({ questionId: "q", language: "mysql", code: "SELECT 1", task })).toMatchObject({ status: "executed", source: "local" });
+    expect(await getJudge().execute!({ questionId: "q", language: "cpp", code: "", task })).toMatchObject({ status: "error", retryable: false });
+    expect(remote.called).toHaveBeenCalledTimes(2);
+    vi.stubEnv("JUDGE_LOCAL_URL", ""); setJudgeForTesting(null);
+    expect(await getJudge().execute!({ questionId: "q", language: "mysql", code: "SELECT 1", task })).toMatchObject({ status: "error", message: expect.stringContaining("Judge0") });
+  });
   it("keeps wrong answers and compiler/runtime/time-limit grades authoritative", async () => {
     const remote = await serve(200, { passed: 0, total: 4, message: "TLE" }), local = await serve(200, { passed: 4, total: 4 });
     configure(remote.url, local.url);

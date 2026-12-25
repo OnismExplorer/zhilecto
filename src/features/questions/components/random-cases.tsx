@@ -13,9 +13,9 @@ import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
 import { answerCode, referenceCode } from "@/lib/coding-case-files";
 import { starterFor } from "@/lib/coding-languages";
-import { CASE_LABELS, casesThatFit, CODING_LIMITS, type Checker, type CodingCase, type Comparison, type CodingStyle } from "@/lib/coding-task";
+import { CASE_LABELS, casesThatFit, CODING_LIMITS, type Checker, type CodingCase, type OutputRules } from "@/lib/coding-task";
 import type { CodingLanguage } from "@/lib/question-types";
-import { freshInputs, GENERATOR_LANGUAGES, generatorTemplate, RANDOM_COUNTS, seedsFrom, seedStdin, type GeneratorLanguage } from "@/lib/random-tests";
+import { freshInputs, generatorLanguages, generatorTemplate, RANDOM_COUNTS, seedsFrom, seedStdin, type GeneratorLanguage } from "@/lib/random-tests";
 import { NO_OUTPUT, printsNothing, runProgram, runtimeFor, type Program } from "../run-programs";
 import { referenceLanguages } from "./case-generator";
 
@@ -43,10 +43,7 @@ export function RandomCases({
   reference,
   onReference,
   language,
-  style = "stdio",
-  comparison,
-  checker,
-  sqlOrdered,
+  rules,
   answerMd,
   existing,
   timeLimitMs,
@@ -62,10 +59,7 @@ export function RandomCases({
   reference: Program | null;
   onReference: (p: Program) => void;
   language: CodingLanguage;
-  style?: CodingStyle;
-  comparison?: Comparison;
-  checker?: Checker;
-  sqlOrdered?: boolean;
+  rules: OutputRules & { checker?: Checker };
   answerMd: string;
   existing: { samples: CodingCase[]; hidden: CodingCase[] };
   timeLimitMs: number;
@@ -74,13 +68,14 @@ export function RandomCases({
   /** Adds hidden cases; the dialog stays open after 对拍 found one. */
   onApply: (cases: CodingCase[], keepOpen?: boolean) => void;
 }) {
-  const answers = referenceLanguages(style, judgeLanguages);
-  const generators = GENERATOR_LANGUAGES.filter((l) => runtimeFor(l, judgeLanguages));
+  const style = rules.style ?? "stdio";
+  const answers = referenceLanguages(rules, judgeLanguages);
+  const generators = generatorLanguages(rules.signature).filter((l) => runtimeFor(l, judgeLanguages));
   const sample = [...existing.samples, ...existing.hidden][0]?.stdin;
-  const right = reference ?? referenceCode(answerMd, language, answers);
+  const starter = (l: CodingLanguage) => starterFor(l, { ...rules, language: l, starter: "" });
+  const right = reference ?? referenceCode(answerMd, language, answers, starter);
   const own = generators.find((l) => l === right.language) ?? "python";
-  const generator = state.generator ?? { language: own, code: generatorTemplate(own, style, sample) };
-  const starter = (l: CodingLanguage) => starterFor(l, { language: l, starter: "", style });
+  const generator = state.generator ?? { language: own, code: generatorTemplate(own, style, sample, rules.signature) };
   const subject = state.subject ?? { language: right.language, code: starter(right.language) };
   const referenceStarter = (l: CodingLanguage) => answerCode(answerMd, [l])?.code ?? starter(l);
 
@@ -110,13 +105,13 @@ export function RandomCases({
     setPage(1);
     setProgress("正在准备…");
     const signal = stopper.start();
-    const report = (what: string) => (p: { done: number; loading: boolean }) => setProgress(p.loading ? "正在加载 Python 运行环境（首次约 12 MB）…" : `${what} ${p.done}`);
+    const report = (what: string) => (p: { done: number; loading: boolean }) => setProgress(p.loading ? "正在加载运行环境（首次需要下载）…" : `${what} ${p.done}`);
     try {
       const seeds = seedsFrom(state.seed, Math.min(count, room));
       const runs = await runProgram(generator, seeds.map(seedStdin), { runtime: runtimeFor(generator.language, judgeLanguages)!, timeLimitMs: 5000, memoryLimitMb, signal, onProgress: report("正在生成数据") });
       const failed = runs.flatMap((r, i) => (r.ok ? [] : [{ seed: seeds[i], label: r.label, message: r.message }]));
       const { fresh, ...left } = freshInputs(runs.flatMap((r, i) => (r.ok ? [{ seed: seeds[i], input: r.output }] : [])), all.map((c) => c.stdin), CODING_LIMITS.caseChars);
-      const answersTo = outputs === "compute" && fresh.length ? await runProgram(right, fresh.map((f) => f.input), { runtime: runtimeFor(right.language, judgeLanguages)!, style, sqlOrdered, timeLimitMs, memoryLimitMb, signal, onProgress: report("正在计算期望输出") }) : null;
+      const answersTo = outputs === "compute" && fresh.length ? await runProgram(right, fresh.map((f) => f.input), { runtime: runtimeFor(right.language, judgeLanguages, rules.sqlDialect)!, rules, timeLimitMs, memoryLimitMb, signal, onProgress: report("正在计算期望输出") }) : null;
       if (answersTo && printsNothing(answersTo, style)) return void (setPart("reference"), setFailure(`参考解答${NO_OUTPUT.label}：${NO_OUTPUT.message}。`));
       const made = fresh.map((f, i): Made => {
         const r = answersTo?.[i];
@@ -175,7 +170,7 @@ export function RandomCases({
             onGenerator={(g) => onState({ ...state, generator: g })}
             reference={{ value: right, languages: answers, onChange: onReference, starter: referenceStarter, note: "确定正确的解答，默认取自参考答案" }}
             subject={{ value: subject, languages: answers, onChange: (p) => onState({ ...state, subject: p }), starter, note: "想检查的解答，例如更快的写法或常见的错误写法" }}
-            rules={{ style, comparison, checker, sqlOrdered }}
+            rules={rules}
             sample={sample}
             timeLimitMs={timeLimitMs}
             memoryLimitMb={memoryLimitMb}
@@ -213,7 +208,7 @@ export function RandomCases({
                 value={generator}
                 languages={generators}
                 onChange={changed((g) => onState({ ...state, generator: g }))}
-                starter={(l) => generatorTemplate(l as GeneratorLanguage, style, sample)}
+                starter={(l) => generatorTemplate(l as GeneratorLanguage, style, sample, rules.signature)}
                 readOnly={busy}
                 onRun={() => void run()}
               />

@@ -61,8 +61,10 @@ export function producedCode(text: string): string | null {
 
 /** What the model is told about the form of its answer (never about the task: that is the prompt being evaluated). */
 function deliveryRules(language: string, style: CodingStyle): string {
+  // Java and C++ have no functions outside a class for the harness to call by name.
+  const where = language === "java" || language === "cpp" ? " as public methods of class Solution" : "";
   const form = style === "function"
-    ? `Write only ${language} code that defines the function(s) or class(es) the request describes. A test harness calls them by name and checks the returned value: do not read standard input, do not print the result and do not call them yourself.`
+    ? `Write only ${language} code that defines the function(s) or class(es) the request describes${where}. Keep the names and types of the starter code when there is one. A test harness calls them by name and checks the returned value: do not read standard input, do not print the result and do not call them yourself.`
     : `Write a complete single-file ${language} program using standard input/output. Java must use public class Main.`;
   return `${form} Use only the standard library. Return exactly one JSON object {"code":"source code"}, without Markdown fences. No tools or network are available.`;
 }

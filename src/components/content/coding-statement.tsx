@@ -1,5 +1,5 @@
 import type { CodingKey } from "@/lib/question-types";
-import { CASE_LABELS } from "@/lib/coding-task";
+import { CASE_LABELS, DIALECT_LABEL } from "@/lib/coding-task";
 
 /** Public task data only. Hidden tests never enter this component. */
 export function CodingStatement({ coding }: { coding: Partial<CodingKey> | null }) {
@@ -9,7 +9,7 @@ export function CodingStatement({ coding }: { coding: Partial<CodingKey> | null 
   return <section className="mt-5 space-y-4" aria-label="编程题说明">
     <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-3">
       {style === "function" && <span>函数模式：只需实现函数，不用读取输入或打印结果</span>}
-      {style === "sql" && <span>SQL 查询：每个用例在全新的内存数据库上运行{coding.sqlOrdered ? "，结果须按顺序" : "，行的顺序不影响判分"}</span>}
+      {style === "sql" && <span>{DIALECT_LABEL[coding.sqlDialect ?? "sqlite"]} 查询：每个用例在全新的数据库上运行{coding.sqlOrdered ? "，结果须按顺序" : "，行的顺序不影响判分"}</span>}
       <span>{coding.mode === "acm" ? "ACM · 全部通过" : "OI · 部分得分"}</span>
       <span>时间：{coding.timeLimitMs ?? 2000} ms / 用例</span>
       {style !== "sql" && <span>内存：{coding.memoryLimitMb ?? 250} MiB</span>}

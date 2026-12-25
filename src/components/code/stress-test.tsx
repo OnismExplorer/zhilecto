@@ -105,7 +105,7 @@ export function StressTest({
           value: generator,
           languages: generatorLanguages,
           onChange: onGenerator,
-          starter: (l) => generatorTemplate(l as GeneratorLanguage, style, sample),
+          starter: (l) => generatorTemplate(l as GeneratorLanguage, style, sample, rules.signature),
           note: "读入一个种子，打印一组输入数据",
         }
       : part === "reference"

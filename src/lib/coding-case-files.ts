@@ -174,9 +174,9 @@ export function answerCode(answerMd: string, languages: readonly CodingLanguage[
  * that can run (`languages`: the browser's, plus the judge service's when it is set up), otherwise
  * the reading template of the question's language, or of the first language that runs.
  */
-export function referenceCode(answerMd: string, language: CodingLanguage, languages: readonly CodingLanguage[] = BROWSER_LANGUAGES): { language: CodingLanguage; code: string } {
+export function referenceCode(answerMd: string, language: CodingLanguage, languages: readonly CodingLanguage[] = BROWSER_LANGUAGES, template: (l: CodingLanguage) => string = (l) => LANGUAGE_TEMPLATE[l]): { language: CodingLanguage; code: string } {
   const found = answerCode(answerMd, languages);
   if (found) return found;
-  const fallback = languages.includes(language) ? language : languages.includes("python") ? "python" : languages[0];
-  return { language: fallback, code: LANGUAGE_TEMPLATE[fallback] };
+  const fallback = languages.includes(language) ? language : languages.includes("python") ? "python" : (languages[0] ?? language);
+  return { language: fallback, code: template(fallback) };
 }

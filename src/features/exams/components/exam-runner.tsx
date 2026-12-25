@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { clsx } from "clsx";
 import { AlarmClock, ArrowLeft, ArrowRight, Check, CirclePause, CloudOff, Flag, LayoutGrid, Send, Sparkles, X } from "lucide-react";
 import Link from "next/link";
+import { runRules } from "@/lib/coding-task";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Markdown } from "@/components/markdown";
@@ -57,10 +58,7 @@ async function judgeInBrowser(examId: string, items: ExamQuestionView[], respons
       const cases = loaded.data;
       const runs = await runInBrowser((r.language ?? item.coding.language) as CodingLanguage, r.code, cases, {
         timeLimitMs: item.coding.timeLimitMs,
-        comparison: item.coding.comparison,
-        checker: item.coding.checker,
-        style: item.coding.style,
-        sqlOrdered: item.coding.sqlOrdered,
+        ...runRules(item.coding),
         onProgress: (done) => progress(progressText({ done, total: cases.length, ...which })),
       });
       const samples = item.coding.samples?.length ?? 0;
