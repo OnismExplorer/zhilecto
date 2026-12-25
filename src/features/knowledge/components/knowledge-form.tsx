@@ -1,5 +1,6 @@
 "use client";
 
+import { useFirstFocus } from "@/lib/use-first-focus";
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -56,6 +57,7 @@ export function KnowledgeForm({
   const [formError, setFormError] = useState<{ message: string; auth?: boolean } | null>(null);
   const [conflict, setConflict] = useState<KnowledgeDetail | null>(null);
   const [saving, setSaving] = useState(false);
+  const first = useFirstFocus<HTMLInputElement>(mode === "create" && !initial.title);
   const [more, setMore] = useState(!!(initial.sourceUrl || initial.sourceNote));
 
   const linkSearch = useCallback(async (q: string) => {
@@ -185,7 +187,7 @@ export function KnowledgeForm({
           placeholder="例如：浏览器缓存"
           className="text-base"
           aria-invalid={!!err("title") || undefined}
-          autoFocus={mode === "create" && !initial.title}
+          ref={first}
         />
       </Field>
       <Field

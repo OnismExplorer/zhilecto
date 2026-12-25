@@ -81,3 +81,26 @@ test("a form that was not touched while loading stays untouched", async ({ page 
   release();
   expect(await inputs).toBe(0);
 });
+
+test("the cursor starts in the title, and stays in a field chosen while the page loads", async ({ page }) => {
+  await login(page, await createAccount("early-focus"));
+  for (const [path, other] of [["/questions/new", "#prompt"], ["/knowledge/new", "#summary"]]) {
+    let release = await openSlowly(page, path);
+    await page.locator(other).waitFor();
+    release();
+    await expect(page.locator("#title")).toBeFocused();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+
+    release = await openSlowly(page, path);
+    // Streamed in hidden at first, where it takes no focus.
+    await page.locator(other).waitFor();
+    await page.locator(other).focus();
+    await expect(page.locator(other)).toBeFocused();
+    release();
+    // Safari's engine used to go back to the title when React took over the page.
+    await expect.poll(() => page.locator("#title").evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps$")))).toBe(true);
+    await page.waitForTimeout(800);
+    await expect(page.locator(other)).toBeFocused();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});

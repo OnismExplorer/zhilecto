@@ -1318,5 +1318,6 @@
 - **函数题与 SQL 判题**：Java、C++、Go 的类型签名，以及 MySQL 8.4 判题，在真实 Docker 中 `npm run judge:test` 58 项通过；PostgreSQL 在浏览器中运行（PGlite）。
 - **系统设计题**：`design-board.test.ts`（组件摆放、连线绕行、分组、转成文字、CSV 往返）、`design-questions.test.ts`（三种数据库：改题型、练习、考试、备份恢复、共享题库）、`design-questions.spec.ts`（拖动、拖出连线、撤销、键盘删除、刷新后草稿仍在、逐条点评、手机全屏作画与考试）。桌面、平板、手机与深色模式逐屏看过，没有横向溢出。
 - **CI 中发现的 5 处失败都是测试本身的问题**：Firefox 会清空脚本创建的粘贴事件里的数据（2 处）；WebKit 中经过 Service Worker 的请求不受 `page.route()` 控制（1 处）；AI 用量的断言受其他测试的调用次数影响（1 处）；Firefox 报告的 SVG 分组外框比画出来的大，测试点到了背景（1 处，已在 Firefox 153 ESR 里用真实的鼠标操作确认画板的点选、拖动、拖出连线正常）。
-- **检查**：lint、类型检查通过；单元 525 项；集成测试在 SQLite、PostgreSQL、MySQL 上各 316 项；端到端（Chromium，SQLite，生产构建）152 项，全部通过。
+- **CI 中发现并修复的真实问题**：Safari 里打开「新增题目」「新增知识点」，如果页面还没就绪就点进其他输入框，光标会被抢回标题，正在输入的字进错框。在 WebKitGTK 里重现（修复前多数情况会被抢走，修复后 6 次都没有），`early-input.spec.ts` 增加了对应测试。
+- **检查**：lint、类型检查通过；单元 525 项；集成测试在 SQLite、PostgreSQL、MySQL 上各 316 项；端到端（Chromium，SQLite，生产构建）153 项，全部通过。
 - **升级提示**：判题镜像需要重新构建（`npm run judge:build`）；自定义了 `JUDGE_LANGUAGE_IDS` 的部署需要加上 `"mysql":1`；Judge0 不支持 MySQL，这类题交给本地判题服务。

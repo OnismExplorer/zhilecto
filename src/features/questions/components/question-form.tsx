@@ -1,5 +1,6 @@
 "use client";
 
+import { useFirstFocus } from "@/lib/use-first-focus";
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -59,6 +60,7 @@ export function QuestionForm({
   const [formError, setFormError] = useState<{ message: string; auth?: boolean } | null>(null);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [saving, setSaving] = useState(false);
+  const first = useFirstFocus<HTMLInputElement>(mode === "create");
   const [more, setMore] = useState(
     !!(initial.pitfallsMd || initial.personalAnswerMd || initial.sourceUrl || initial.sourceNote || initial.externalId),
   );
@@ -190,7 +192,7 @@ export function QuestionForm({
       )}
 
       <Field label="标题（可选）" htmlFor="title" hint="给题目起个短名，方便查找；留空时题库显示题干摘要。" error={err("title")}>
-        <Input id="title" value={values.title ?? ""} onChange={(e) => set("title", e.target.value)} maxLength={LIMITS.titleMax} placeholder="例如：两数之和" autoFocus={mode === "create"} />
+        <Input id="title" value={values.title ?? ""} onChange={(e) => set("title", e.target.value)} maxLength={LIMITS.titleMax} placeholder="例如：两数之和" ref={first} />
       </Field>
       <Field label="题干" htmlFor="prompt" required error={err("prompt")} aside={<Counter n={values.prompt.length} max={LIMITS.promptMax} />}>
         <MarkdownEditor
