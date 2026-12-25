@@ -3,6 +3,9 @@ import { withAdmin } from "../../src/lib/db/core";
 import { createAccount, go, login, noHorizontalOverflow, ready } from "./fixtures";
 
 const node = (page: Page, name: string) => page.locator(`g[data-item][aria-label="${name}"]`);
+// Its name and its card: Firefox reports a box for the whole group that is far wider than what is drawn.
+const nameOn = (page: Page, name: string) => node(page, name).locator("text");
+const card = (page: Page, name: string) => node(page, name).locator("rect").first();
 
 async function add(page: Page, kind: string, name?: string) {
   await page.getByRole("button", { name: `添加${kind}` }).click();
@@ -10,9 +13,9 @@ async function add(page: Page, kind: string, name?: string) {
 }
 
 async function connect(page: Page, from: string, to: string) {
-  await node(page, from).click();
+  await nameOn(page, from).click();
   await page.getByRole("button", { name: "连线", exact: true }).click();
-  await node(page, to).click();
+  await nameOn(page, to).click();
 }
 
 async function insert(email: string, title: string) {
@@ -45,9 +48,9 @@ test("系统设计题: written with a reference board; drawn by dragging, keys a
   await add(page, "服务", "短链服务");
   await add(page, "消息队列");
   // The dot on the edge of the selected component is dragged onto another one.
-  await node(page, "客户端").click();
+  await nameOn(page, "客户端").click();
   const dot = (await page.locator('[data-handle="link"] circle').last().boundingBox())!;
-  const target = (await node(page, "服务 短链服务").boundingBox())!;
+  const target = (await card(page, "服务 短链服务").boundingBox())!;
   await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
   await page.mouse.down();
   await page.mouse.move(target.x + 30, target.y + 20, { steps: 6 });
@@ -61,7 +64,7 @@ test("系统设计题: written with a reference board; drawn by dragging, keys a
   await expect(page.getByRole("button", { name: "异步" })).toHaveAttribute("aria-pressed", "true");
 
   // Dragging moves a component; undo puts it back; Delete removes it with its connections.
-  const service = node(page, "服务 短链服务");
+  const service = card(page, "服务 短链服务");
   const before = (await service.boundingBox())!;
   await page.mouse.move(before.x + 60, before.y + 20);
   await page.mouse.down();
@@ -70,8 +73,8 @@ test("系统设计题: written with a reference board; drawn by dragging, keys a
   expect((await service.boundingBox())!.y - before.y).toBeGreaterThan(50);
   await page.keyboard.press("Control+z");
   await expect.poll(async () => Math.abs((await service.boundingBox())!.y - before.y)).toBeLessThan(6);
-  await service.click();
-  await service.press("Delete");
+  await nameOn(page, "服务 短链服务").click();
+  await node(page, "服务 短链服务").press("Delete");
   await expect(page.locator("g[data-item]")).toHaveCount(2);
   await page.keyboard.press("Control+z");
   await expect(page.locator("g[data-item]")).toHaveCount(5);
@@ -141,9 +144,9 @@ test.describe("on a phone", () => {
     await expect(dialog).toBeVisible();
     await add(page, "客户端");
     await add(page, "服务", "短链服务");
-    await node(page, "客户端").tap();
+    await nameOn(page, "客户端").tap();
     await page.getByRole("button", { name: "连线", exact: true }).tap();
-    await node(page, "服务 短链服务").tap();
+    await nameOn(page, "服务 短链服务").tap();
     await expect(page.locator("g[data-item]")).toHaveCount(3);
     await noHorizontalOverflow(page);
     await dialog.getByRole("button", { name: "完成" }).tap();
