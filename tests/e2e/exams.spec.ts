@@ -135,9 +135,17 @@ test("exam countdown: last-minute alert and automatic submission when time is up
   const examId = page.url().split("/").pop()!;
   const [user] = await withAdmin((tx) => tx<{ id: string }[]>`SELECT id FROM users WHERE email = ${email}`);
   // Row-level security applies to the admin connection too: act as the account.
-  await withAdmin((tx) => tx`UPDATE exams SET deadline_at = ${new Date(Date.now() + 6_000)} WHERE id = ${examId}`, user.id);
+  const endsIn = (ms: number) => withAdmin((tx) => tx`UPDATE exams SET deadline_at = ${new Date(Date.now() + ms)} WHERE id = ${examId}`, user.id);
+  const warning = page.getByText("还剩 1 分钟，到时将自动交卷");
+  // The warning lies over the question: it goes away by itself, while the clock runs on.
+  await endsIn(55_000);
   await reload(page);
-  await expect(page.getByText("还剩 1 分钟，到时将自动交卷")).toBeVisible();
+  await expect(warning).toBeVisible();
+  await expect(warning).toHaveCount(0, { timeout: 12_000 });
+  await expect(page.getByRole("timer")).toHaveAccessibleName(/^剩余 0:\d\d$/);
+  await endsIn(6_000);
+  await reload(page);
+  await expect(warning).toBeVisible();
   await expect(page.getByText(/时间到自动交卷/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("逐题解析")).toBeVisible();
 });

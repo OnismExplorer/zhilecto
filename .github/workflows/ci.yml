@@ -127,6 +127,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Install ${{ matrix.browser }}
+        timeout-minutes: 10 # a download that stalls would otherwise use up the job's time
         run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run test:e2e:sqlite -- $SPECS --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/3 --pass-with-no-tests
         env:

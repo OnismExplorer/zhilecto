@@ -54,10 +54,14 @@ export function StopwatchDisplay({ ms, className }: { ms: number; className?: st
   );
 }
 
+/** Whole seconds left, in ms (a second that has begun counts). */
+const secondsLeft = (deadline: Date, now: number) => Math.max(0, Math.ceil((deadline.getTime() - now) / 1000) * 1000);
+
 /**
  * Remaining time until `deadline`, on the server's clock: `serverNow` (when the page was
  * rendered) corrects for a device clock that is off. Calls `onExpire` once at zero
  * (again when the deadline has moved). `paused`: the clock stands still at `serverNow`.
+ * Counts in whole seconds, as shown: whoever uses it renders once a second, and never without a deadline.
  */
 export function useCountdown(deadline: Date | null, serverNow: Date, onExpire?: () => void, paused = false) {
   const offset = useRef<{ from: Date; ms: number } | null>(null);
@@ -66,15 +70,16 @@ export function useCountdown(deadline: Date | null, serverNow: Date, onExpire?: 
   useEffect(() => {
     expire.current = onExpire;
   });
-  const [now, setNow] = useState(() => serverNow.getTime());
+  const atRender = deadline && secondsLeft(deadline, serverNow.getTime());
+  const [remaining, setRemaining] = useState(atRender);
   useEffect(() => {
-    if (paused) return;
+    if (paused || !deadline) return;
     // Once for each time the server told: the effect also runs again for the same one.
     if (offset.current?.from !== serverNow) offset.current = { from: serverNow, ms: serverNow.getTime() - Date.now() };
     const tick = () => {
       const t = Date.now() + offset.current!.ms;
-      setNow(t);
-      if (deadline && t >= deadline.getTime() && fired.current !== deadline.getTime()) {
+      setRemaining(secondsLeft(deadline, t));
+      if (t >= deadline.getTime() && fired.current !== deadline.getTime()) {
         fired.current = deadline.getTime();
         expire.current?.();
       }
@@ -83,7 +88,7 @@ export function useCountdown(deadline: Date | null, serverNow: Date, onExpire?: 
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
   }, [deadline, serverNow, paused]);
-  return deadline ? Math.max(0, deadline.getTime() - (paused ? serverNow.getTime() : now)) : null;
+  return paused || !deadline ? atRender : remaining;
 }
 
 /** Countdown badge; the last minute pulses (static highlight with reduced motion). */
@@ -101,7 +106,7 @@ export function CountdownDisplay({ ms, className }: { ms: number; className?: st
       )}
     >
       <TimerIcon className="size-4" aria-hidden="true" />
-      {formatDuration(Math.ceil(ms / 1000) * 1000)}
+      {formatDuration(ms)}
     </span>
   );
 }

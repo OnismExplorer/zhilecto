@@ -114,7 +114,6 @@ export function ExamRunner({ exam, judge }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [timeUp, setTimeUp] = useState(false);
-  const [warned, setWarned] = useState(false);
   const [toast, setToast] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [judging, setJudging] = useState<string | null>(null);
@@ -228,19 +227,17 @@ export function ExamRunner({ exam, judge }: Props) {
     submit(true);
   }, exam.paused);
 
-  // One-minute warning (once).
+  // One-minute warning, for a few seconds. Depends on the minute, not on each second of it.
+  const lastMinute = remaining !== null && remaining > 0 && remaining <= 60_000;
   useEffect(() => {
-    if (remaining === null || warned || remaining > 60_000 || remaining === 0) return;
-    const t = setTimeout(() => {
-      setWarned(true);
-      setToast(true);
-    }, 0);
+    if (!lastMinute) return;
+    const show = setTimeout(() => setToast(true), 0);
     const hide = setTimeout(() => setToast(false), 6000);
     return () => {
-      clearTimeout(t);
+      clearTimeout(show);
       clearTimeout(hide);
     };
-  }, [remaining, warned]);
+  }, [lastMinute]);
 
   // Retry failed saves when the connection returns.
   useEffect(() => {
@@ -431,7 +428,7 @@ export function ExamRunner({ exam, judge }: Props) {
           </span>
         </div>
       )}
-      {toast && (
+      {toast && lastMinute && (
         <div role="alert" className="fixed top-20 left-1/2 z-40 -translate-x-1/2 animate-pop rounded-2xl bg-again px-5 py-3 text-sm font-medium text-white shadow-float">
           <span className="inline-flex items-center gap-2">
             <AlarmClock className="size-4 animate-countdown" aria-hidden="true" />
