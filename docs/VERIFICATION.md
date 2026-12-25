@@ -1307,3 +1307,16 @@
   - Firefox 里拖动侧边栏条目，松开后拖动没有结束。原因是列表重排时拖动手柄短暂离开文档，指针捕获丢失；在 Chromium 里让指针偏离手柄 90 像素同样重现。改为在窗口上监听，`preferences.spec.ts` 增加了向上、向下、偏离手柄的拖动。
 - **日历订阅**：`calendar.test.ts`（单元：日期、跨年、夏令时、转义、折行；三种数据库：账号隔离、换地址、关闭、停用的账号、伪造的地址）、`calendar.spec.ts`（生成、读取、选项、换地址、关闭、手机宽度）；生成的文件用 icalendar 和 vobject 两个库解析核对。**没有在真实的 Apple / Google / Outlook 日历里添加过**。
 - **检查**：lint、类型检查通过；单元 457 项；集成测试在 SQLite、PostgreSQL、MySQL 上各 301 项；端到端（Chromium 桌面、手机、平板，SQLite，生产构建）136 项，全部通过。正式判题镜像在 CI 中通过。
+
+## 68. 资料导入、问答、求职与新题型（2026-12-25）
+
+- **公式与流程图**：`math-diagrams.spec.ts`（KaTeX 与 Mermaid 渲染、主题切换、写错时显示源码、编辑器插入）；单元测试覆盖金额、Shell 变量与代码不被当成公式。
+- **划线变卡片**：`pick-text.spec.ts`（挖空、问答、来源的专题与标签、已做过的句子标出）。
+- **PDF / Word / 网页导入**：`document-import.spec.ts` 使用真实的 `.docx`、含未内嵌中文字体的 PDF、扫描版 PDF、网页与粘贴的富文本；内网地址被拒绝。
+- **问资料、拍照录题、简历深挖、系统设计题点评**：端到端测试使用模拟模型服务，检查发送的内容、结果的展示与失败处理；**没有用真实模型验证回答质量**。
+- **求职进度**：看板、面试轮次、提醒、日历、复盘与学习计划联动；三种数据库的集成测试与 `jobs.spec.ts`。
+- **函数题与 SQL 判题**：Java、C++、Go 的类型签名，以及 MySQL 8.4 判题，在真实 Docker 中 `npm run judge:test` 58 项通过；PostgreSQL 在浏览器中运行（PGlite）。
+- **系统设计题**：`design-board.test.ts`（组件摆放、连线绕行、分组、转成文字、CSV 往返）、`design-questions.test.ts`（三种数据库：改题型、练习、考试、备份恢复、共享题库）、`design-questions.spec.ts`（拖动、拖出连线、撤销、键盘删除、刷新后草稿仍在、逐条点评、手机全屏作画与考试）。桌面、平板、手机与深色模式逐屏看过，没有横向溢出。
+- **CI 中发现的 4 处失败都是测试本身的问题**：Firefox 会清空脚本创建的粘贴事件里的数据（2 处）；WebKit 中经过 Service Worker 的请求不受 `page.route()` 控制（1 处）；AI 用量的断言受其他测试的调用次数影响（1 处）。
+- **检查**：lint、类型检查通过；单元 525 项；集成测试在 SQLite、PostgreSQL、MySQL 上各 316 项；端到端（Chromium，SQLite，生产构建）152 项，全部通过。
+- **升级提示**：判题镜像需要重新构建（`npm run judge:build`）；自定义了 `JUDGE_LANGUAGE_IDS` 的部署需要加上 `"mysql":1`；Judge0 不支持 MySQL，这类题交给本地判题服务。
