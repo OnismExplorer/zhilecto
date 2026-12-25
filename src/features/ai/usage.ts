@@ -25,6 +25,7 @@ export const AI_FEATURES = {
   coding_hint: "编程提示",
   code_review: "代码点评",
   prompt_coding: "AI 编程评测",
+  ask: "问资料",
 } as const;
 export type AiFeature = keyof typeof AI_FEATURES;
 const DRAFTING: readonly AiFeature[] = ["split", "classify", "followup", "similar", "jd_plan"];

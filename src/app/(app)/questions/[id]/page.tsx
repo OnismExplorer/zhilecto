@@ -34,6 +34,7 @@ import { submissionCounts } from "@/features/insights/coding-service";
 import { getProfile } from "@/features/practice/service";
 import { questionNotes } from "@/features/questions/notes";
 import { QuestionNote } from "@/components/content/question-note";
+import { FindPassage } from "@/components/content/find-passage";
 import { PickText } from "@/features/questions/components/pick-text";
 import { mdToPlain } from "@/lib/plain-text";
 import { NAV_BACK } from "@/lib/motion/nav";
@@ -135,6 +136,7 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
               <AnswerKeyView type={q.type} options={q.options} answerKey={q.type === "output" ? q.answerKey : null} hideKey />
             </div>
           )}
+          <FindPassage />
           <div className="mt-10 space-y-8">
             <AnswerGate open={sp.reveal === "1"}>
               <PickText className="space-y-8" source={{ title: q.title || mdToPlain(q.prompt, 60), topic: q.topicName ?? "", tags: q.tags.map((t) => t.name), knowledgeIds: q.knowledge.map((k) => k.id) }} ai={ai}>

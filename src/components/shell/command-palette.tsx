@@ -2,7 +2,7 @@
 
 import { clsx } from "clsx";
 import { Glide } from "@/components/ui/glide";
-import { ArrowRight, BarChart3, Bell, BookOpen, ClipboardCheck, Coins, CodeXml, CornerDownLeft, DatabaseBackup, FileUp, FolderOpen, Hash, CalendarDays, Headphones, LayoutGrid, Library, Mic, Network, NotebookPen, Plus, Search, Send, Settings, Sparkles, SunMedium, Target, Trophy, Users, UsersRound, WifiOff, X, Zap } from "lucide-react";
+import { ArrowRight, BarChart3, Bell, BookOpen, ClipboardCheck, Coins, CodeXml, CornerDownLeft, DatabaseBackup, FileUp, FolderOpen, Hash, CalendarDays, Headphones, LayoutGrid, Library, MessageCircleQuestion, Mic, Network, NotebookPen, Plus, Search, Send, Settings, Sparkles, SunMedium, Target, Trophy, Users, UsersRound, WifiOff, X, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePresence } from "@/lib/motion/presence";
@@ -44,6 +44,7 @@ const COMMANDS: Result[] = [
   { key: "p-challenge", group: "页面", label: "每周挑战", href: "/challenge", icon: Zap },
   { key: "p-banks", group: "页面", label: "共享题库", href: "/banks", icon: Users },
   { key: "p-groups", group: "页面", label: "学习小组", href: "/groups", icon: UsersRound },
+  { key: "p-ask", group: "页面", label: "问资料", href: "/ask", icon: MessageCircleQuestion },
   { key: "p-ai", group: "页面", label: "AI 助手", href: "/manage/ai", icon: Sparkles },
   { key: "p-achievements", group: "页面", label: "成就", href: "/achievements", icon: Trophy },
   { key: "p-notifications", group: "页面", label: "通知", href: "/notifications", icon: Bell },
@@ -140,6 +141,7 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
       ...data.topics.map((x) => ({ key: `t-${x.id}`, group: "专题", label: x.name, href: `/questions?topic=${x.id}`, icon: FolderOpen })),
       ...data.tags.map((x) => ({ key: `g-${x.id}`, group: "标签", label: `#${x.name}`, href: `/questions?tag=${x.id}`, icon: Hash })),
       ...cmds,
+      { key: "ask", group: "搜索", label: `问资料：“${q.trim()}”`, meta: "AI 从你的笔记和题目里找答案，并标出处", href: `/ask?q=${encodeURIComponent(q.trim())}`, icon: MessageCircleQuestion },
       { key: "all", group: "搜索", label: `在题库中搜索“${q.trim()}”`, href: `/questions?q=${encodeURIComponent(q.trim())}`, icon: Search },
     ];
   }, [q, data]);

@@ -44,7 +44,12 @@ function aiResponse(request) {
   const system = typeof request.system === "string" ? request.system : JSON.stringify(request.system ?? "");
   const user = JSON.stringify(request.messages ?? []);
   let value;
-  if (system.includes("Write a complete single-file")) {
+  if (system.includes("查阅自己的学习资料")) {
+    // Cites the first source, and one that does not exist.
+    const title = /<source n=\\"1\\" title=\\"([^"\\]*)/.exec(user)?.[1] ?? "?";
+    const turns = (user.match(/<earlier_turn>/g) ?? []).length;
+    value = { found: true, answer_md: `${turns ? `（接着第 ${turns} 轮）` : ""}你在「${title}」里记过：主动关闭的一方最后进入 **TIME_WAIT**[1][99]。\n\n\`arr[1]\` 不是引用。` };
+  } else if (system.includes("Write a complete single-file")) {
     value = { code: "print(input())" };
   } else if (system.includes("编程题的学习者一条提示")) {
     const level = /第 (\d) 级/.exec(system)?.[1] ?? "1";

@@ -17,6 +17,8 @@ export async function searchPage<T extends { id: string }>(tx: Tx, input: {
   page: number;
   pageSize: number;
   bonus?: Fragment;
+  /** 命中任意一个词就算，不因为有全部命中的条目而略去其余的（问资料）。 */
+  loose?: boolean;
 }) {
   const words = input.plan.terms;
   const weigh = (terms: string[]) => tx`${tx.join(input.fields.map(([column, weight]) =>
@@ -28,11 +30,12 @@ export async function searchPage<T extends { id: string }>(tx: Tx, input: {
     ...synonyms.map((s) => tx`${weigh(s.alts)} AS ${tx.ident(s.name)}`),
   ];
   let at = 0;
-  const all = tx.join(input.plan.groups.map((g, i) => {
+  const every = tx.join(input.plan.groups.map((g, i) => {
     const typed = tx.join(g.typed.map(() => tx`${col(`search_hit_${at++}`)} > 0`), " AND ");
     return g.alts.length ? tx`((${typed}) OR ${col(`search_alt_${i}`)} > 0)` : tx`(${typed})`;
   }), " AND ");
   const any = tx.join([...words.map((_, i) => tx`${col(`search_hit_${i}`)} > 0`), ...synonyms.map((s) => tx`${col(s.name)} > 0`)], " OR ");
+  const all = input.loose ? any : every;
   const sum = tx.join([...words.map((_, i) => tx`2 * ${col(`search_hit_${i}`)}`), ...synonyms.map((s) => col(s.name))], " + ");
   if (tx.dialect === "mysql") {
     // 5.7 has neither Common Table Expressions nor window functions. Reuse the

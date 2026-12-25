@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BarChart3, Bell, ChevronRight, ClipboardCheck, Coins, Database, FileUp, Headphones, Images, Mic, Network, NotebookPen, Send, ServerCog, Settings, Sparkles, Tags, Target, Trophy, Users, UsersRound, WifiOff, Zap } from "lucide-react";
+import { BarChart3, Bell, ChevronRight, ClipboardCheck, Coins, Database, FileUp, Headphones, Images, MessageCircleQuestion, Mic, Network, NotebookPen, Send, ServerCog, Settings, Sparkles, Tags, Target, Trophy, Users, UsersRound, WifiOff, Zap } from "lucide-react";
 import Link from "next/link";
 import { LogoutButton } from "@/components/shell/logout-button";
 import { InstallCard } from "@/components/shell/install-card";
@@ -63,6 +63,7 @@ export default async function MePage() {
         { href: "/banks", label: "共享题库", desc: "分享、协作与订阅", icon: Users },
         { href: "/groups", label: "学习小组", desc: "和朋友一起连续学习", icon: UsersRound },
         { href: "/challenge", label: "每周挑战", desc: "同一套题，看看超过了多少人", icon: Zap },
+        { href: "/ask", label: "问资料", desc: "从自己的笔记和题目里找答案", icon: MessageCircleQuestion },
         { href: "/manage/ai", label: "AI 助手", desc: "拆题、分类、追问与评测", icon: Sparkles },
         { href: "/points", label: "积分与商城", desc: `${points} 积分 · 兑换休息卡、卡片主题`, icon: Coins },
         { href: "/contributions", label: "我的投稿", desc: "投稿到官方题库，收录得积分", icon: Send },

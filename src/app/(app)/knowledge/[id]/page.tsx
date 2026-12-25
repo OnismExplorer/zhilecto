@@ -18,6 +18,7 @@ import { formatDateTime } from "@/lib/time";
 import { KnowledgeArchiveButton } from "@/features/knowledge/components/knowledge-actions";
 import { StarButton } from "@/components/content/star-button";
 import { aiEnabled } from "@/features/ai/client";
+import { FindPassage } from "@/components/content/find-passage";
 import { PickText } from "@/features/questions/components/pick-text";
 import { clozeMarks, getKnowledge, knowledgeBacklinks, markKnowledgeViewed } from "@/features/knowledge/service";
 import { getProfile } from "@/features/practice/service";
@@ -93,6 +94,7 @@ export default async function KnowledgeDetailPage({ params, searchParams }: Page
           </div>}
 
           <div className="reading-measure mt-10">
+            <FindPassage />
             {k.deletedAt ? (
               <Markdown>{k.bodyMd}</Markdown>
             ) : (

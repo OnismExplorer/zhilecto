@@ -15,6 +15,7 @@ import { CODING_LANGUAGES } from "@/lib/question-types";
 import { classifyOutput, codingCasesOutput, draftQuestion, followupOutput, splitOutput } from "./schemas";
 import { acceptDraft, createDraft, discardDraft } from "./service";
 import { draftSimilarQuestions, reviewWrongAnswer } from "./review";
+import { askInput, askLibrary, saveAnswer } from "./ask";
 import { analyseJobDescription, createPlanFromJd } from "./jd-plan";
 import { planInput } from "@/features/plans/service";
 
@@ -40,6 +41,25 @@ const TYPE_RULES: Record<string, string> = {
 };
 const typeRules = (types: string[]) =>
   `题型：只出以下题型，并尽量均衡搭配：\n${types.map((t) => `- ${TYPE_RULES[t]}`).join("\n")}\n不需要的字段可以省略。`;
+
+/** 问资料: an answer from the account's own notes and questions, with its sources. */
+export async function askLibraryAction(input: unknown) {
+  return authed(
+    async (user) => {
+      await assertWritable(user.id);
+      return askLibrary(user.id, askInput.parse(input));
+    },
+    { readOnly: true },
+  );
+}
+
+export async function saveAnswerAction(input: unknown) {
+  return authed(async (user) => {
+    const row = await withUser(user.id, (tx) => saveAnswer(tx, user.id, input as Parameters<typeof saveAnswer>[2]));
+    revalidatePath("/knowledge");
+    return row;
+  });
+}
 
 /** 拆题: turn interview notes / an article into question drafts. */
 export async function aiSplitAction(input: unknown) {

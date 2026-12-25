@@ -9,7 +9,7 @@ import { caseFileRole, naturalCompare, parseCaseFiles, type CaseFile } from "./c
 import { casesBytes, CODING_LIMITS, type Checker, type CodingCase, type Comparison } from "./coding-task";
 import type { CodingLanguage } from "./question-types";
 import { mathAsText } from "./math";
-import { all, one, parseXml, type Xml } from "./xml";
+import { all, one, parseXml } from "./xml";
 import { plainMath, texToMarkdown } from "./tex-markdown";
 import { LIMITS } from "./validation/limits";
 

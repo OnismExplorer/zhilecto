@@ -167,6 +167,10 @@
   text-decoration: underline 2px color-mix(in srgb, var(--jade) 75%, transparent);
   text-underline-offset: 0.3em;
 }
+/* The passage a link led to (问资料). */
+::highlight(zl-found) {
+  background: var(--highlight-strong);
+}
 ::selection {
   background: var(--highlight);
 }
@@ -242,4 +246,28 @@ details[open] > summary::before {
 :is(.prose-zl pre, .bg-code-bg) {
   --scroll-thumb: rgb(255 255 255 / 0.22);
   --scroll-thumb-hover: color-mix(in oklab, var(--jade) 70%, white);
+}
+
+/* Citations of 问资料: small numbers after the sentence they support. */
+.zl-cites a[href^="#source-"] {
+  display: inline-flex;
+  min-width: 1.5em;
+  height: 1.5em;
+  align-items: center;
+  justify-content: center;
+  margin-inline: 0.2em;
+  padding-inline: 0.3em;
+  border-radius: 0.4em;
+  background: var(--pine-soft);
+  color: var(--pine);
+  font-size: 0.72em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-decoration: none;
+  vertical-align: 0.15em;
+}
+.zl-cites a[href^="#source-"]:hover {
+  background: var(--pine);
+  color: var(--surface);
 }
