@@ -45,7 +45,7 @@ Component({
       const snippet = question.snippet || (question.type === "output" && question.answerKey ? { language: question.answerKey.language, code: question.answerKey.code } : null);
       const patch = { choices, orderItems, snippet, languages: available, codeLanguage: available.includes(preferred) ? preferred : available[0] };
       if (fresh) {
-        patch.text = response?.kind === "text" ? response.text : "";
+        patch.text = response?.kind === "text" || response?.kind === "design" ? response.text : "";
         patch.code = response?.kind === "code" ? response.code : question.coding?.starter || "";
         patch.blanks = Array.from({ length: question.blankCount || question.answerKey?.blanks?.length || 0 }, (_, index) => ({
           index, value: response?.blanks?.[index] || "",
@@ -78,6 +78,9 @@ Component({
       if (this.data.question.type === "coding") {
         this.latestCode = event.detail.value;
         this.emit({ kind: "code", code: event.detail.value, language: this.data.codeLanguage });
+      } else if (this.data.question.type === "design") {
+        // The board is drawn on the website; one drawn there is kept.
+        this.emit({ kind: "design", board: this.data.response?.board || { nodes: [], edges: [] }, text: event.detail.value });
       } else this.emit({ kind: "text", text: event.detail.value });
     },
     language(event) {

@@ -22,7 +22,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { computeAccuracy, itemScore } from "@/lib/metrics";
 import { masteryGroups } from "@/lib/mastery";
-import { isAnswered, isObjective, QUESTION_TYPES, TYPE_LABEL } from "@/lib/question-types";
+import { AnswerKeyView } from "@/components/content/answer-key-view";
+import { DesignAnswer } from "@/components/content/design-answer";
+import { isAnswered, isObjective, QUESTION_TYPES, TYPE_LABEL, repeatsBoard } from "@/lib/question-types";
 import { callAction } from "@/lib/result";
 import { RATING_LABEL, type Rating } from "@/lib/review/scheduler";
 import { formatDateTime } from "@/lib/time";
@@ -311,6 +313,8 @@ export function ExamResult({ exam, timezone, aiEnabled, challengeHref, judgeable
                         <p className="text-sm text-ink-3">（未作答）</p>
                       ) : r?.kind === "code" ? (
                         <Markdown>{"```" + (r.language ?? "") + "\n" + r.code + "\n```"}</Markdown>
+                      ) : r?.kind === "design" ? (
+                        <DesignAnswer value={r} />
                       ) : (
                         <p className="text-body whitespace-pre-wrap">{r?.kind === "text" ? r.text : ""}</p>
                       )}
@@ -326,7 +330,8 @@ export function ExamResult({ exam, timezone, aiEnabled, challengeHref, judgeable
                         <Markdown>{i.keyPointsMd}</Markdown>
                       </div>
                     )}
-                    <Markdown>{i.answerMd}</Markdown>
+                    {i.type === "design" && <AnswerKeyView type={i.type} options={null} answerKey={i.answerKey} />}
+                    {!repeatsBoard(i) && <Markdown>{i.answerMd}</Markdown>}
                     {i.pitfallsMd.trim() && (
                       <div className="rounded-2xl border border-hard/20 bg-hard-soft/50 p-4">
                         <div className="mb-1 text-xs font-semibold text-hard">易错提醒</div>
@@ -341,7 +346,7 @@ export function ExamResult({ exam, timezone, aiEnabled, challengeHref, judgeable
                       对照参考答案，你的掌握程度？{i.selfRating && <span className="text-ink-3">（已选「{RATING_LABEL[i.selfRating]}」，可修改）</span>}
                     </p>
                     <RatingButtons onRate={(x) => rate(i.id, x)} saving={saving === i.id ? (i.selfRating ?? "pending") : null} shortcuts={false} suggested={ai[i.id]?.suggestion ?? null} />
-                    <AiPanel enabled={aiEnabled} feedback={ai[i.id] ?? null} busy={aiBusy === i.id} onRequest={() => requestAi(i.id)} />
+                    <AiPanel enabled={aiEnabled} feedback={ai[i.id] ?? null} busy={aiBusy === i.id} onRequest={() => requestAi(i.id)} byPoint={i.type === "design"} />
                   </div>
                 )}
                 {i.knowledge.length > 0 && (

@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RATING_LABEL, type Rating } from "@/lib/review/scheduler";
 import { queueRating, savePack, type StoredPack } from "@/lib/offline/store";
+import { AnswerKeyView } from "@/components/content/answer-key-view";
 import { AnswerInput, answerShape, emptyResponse } from "@/components/content/answer-input";
-import { gradeResponse, isAnswered, isObjective, suggestedRating, TYPE_LABEL, type Grade, type Response } from "@/lib/question-types";
+import { gradeResponse, isAnswered, isObjective, suggestedRating, TYPE_LABEL, type Grade, type Response, repeatsBoard } from "@/lib/question-types";
 import { AnswerFeedback } from "@/components/content/answer-feedback";
 
 /**
@@ -148,10 +149,13 @@ export function OfflineRunner({ pack: initial, userId, onExit }: { pack: StoredP
                     <Markdown>{current.keyPointsMd}</Markdown>
                   </div>
                 )}
-                <div className="rounded-2xl border border-line bg-surface p-5 shadow-soft">
-                  <h2 className="mb-3 text-meta font-semibold tracking-wide text-ink-3">完整解析</h2>
-                  <Markdown>{current.answerMd}</Markdown>
-                </div>
+                {current.type === "design" && <AnswerKeyView type="design" options={null} answerKey={current.answerKey} />}
+                {!repeatsBoard(current) && (
+                  <div className="rounded-2xl border border-line bg-surface p-5 shadow-soft">
+                    <h2 className="mb-3 text-meta font-semibold tracking-wide text-ink-3">完整解析</h2>
+                    <Markdown>{current.answerMd}</Markdown>
+                  </div>
+                )}
                 {current.pitfallsMd.trim() && (
                   <div className="rounded-2xl border border-hard/15 bg-hard-soft/60 p-5">
                     <h2 className="mb-3 text-meta font-semibold tracking-wide text-hard">易错提醒</h2>

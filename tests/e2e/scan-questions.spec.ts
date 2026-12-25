@@ -33,7 +33,8 @@ test("拍照录题: pictures are sent small, become a draft beside them, and que
     const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!)));
     const data = new DataTransfer();
     data.items.add(new File([blob], "截图.png", { type: "image/png" }));
-    window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
+    // Not a ClipboardEvent: Firefox empties the data of one made by a script.
+    window.dispatchEvent(Object.defineProperty(new Event("paste", { cancelable: true }), "clipboardData", { value: data }));
   });
   await expect(page.getByRole("img", { name: "第 3 张" })).toBeVisible();
   await page.getByRole("button", { name: "移除第 3 张" }).click();

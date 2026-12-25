@@ -45,6 +45,9 @@ export function terms(text: string): Set<string> {
   return out;
 }
 
+/** The rating a share of covered key points suggests. */
+export const ratingFor = (share: number): Rating => (share >= 0.75 ? "good" : share >= 0.4 ? "hard" : "again");
+
 export function checkRecall(answer: string, keyPointsMd: string): RecallCheck | null {
   const points = keyPoints(keyPointsMd);
   const said = terms(answer);
@@ -60,6 +63,6 @@ export function checkRecall(answer: string, keyPointsMd: string): RecallCheck | 
     points: scored,
     covered: scored.filter((p) => p.status === "covered").length,
     score,
-    suggested: score >= 0.75 ? "good" : score >= 0.4 ? "hard" : "again",
+    suggested: ratingFor(score),
   };
 }

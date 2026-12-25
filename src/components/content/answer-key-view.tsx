@@ -1,8 +1,9 @@
 import { clsx } from "clsx";
 import { Check, X } from "lucide-react";
 import { Markdown } from "@/components/markdown";
-import { optionLetter, shuffled, type AnswerKey, type BlankKey, type ChoiceOption, type CodingKey, type OrderingKey, type OutputKey, type QuestionType } from "@/lib/question-types";
+import { optionLetter, shuffled, type AnswerKey, type BlankKey, type ChoiceOption, type CodingKey, type DesignKey, type OrderingKey, type OutputKey, type QuestionType } from "@/lib/question-types";
 import { SHOWN_ORDER } from "@/lib/speech";
+import { Board } from "@/components/board/board";
 
 /** Read-only view of a question's options and answer key (detail pages, shared banks). */
 export function AnswerKeyView({
@@ -86,6 +87,10 @@ export function AnswerKeyView({
         })}
       </ol>
     );
+  }
+  if (type === "design") {
+    const board = (answerKey as DesignKey | null)?.board;
+    return board ? <Board value={board} readOnly label="参考架构图" /> : null;
   }
   if (type === "judge" && answerKey) {
     const v = (answerKey as { correct: boolean }).correct;

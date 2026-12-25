@@ -1,4 +1,5 @@
-import type { AnswerKey, ChoiceOption, QuestionType } from "@/lib/question-types";
+import { boardText } from "@/lib/design-board";
+import type { AnswerKey, ChoiceOption, DesignKey, QuestionType } from "@/lib/question-types";
 import { TYPE_LABEL } from "@/lib/question-types";
 import { DIFFICULTY_LABEL } from "@/lib/validation/schemas";
 import type { KnowledgeSnapshot, QuestionSnapshot } from "./service";
@@ -29,17 +30,18 @@ function answerKeyText(type: QuestionType, options: ChoiceOption[] | null, key: 
     return (k.order as string[]).map((id, i) => `${i + 1}. ${(options ?? []).find((o) => o.id === id)?.md ?? id}`).join("\n");
   }
   if (type === "output" && typeof k.code === "string") return `代码（${String(k.language)}）：\n${k.code}\n\n输出：\n${String(k.expected ?? "")}`;
+  if (type === "design") return boardText((key as DesignKey).board) || "（没有参考架构图）";
   return JSON.stringify(key, null, 2);
 }
 
 export function questionFields(s: QuestionSnapshot): Field[] {
-  const objective = s.type !== "essay" && s.type !== "coding";
+  const objective = s.type !== "essay" && s.type !== "coding" && s.type !== "design";
   return [
     { key: "title", label: "标题", text: s.title, multiline: false },
     { key: "type", label: "题型", text: TYPE_LABEL[s.type] ?? s.type, multiline: false },
     { key: "prompt", label: "题干", text: s.prompt, multiline: true },
     ...(objective ? [{ key: "options", label: "选项", text: optionsText(s.options), multiline: true }] : []),
-    ...(s.type !== "essay" ? [{ key: "answerKey", label: s.type === "coding" ? "样例与设置" : "正确答案", text: answerKeyText(s.type, s.options, s.answerKey), multiline: true }] : []),
+    ...(s.type !== "essay" ? [{ key: "answerKey", label: s.type === "coding" ? "样例与设置" : s.type === "design" ? "参考架构图" : "正确答案", text: answerKeyText(s.type, s.options, s.answerKey), multiline: true }] : []),
     { key: "keyPointsMd", label: "核心要点", text: s.keyPointsMd, multiline: true },
     { key: "answerMd", label: s.type === "essay" ? "完整答案" : "解析", text: s.answerMd, multiline: true },
     { key: "pitfallsMd", label: "易错提醒", text: s.pitfallsMd, multiline: true },

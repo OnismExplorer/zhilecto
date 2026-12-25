@@ -7,6 +7,8 @@ import { publicName } from "@/lib/public-name";
 import { readAttachment } from "@/features/attachments/service";
 import { ensureTags, ensureTopic } from "@/features/taxonomy/service";
 import { jsonOrNull } from "@/features/questions/service";
+import { keyPoints } from "@/lib/recall";
+import { NO_POINTS } from "@/lib/validation/schemas";
 import { defaultExplanation, QUESTION_TYPES, validateTypeData, type AnswerKey, type ChoiceOption, type QuestionType } from "@/lib/question-types";
 
 export type BankRole = "owner" | "editor" | "viewer";
@@ -93,6 +95,10 @@ export const bankQuestionInput = z
     }
     if (d.type === "essay" && !d.answerMd.trim()) {
       ctx.addIssue({ code: "custom", path: ["answerMd"], message: "参考答案不能为空" });
+      return z.NEVER;
+    }
+    if (d.type === "design" && !keyPoints(d.keyPointsMd).length) {
+      ctx.addIssue({ code: "custom", path: ["keyPointsMd"], message: NO_POINTS });
       return z.NEVER;
     }
     return { ...d, options: v.options, answerKey: v.answerKey, answerMd: d.answerMd.trim() ? d.answerMd : defaultExplanation(d.type, v.options, v.answerKey) };

@@ -131,7 +131,7 @@ export function Input({ className, showCount, wrapperClassName, ...rest }: Input
  * when there is one — in the bottom-right corner. `showCount={false}` hides the count. Inside a
  * form, Ctrl / ⌘ + Enter submits it.
  */
-export function Textarea({ className, showCount = true, rows = 4, style, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { showCount?: boolean }) {
+export function Textarea({ className, showCount = true, rows = 4, style, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { showCount?: boolean; ref?: Ref<HTMLTextAreaElement> }) {
   const [typed, setTyped] = useState(() => lengthOf(rest.defaultValue));
   const length = rest.value !== undefined ? lengthOf(rest.value) : typed;
   return (

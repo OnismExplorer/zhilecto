@@ -36,7 +36,7 @@ import { settleChallenge } from "@/features/challenges/settle";
  */
 
 /** Section order of a paper: quick objective questions first, open ones last. */
-const PAPER_ORDER: QuestionType[] = ["single", "multiple", "judge", "blank", "ordering", "output", "essay", "coding"];
+const PAPER_ORDER: QuestionType[] = ["single", "multiple", "judge", "blank", "ordering", "output", "essay", "design", "coding"];
 
 /** Answers saved within this grace period after the deadline still count (network latency). */
 export const DEADLINE_GRACE_MS = 5000;

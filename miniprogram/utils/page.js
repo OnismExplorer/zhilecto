@@ -1,6 +1,6 @@
 /* global wx */
 const { send } = require("./api");
-const labels = { essay: "问答", single: "单选", multiple: "多选", judge: "判断", blank: "填空", coding: "编程", ordering: "排序", output: "代码输出" };
+const labels = { essay: "问答", single: "单选", multiple: "多选", judge: "判断", blank: "填空", coding: "编程", ordering: "排序", output: "代码输出", design: "系统设计" };
 const ratings = { again: "不会", hard: "模糊", good: "熟悉" };
 const difficulties = { easy: "简单", medium: "中等", hard: "困难" };
 const types = Object.keys(labels);

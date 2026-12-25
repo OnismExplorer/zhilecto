@@ -34,6 +34,11 @@
     <textarea wx:else class="textarea mono" value="{{text}}" maxlength="20000" bindinput="write" placeholder="逐行写下这段代码的输出" />
     <view wx:if="{{revealed && question.answerKey}}" class="rule"><view class="muted">真实输出</view><text class="pre mono">{{question.answerKey.expected}}</text></view>
   </block>
+  <block wx:elif="{{question.type === 'design'}}">
+    <view class="muted">{{response.board.nodes.length ? '画了 ' + response.board.nodes.length + ' 个组件的架构图，请在网站上查看和修改' : '架构图请在网站上画，这里可以写设计说明'}}</view>
+    <text wx:if="{{locked}}" class="pre">{{response.text || (response.board.nodes.length ? '' : '未作答')}}</text>
+    <textarea wx:else class="textarea" value="{{text}}" maxlength="20000" bindinput="write" placeholder="估算数据量，讲清关键流程和取舍" />
+  </block>
   <block wx:else>
     <text wx:if="{{locked}}" class="pre">{{response.text || '未作答'}}</text>
     <textarea wx:else class="textarea" value="{{text}}" maxlength="20000" bindinput="write" placeholder="写下你的回答" />

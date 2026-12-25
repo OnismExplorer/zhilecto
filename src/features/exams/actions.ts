@@ -6,7 +6,7 @@ import { z } from "zod";
 import { ActionFailure, authed } from "@/lib/action";
 import { assertWritable, writesClosed } from "@/lib/maintenance";
 import { withUser } from "@/lib/db";
-import { responseSchema } from "@/lib/question-types";
+import { openAnswerText, responseSchema } from "@/lib/question-types";
 import { RATINGS } from "@/lib/review/scheduler";
 import { gradeOpenAnswer } from "@/features/ai/grade";
 import { examConfigSchema } from "./schemas";
@@ -133,8 +133,7 @@ export async function aiGradeExamItemAction(input: unknown) {
     const item = await withUser(user.id, (tx) => examItemForAi(tx, examId, itemId));
     if (!item) throw new ActionFailure("NOT_FOUND", "考试题目不存在。");
     if (item.status !== "submitted") throw new ActionFailure("CONFLICT", "交卷后才能使用 AI 评测。");
-    const r = item.response;
-    const answer = r?.kind === "text" ? r.text : r?.kind === "code" ? "```\n" + r.code + "\n```" : "";
+    const answer = openAnswerText(item.response);
     if (!answer.trim()) throw new ActionFailure("VALIDATION", "这道题没有作答。");
     const feedback = await gradeOpenAnswer(user.id, item.questionId, answer.slice(0, 20000));
     await withUser(user.id, (tx) => saveExamAiFeedback(tx, itemId, feedback));

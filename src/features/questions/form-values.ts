@@ -1,5 +1,6 @@
 import type { PickerItem } from "@/components/forms/link-picker";
-import type { AnswerKey, BlankKey, ChoiceOption, CodingKey, CodingLanguage, OrderingKey, OutputKey, QuestionType } from "@/lib/question-types";
+import { repeatsBoard, type AnswerKey, type BlankKey, type ChoiceOption, type CodingKey, type CodingLanguage, type DesignKey, type OrderingKey, type OutputKey, type QuestionType } from "@/lib/question-types";
+import { EMPTY_BOARD, isEmptyBoard, type Board } from "@/lib/design-board";
 import type { Difficulty } from "@/lib/validation/schemas";
 import type { EditableQuestion } from "./service";
 import { starterSource, type Checker, type CodingCase, type CodingStyle, type Comparison, type SqlDialect } from "@/lib/coding-task";
@@ -27,6 +28,8 @@ export type QuestionFormValues = {
   outputLanguage: OutputKey["language"];
   outputCode: string;
   outputExpected: string;
+  /** 系统设计题: the reference board. */
+  designBoard: Board;
   type: QuestionType;
   prompt: string;
   /** Choice options (single / multiple). */
@@ -63,7 +66,7 @@ export const EMPTY_QUESTION: QuestionFormValues = {
   title: "", judgeCases: [], codingMode: "acm", codingTimeLimitMs: 2000,
   codingMemoryLimitMb: 250, codingComparison: "tokens", codingChecker: { language: "python", code: "" }, codingSamples: [],
   codingStyle: "stdio", codingSqlOrdered: false, codingSqlDialect: "sqlite", codingSignature: null,
-  outputLanguage: "javascript", outputCode: "", outputExpected: "",
+  outputLanguage: "javascript", outputCode: "", outputExpected: "", designBoard: EMPTY_BOARD,
   type: "essay",
   prompt: "",
   options: [],
@@ -125,6 +128,8 @@ export function typeFieldsToPayload(v: QuestionFormValues): { options: ChoiceOpt
       return { options: v.options, answerKey: { order: v.options.map((o) => o.id) } };
     case "output":
       return { options: null, answerKey: { language: v.outputLanguage, code: v.outputCode, expected: v.outputExpected } };
+    case "design":
+      return { options: null, answerKey: { board: isEmptyBoard(v.designBoard) ? null : v.designBoard } };
     default:
       return { options: null, answerKey: null };
   }
@@ -132,7 +137,7 @@ export function typeFieldsToPayload(v: QuestionFormValues): { options: ChoiceOpt
 
 type TypeFields = Pick<
   QuestionFormValues,
-  "type" | "options" | "correct" | "judge" | "blanks" | "blankOrdered" | "blankCaseSensitive" | "optionsFixed" | "codingLanguage" | "codingStarter" | "codingMode" | "codingTimeLimitMs" | "codingMemoryLimitMb" | "codingComparison" | "codingChecker" | "codingSamples" | "codingStyle" | "codingSqlOrdered" | "codingSqlDialect" | "codingSignature" | "outputLanguage" | "outputCode" | "outputExpected"
+  "type" | "options" | "correct" | "judge" | "blanks" | "blankOrdered" | "blankCaseSensitive" | "optionsFixed" | "codingLanguage" | "codingStarter" | "codingMode" | "codingTimeLimitMs" | "codingMemoryLimitMb" | "codingComparison" | "codingChecker" | "codingSamples" | "codingStyle" | "codingSqlOrdered" | "codingSqlDialect" | "codingSignature" | "outputLanguage" | "outputCode" | "outputExpected" | "designBoard"
 >;
 
 /** The type-specific form fields for stored type data (questions and shared-bank questions). */
@@ -166,6 +171,7 @@ export function typeFieldsFromData(type: QuestionType, options: ChoiceOption[] |
     outputLanguage: output?.language ?? "javascript",
     outputCode: output?.code ?? "",
     outputExpected: output?.expected ?? "",
+    designBoard: (type === "design" ? (key as DesignKey | null)?.board : null) ?? EMPTY_BOARD,
   };
 }
 
@@ -175,7 +181,8 @@ export function questionToFormValues(q: EditableQuestion): QuestionFormValues {
     title: q.title ?? "", judgeCases: q.judgeCases,
     prompt: q.prompt,
     keyPointsMd: q.keyPointsMd,
-    answerMd: q.answerMd,
+    // Written again from the board when saved, which may change here.
+    answerMd: repeatsBoard(q) ? "" : q.answerMd,
     personalAnswerMd: q.personalAnswerMd,
     pitfallsMd: q.pitfallsMd,
     topic: q.topicName ?? "",

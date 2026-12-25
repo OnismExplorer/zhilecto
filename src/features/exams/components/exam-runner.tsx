@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useUser } from "@/components/shell/user-context";
 import { clearDraft, draftKey, readDraft, writeDraft } from "@/lib/drafts";
-import { isAnswered, optionLetter, TYPE_LABEL, type Response } from "@/lib/question-types";
+import { isAnswered, isWritten, optionLetter, TYPE_LABEL, type Response } from "@/lib/question-types";
 import { progressText } from "@/lib/judge/client";
 import { callAction } from "@/lib/result";
 import { DIFFICULTY_LABEL } from "@/lib/validation/schemas";
@@ -262,7 +262,7 @@ export function ExamRunner({ exam, judge }: Props) {
   const answeredCount = items.filter((i) => isAnswered(responses[i.id])).length;
   const unanswered = items.length - answeredCount;
   // Open questions are scored only once rated by oneself (after submitting): said before submitting.
-  const essayCount = items.filter((i) => i.type === "essay").length;
+  const essayCount = items.filter((i) => isWritten(i.type)).length;
   const codingCount = items.filter((i) => i.type === "coding").length;
   const flaggedCount = items.filter((i) => flagged[i.id]).length;
 
@@ -279,7 +279,7 @@ export function ExamRunner({ exam, judge }: Props) {
       else if (count === items.length) setCheer({ text: "全部作答完成，检查一下就能交卷啦", n: Date.now() });
       else if (count === half && items.length >= 4) setCheer({ text: "已经过半，保持这个节奏", n: Date.now() });
     }
-    const typing = r.kind === "text" || r.kind === "code" || r.kind === "blank";
+    const typing = r.kind === "text" || r.kind === "code" || r.kind === "blank" || r.kind === "design";
     schedule(current.id, { response: r }, typing ? 800 : 150);
   };
   const toggleFlag = () => {
@@ -527,7 +527,7 @@ export function ExamRunner({ exam, judge }: Props) {
             {unanswered > 0 ? `还有 ${unanswered} 道未作答，未作答按错误计分（不会进入错题本）` : "全部作答完成，辛苦了"}
             {flaggedCount > 0 && `，有 ${flaggedCount} 道标记了待检查`}
             ，交卷后立即判分并显示解析
-            {essayCount > 0 && `；其中 ${essayCount} 道问答题要你对照参考答案自评，自评后才计入得分`}
+            {essayCount > 0 && `；其中 ${essayCount} 道问答题和系统设计题要你对照参考答案自评，自评后才计入得分`}
             {codingCount > 0 && `；编程题交卷后按测试用例评测，可以关掉页面等结果，没有测试用例的需要自评`}
           </>
         }

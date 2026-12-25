@@ -109,7 +109,7 @@ Page({
     const { response, submit } = event.detail;
     this.response = response;
     // Typed answers stay in the input itself; re-rendering the page on every keystroke lags.
-    if (!["text", "code", "blank"].includes(response.kind)) this.setData({ response });
+    if (!["text", "code", "blank", "design"].includes(response.kind)) this.setData({ response });
     this.draft = { id: current.id, response };
     clearTimeout(this.draftTimer);
     this.draftTimer = setTimeout(() => this.saveDraft(), 400);
@@ -128,6 +128,7 @@ Page({
       let response = this.response;
       if (!response) {
         if (current.type === "essay") response = { kind: "text", text: "" };
+        else if (current.type === "design") response = { kind: "design", board: { nodes: [], edges: [] }, text: "" };
         else if (current.type === "coding") response = { kind: "code", code: current.coding?.starter || "", language: current.coding?.language || "javascript" };
         // 排序题: the order on screen is already an answer.
         else if (current.type === "ordering") response = { kind: "order", order: (current.options || []).map((option) => option.id) };

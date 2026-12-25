@@ -4,6 +4,9 @@ import { expect, test } from "@playwright/test";
 import { withAdmin } from "../../src/lib/db/core";
 import { createAccount, go, login, ready } from "./fixtures";
 
+// In WebKit a page with a service worker sends its requests past page.route().
+test.use({ serviceWorkers: "block" });
+
 const fixture = (name: string) => path.resolve("tests/fixtures", name);
 const items = (email: string) =>
   withAdmin((tx) => tx<{ title: string; bodyMd: string; summary: string; sourceUrl: string | null }[]>`
@@ -78,7 +81,8 @@ test("web pages and pasted content; addresses inside the network are refused", a
     const data = new DataTransfer();
     data.setData("text/html", "<h2>限流算法</h2><p>常见的有<b>令牌桶</b>与漏桶两种做法。</p><script>alert(1)</script><ul><li>固定窗口</li></ul>");
     data.setData("text/plain", "限流算法\n常见的有令牌桶与漏桶两种做法。\n固定窗口");
-    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    // Not a ClipboardEvent: Firefox empties the data of one made by a script.
+    el.dispatchEvent(Object.defineProperty(new Event("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }));
   });
   await expect(body).toHaveValue("## 限流算法\n\n常见的有**令牌桶**与漏桶两种做法。\n\n- 固定窗口");
 });

@@ -2,7 +2,8 @@ import "server-only";
 import { ActionFailure } from "@/lib/action";
 import { withUser } from "@/lib/db";
 import type { AnswerKey, ChoiceOption, QuestionType, Response } from "@/lib/question-types";
-import { TYPE_LABEL } from "@/lib/question-types";
+import { openAnswerText, TYPE_LABEL } from "@/lib/question-types";
+import { boardText } from "@/lib/design-board";
 import { listTags, listTopics } from "@/features/taxonomy/service";
 import { generate, requireAi, reserveCall } from "./client";
 import { createDraft } from "./service";
@@ -23,6 +24,7 @@ function describeKey(type: QuestionType, options: ChoiceOption[] | null, key: An
   if (type === "blank" && "blanks" in key) return key.blanks.map((b, i) => `第 ${i + 1} 空：${b.join(" / ")}`).join("\n");
   if (type === "ordering" && "order" in key) return key.order.map((id, i) => `${i + 1}. ${options?.find((o) => o.id === id)?.md ?? id}`).join("\n");
   if (type === "output" && "expected" in key) return `代码：\n\`\`\`${key.language}\n${key.code}\n\`\`\`\n真实输出：\n\`\`\`\n${key.expected}\n\`\`\``;
+  if (type === "design" && "board" in key && key.board) return `参考架构：\n${boardText(key.board)}`;
   return "（见参考答案）";
 }
 
@@ -41,6 +43,8 @@ function describeResponse(r: Response | null, options: ChoiceOption[] | null): s
       return r.value === null ? "（未选）" : r.value ? "正确" : "错误";
     case "blank":
       return r.blanks.map((b, i) => `第 ${i + 1} 空：${b || "（空）"}`).join("\n");
+    case "design":
+      return openAnswerText(r) || "（未作答）";
     case "text":
       return r.text || "（未作答）";
     case "code":

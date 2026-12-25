@@ -4,11 +4,11 @@ import { SIMILAR_TYPES } from "@/features/ai/schemas";
 import { CodingStatement } from "@/components/content/coding-statement";
 import { useStepDirection } from "@/components/ui/swap";
 import { Disclosure } from "@/components/ui/disclosure";
-import { CODING_LANGUAGES, type CodingKey, type CodingLanguage } from "@/lib/question-types";
+import { CODING_LANGUAGES, type CodingKey, type CodingLanguage, repeatsBoard } from "@/lib/question-types";
 import { codeDraftKey, type CodeValue, type JudgeSetup } from "@/components/code/coding-workbench";
 import { starterFor } from "@/lib/coding-languages";
 import { clsx } from "clsx";
-import { ArrowRight, Check, CheckCircle2, BookOpen, ChevronDown, ChevronLeft, Code2, Eye, Flag, Keyboard, Pause, PenLine, Send, SkipForward, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, BookOpen, ChevronDown, ChevronLeft, Code2, Eye, Flag, Keyboard, Pause, PenLine, Send, SkipForward, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -27,12 +27,15 @@ import { useUser } from "@/components/shell/user-context";
 import { Menu } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { clearDraft, draftKey, readDraft, useStoredDraft, writeDraft } from "@/lib/drafts";
-import { checkRecall, type RecallCheck } from "@/lib/recall";
+import { checkRecall, keyPoints, ratingFor, type RecallCheck } from "@/lib/recall";
+import { Checkbox } from "@/components/ui/choice";
+import { DesignAnswer } from "@/components/content/design-answer";
+import { PointMark } from "@/components/content/point-mark";
 import { FocusControls } from "./focus-controls";
 import { AnswerInput, answerShape, emptyResponse } from "@/components/content/answer-input";
 import { AnswerKeyView } from "@/components/content/answer-key-view";
 import { StopwatchDisplay, useStopwatch } from "@/components/content/timer";
-import { isAnswered, isObjective, TYPE_LABEL, type Response } from "@/lib/question-types";
+import { isAnswered, isObjective, isWritten, openAnswerText, responseSchema, TYPE_LABEL, type DesignResponse, type Response } from "@/lib/question-types";
 import type { AiFeedback } from "@/features/ai/schemas";
 import { callAction, type ActionResult } from "@/lib/result";
 import { describeInterval, RATING_LABEL, type Rating } from "@/lib/review/scheduler";
@@ -102,6 +105,7 @@ export function PracticeRunner({
         .map((i) => [i.id, { correct: i.isCorrect, score: i.score, suggested: null, replayed: true }]),
     ),
   );
+  const [met, setMet] = useState<Record<string, boolean[]>>({});
   const [ai, setAi] = useState<Record<string, AiFeedback>>(() =>
     Object.fromEntries(session.items.filter((i) => i.aiFeedback).map((i) => [i.id, i.aiFeedback!])),
   );
@@ -351,16 +355,26 @@ export function PracticeRunner({
     }
   }
 
-  /** Essay: reveal immediately; the written answer (if any) is stored for review in the background. */
-  function revealEssay() {
+  /** 系统设计题: the design being drawn: of this session, or the draft on this device. */
+  const designDraftKey = (item: SessionItemView) => draftKey(user.id, `practice-design:${item.questionId}`);
+  function designFor(item: SessionItemView): DesignResponse | null {
+    const r = responses[item.id] ?? item.response;
+    return r?.kind === "design" ? r : designDraft(readDraft<string>(designDraftKey(item))?.value);
+  }
+
+  /** Essay and design: reveal immediately; the answer (if any) is stored for review in the background. */
+  function revealWritten() {
     if (!current) return;
     const item = current;
     setRevealed();
     const text = readDraft<string>(draftKey(user.id, `practice-answer:${item.questionId}`))?.value ?? "";
-    if (text.trim()) {
-      const response: Response = { kind: "text", text };
+    const response: Response | null = item.type === "design" ? designFor(item) : { kind: "text", text };
+    if (response && isAnswered(response)) {
       setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, response } : i)));
-      void callAction(() => answerItemAction({ sessionId: session.id, itemId: item.id, response, elapsedMs: watch.read() }));
+      void callAction(() => answerItemAction({ sessionId: session.id, itemId: item.id, response, elapsedMs: watch.read() })).then((res) => {
+        // A design is kept with the practice; the next time starts with an empty board.
+        if (res.ok && item.type === "design") clearDraft(designDraftKey(item));
+      });
     }
   }
 
@@ -369,11 +383,24 @@ export function PracticeRunner({
     return item.type === "essay" && item.response?.kind === "text" ? checkRecall(item.response.text, item.keyPointsMd) : null;
   }
 
+  /** 系统设计题: which key points the design meets, as ticked by the learner (at first: those the AI found covered, or its words mention). */
+  function metPoints(item: SessionItemView): boolean[] {
+    const judged = ai[item.id]?.points;
+    if (judged && !met[item.id]) return keyPoints(item.keyPointsMd).map((_, i) => judged[i]?.status === "covered");
+    const said = item.response?.kind === "design" ? checkRecall(openAnswerText(item.response), item.keyPointsMd) : null;
+    return met[item.id] ?? keyPoints(item.keyPointsMd).map((_, i) => said?.points[i]?.status === "covered");
+  }
+  const metSuggestion = (item: SessionItemView) => {
+    if (item.type !== "design" || !(met[item.id] || item.response)) return null;
+    const points = metPoints(item);
+    return points.length ? ratingFor(points.filter(Boolean).length / points.length) : null;
+  };
+
   async function requestAiGrade() {
     if (!current) return;
     const item = current;
     const r = responseFor(item);
-    const answer = r?.kind === "text" ? r.text : r?.kind === "code" ? r.code : readDraft<string>(draftKey(user.id, `practice-answer:${item.questionId}`))?.value ?? "";
+    const answer = r ? openAnswerText(r) : readDraft<string>(draftKey(user.id, `practice-answer:${item.questionId}`))?.value ?? "";
     if (!answer.trim()) return setError({ message: "先写下你的回答，AI 才能评分", retryable: false });
     setAiBusy(true);
     setError(null);
@@ -467,7 +494,7 @@ export function PracticeRunner({
         return;
       } else if (!revealed && (e.key === " " || e.key === "Enter") && t?.tagName !== "BUTTON" && t?.tagName !== "A") {
         e.preventDefault();
-        if (current?.type === "essay") revealEssay();
+        if (current && isWritten(current.type)) revealWritten();
         else void submitAnswer();
       } else if (revealed && !objective && ["1", "2", "3"].includes(e.key)) {
         void rate((["again", "hard", "good"] as const)[Number(e.key) - 1]);
@@ -612,6 +639,20 @@ export function PracticeRunner({
               )
             ) : current.type === "essay" ? (
               <AnswerScratch key={`scratch-${current.id}`} item={current} onSaved={(v) => setItems((prev) => prev.map((i) => (i.id === current.id ? { ...i, ...v } : i)))} />
+            ) : current.type === "design" ? (
+              // Drawn until the answer shows; then it is what the key points are compared with.
+              (!revealed || current.response) && (
+                <div className="mt-6">
+                  <DesignPractice
+                    key={`design-${current.id}-${revealed}`}
+                    itemId={current.id}
+                    draftKey={designDraftKey(current)}
+                    value={((!revealed && responses[current.id]) || current.response) as DesignResponse | null}
+                    onChange={(r) => setResponses((prev) => ({ ...prev, [current.id]: r }))}
+                    done={revealed}
+                  />
+                </div>
+              )
             ) : current.type === "coding" ? (
               <div className="mt-6">
                 <CodingPractice
@@ -659,11 +700,11 @@ export function PracticeRunner({
               <AiReviewPanel key={`ai-review-${current.id}`} enabled={aiEnabled} sessionId={session.id} itemId={current.id} questionId={current.questionId} review={current.aiReview} onReview={(r) => setItems((prev) => prev.map((i) => (i.id === current.id ? { ...i, aiReview: r } : i)))} />
             )}
 
-            {revealed && !recite && (current.type === "essay" || current.type === "coding") && (
-              <AiPanel enabled={aiEnabled} feedback={ai[current.id] ?? null} busy={aiBusy} onRequest={requestAiGrade} />
+            {revealed && !recite && (isWritten(current.type) || current.type === "coding") && (
+              <AiPanel enabled={aiEnabled} feedback={ai[current.id] ?? null} busy={aiBusy} onRequest={requestAiGrade} byPoint={current.type === "design"} />
             )}
 
-            {revealed && <AnswerSections item={current} recall={recallFor(current)} showFull={showFull} onShowFull={setShowFull} onKnowledge={setDrawerId} onNote={saveNoteLocally} />}
+            {revealed && <AnswerSections item={current} recall={recallFor(current)} check={current.type === "design" && !recite ? { met: metPoints(current), onChange: (v) => setMet((m) => ({ ...m, [current.id]: v })) } : undefined} showFull={showFull} onShowFull={setShowFull} onKnowledge={setDrawerId} onNote={saveNoteLocally} />}
 
             {(prevItem || canAdvance) && <p className="mt-10 text-center text-xs text-ink-3 lg:hidden">{canAdvance ? "左滑下一题 · 右滑上一题" : "右滑查看上一题"}</p>}
             <p className={clsx("mt-10 hidden items-center gap-2 text-xs text-ink-3", !codingJudged && "lg:flex")}>
@@ -787,8 +828,8 @@ export function PracticeRunner({
               </div>
             )
           ) : !revealed ? (
-            current.type === "essay" ? (
-              <Button variant="primary" size="lg" className="w-full" onClick={revealEssay}>
+            isWritten(current.type) ? (
+              <Button variant="primary" size="lg" className="w-full" onClick={revealWritten}>
                 <Eye className="size-[18px]" aria-hidden="true" />
                 确认，查看要点
               </Button>
@@ -830,7 +871,7 @@ export function PracticeRunner({
                 saving={saving === "skip" ? null : saving}
                 previews={current.previews}
                 disabled={saving === "skip"}
-                suggested={checks[current.id]?.suggested ?? ai[current.id]?.suggestion ?? recallFor(current)?.suggested ?? null}
+                suggested={checks[current.id]?.suggested ?? ai[current.id]?.suggestion ?? recallFor(current)?.suggested ?? metSuggestion(current)}
               />
               {error?.retryable && (
                 <p className="mt-2 text-center text-xs text-ink-3">重试会沿用同一个请求标识，不会重复记录</p>
@@ -902,6 +943,10 @@ function ReviewedArticle({
           <h3 className="mb-2 text-meta font-semibold tracking-wide text-ink-3">我的代码{r.language ? ` · ${r.language}` : ""}</h3>
           <pre className="max-h-80 overflow-auto rounded-2xl bg-code-bg p-4 font-mono text-meta leading-relaxed text-white/85">{r.code}</pre>
         </div>
+      ) : r?.kind === "design" ? (
+        <div className="mt-6">
+          <DesignAnswer value={r} />
+        </div>
       ) : r?.kind === "text" && r.text.trim() ? (
         <div className="mt-6 rounded-2xl border border-line bg-surface p-5">
           <h3 className="mb-2 text-meta font-semibold tracking-wide text-ink-3">我的回答</h3>
@@ -927,6 +972,7 @@ function ReviewedArticle({
 function AnswerSections({
   item,
   recall,
+  check,
   showFull,
   onShowFull,
   onKnowledge,
@@ -934,6 +980,8 @@ function AnswerSections({
 }: {
   item: SessionItemView;
   recall: RecallCheck | null;
+  /** 系统设计题: the key points as a list to tick. */
+  check?: { met: boolean[]; onChange: (met: boolean[]) => void };
   showFull: boolean;
   onShowFull: () => void;
   onKnowledge: (id: string) => void;
@@ -947,13 +995,16 @@ function AnswerSections({
     <section className="zl-cascade mt-8 space-y-6" aria-live="polite">
       {recall && <RecallPanel check={recall} />}
       <SpeakButton text={() => answerSpeech({ ...item, options: authored(item) }, showFull)} label="朗读答案" short="朗读答案" className="-mb-3 -ml-3" />
-      {hasKeyPoints && (
+      {check ? (
+        <PointCheck points={keyPoints(item.keyPointsMd)} {...check} />
+      ) : hasKeyPoints && (
         <div className="rounded-2xl border border-pine/15 bg-surface p-5 shadow-soft sm:p-6">
           <h2 className="mb-3 text-meta font-semibold tracking-wide text-pine">核心要点</h2>
           <Markdown>{item.keyPointsMd}</Markdown>
         </div>
       )}
-      {hasKeyPoints && !showFull ? (
+      {item.type === "design" && <AnswerKeyView type={item.type} options={null} answerKey={item.answerKey} />}
+      {repeatsBoard(item) ? null : hasKeyPoints && !showFull ? (
         <button
           type="button"
           onClick={onShowFull}
@@ -1024,24 +1075,76 @@ function RecallPanel({ check }: { check: RecallCheck }) {
       <ul className="zl-cascade mt-4 space-y-2.5">
         {check.points.map((p, i) => (
           <li key={i} className="flex items-start gap-2.5 text-body leading-relaxed">
-            <span
-              className={clsx(
-                "mt-[5px] flex size-[18px] shrink-0 items-center justify-center rounded-full",
-                p.status === "covered" && "bg-good-soft text-good",
-                p.status === "partial" && "bg-hard-soft text-hard",
-                p.status === "missed" && "border border-dashed border-line-strong text-ink-3",
-              )}
-              role="img"
-              aria-label={p.status === "covered" ? "已写到" : p.status === "partial" ? "提到一部分" : "没写到"}
-            >
-              {p.status === "covered" ? <Check className="size-3" aria-hidden="true" /> : p.status === "partial" ? <span className="size-1.5 rounded-full bg-current" /> : null}
-            </span>
+            <PointMark status={p.status} />
             <span className={p.status === "missed" ? "text-ink-2" : "text-ink"}>{p.text}</span>
           </li>
         ))}
       </ul>
       <p className="mt-4 text-xs text-ink-3">{pct >= 75 ? "要点基本都写到了。" : "没写到的要点值得多看一眼。"}按字词比对，不理解语义，自评仍由你决定。</p>
     </div>
+  );
+}
+
+/** 系统设计题: the key points, ticked by the learner for what their design meets; the share suggests the rating. */
+function PointCheck({ points, met, onChange }: { points: string[]; met: boolean[]; onChange: (met: boolean[]) => void }) {
+  return (
+    <div className="rounded-2xl border border-pine/15 bg-surface p-5 shadow-soft sm:p-6">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-meta font-semibold tracking-wide text-pine">核心要点</h2>
+        <span className="text-sm text-ink-2" role="status">
+          做到 <span className="tabular font-semibold text-pine">{met.filter(Boolean).length}</span> / {points.length}
+        </span>
+      </div>
+      <ul className="space-y-1">
+        {points.map((p, i) => (
+          <li key={i}>
+            <Checkbox checked={!!met[i]} onChange={(on) => onChange(points.map((_, k) => (k === i ? on : !!met[k])))} label={p} />
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-ink-3">勾选你的设计做到了的要点，会据此建议自评。已先按字词或 AI 点评勾选，请自己核对。</p>
+    </div>
+  );
+}
+
+/** A design kept as a draft on this device (as JSON), if it is still a valid one. */
+function designDraft(raw: string | null | undefined): DesignResponse | null {
+  try {
+    const r = responseSchema.safeParse(JSON.parse(raw ?? "null"));
+    return r.success && r.data.kind === "design" ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Answering a 系统设计题: the board and the explanation, kept as a draft on this device. */
+function DesignPractice({ itemId, draftKey: key, value, onChange, done }: { itemId: string; draftKey: string; value: DesignResponse | null; onChange: (r: DesignResponse) => void; done: boolean }) {
+  const stored = useStoredDraft(key);
+  const [saved, setSaved] = useState<boolean | null>(null);
+  const shown = value ?? designDraft(stored);
+  return (
+    <>
+      <AnswerInput
+        idPrefix={`p-${itemId}`}
+        question={answerShape("design", null, null)}
+        value={shown}
+        onChange={(r) => {
+          if (r.kind !== "design") return;
+          onChange(r);
+          if (isAnswered(r)) setSaved(writeDraft(key, JSON.stringify(r)));
+          else {
+            clearDraft(key);
+            setSaved(null);
+          }
+        }}
+        disabled={done}
+      />
+      {!done && (shown || saved !== null) && (
+        <p className={clsx("mt-2 text-xs", saved === false ? "text-again" : "text-ink-3")} role="status">
+          {saved === false ? "浏览器未能保存本机草稿" : "本机草稿 · 确认后随练习保存"}
+        </p>
+      )}
+    </>
   );
 }
 

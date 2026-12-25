@@ -9,6 +9,8 @@ import { MAX_BLANKS, MAX_OPTIONS, optionLetter, QUESTION_TYPES, TYPE_LABEL, type
 import { EMPTY_QUESTION, newOptionId, withType, type QuestionFormValues } from "../form-values";
 import { OutputEditor } from "./output-editor";
 
+import { Board } from "@/components/board/board";
+import { EMPTY_BOARD } from "@/lib/design-board";
 import { CodingEditor } from "./coding-editor";
 
 type Props = {
@@ -28,6 +30,7 @@ const TYPE_HINT: Record<QuestionType, string> = {
   coding: "按测试用例判题（标准输入输出、函数模式或 SQL 查询），作答可选语言、反复提交。JavaScript / TypeScript / Python / SQL 可直接在浏览器中判题，其他语言需要判题服务。",
   ordering: "按正确顺序写下各项；练习和考试中会打乱，由学习者拖动排好。",
   output: "给一段代码，让学习者预测它的输出；答案由代码在浏览器中真实运行得出。",
+  design: "用组件和连线画出架构，再写设计说明；看答案后按核心要点逐条自评，可用 AI 按要点点评。",
 };
 
 /** Question type selector and the type-specific answer editors. */
@@ -53,7 +56,7 @@ export function TypeEditor({ values: raw, onChange, errors, context }: Props) {
         <Segmented
           id="q-type"
           aria-label="题型"
-          grid="grid-cols-4"
+          grid="grid-cols-3"
           value={v.type}
           onChange={(t) => onChange(withType(v, t))}
           options={QUESTION_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] }))}
@@ -213,6 +216,12 @@ export function TypeEditor({ values: raw, onChange, errors, context }: Props) {
       )}
 
       {v.type === "output" && <OutputEditor values={{ ...EMPTY_QUESTION, ...v }} onChange={onChange} error={errors.answerKey} />}
+
+      {v.type === "design" && (
+        <Field label="参考架构图" htmlFor="design-board" hint="可选：答完后和学习者的图对照。评分看下面的「核心要点」，每行一条。" error={errors.answerKey}>
+          <Board id="design-board" value={v.designBoard ?? EMPTY_BOARD} onChange={(b) => set("designBoard", b)} label="参考架构图" invalid={!!errors.answerKey} />
+        </Field>
+      )}
     </div>
   );
 }

@@ -207,7 +207,7 @@ export function QuestionForm({
 
       <TypeEditor values={values} onChange={(next) => form.patch(next)} errors={errors} />
 
-      <Field label="核心要点" htmlFor="keyPointsMd" hint="展开答案后先看到的快速检查清单，建议 3–5 条。" error={err("keyPointsMd")}>
+      <Field label="核心要点" htmlFor="keyPointsMd" required={type === "design"} hint={type === "design" ? "评分依据：每行一条，如「读写分离：缓存扛住热点读」。自评和 AI 点评都按这些要点逐条对照。" : "展开答案后先看到的快速检查清单，建议 3–5 条。"} error={err("keyPointsMd")}>
         <MarkdownEditor
           id="keyPointsMd"
           value={values.keyPointsMd}

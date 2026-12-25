@@ -23,7 +23,7 @@
     <view wx:if="{{exam.status === 'submitted' && current}}" class="card stack">
       <view class="heading">{{current.score === null && judging && current.type === 'coding' ? '判题中' : current.score === null ? '待自评' : current.score === 1 ? '答对了' : current.score > 0 ? '部分正确' : '未得分'}}</view>
       <md-view source="{{current.answerMd}}" /><md-view wx:if="{{current.keyPointsMd}}" source="{{current.keyPointsMd}}" /><md-view wx:if="{{current.pitfallsMd}}" source="{{current.pitfallsMd}}" />
-      <view wx:if="{{current.type === 'essay' || (current.type === 'coding' && !(judging && current.score === null))}}" class="row">
+      <view wx:if="{{current.type === 'essay' || current.type === 'design' || (current.type === 'coding' && !(judging && current.score === null))}}" class="row">
         <button wx:for="{{ratingOptions}}" wx:key="id" class="button grow {{current.selfRating === item.id ? 'selected' : ''}}" data-rating="{{item.id}}" bindtap="rate" disabled="{{busy}}">{{item.name}}</button>
       </view>
       <navigator wx:for="{{current.knowledge}}" wx:key="id" class="list-line spread" url="/pages/detail/index?kind=knowledge&id={{item.id}}"><text>{{item.title}}</text><text>›</text></navigator>

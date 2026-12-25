@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { callAction } from "@/lib/result";
 import { AnswerKeyView } from "@/components/content/answer-key-view";
-import { TYPE_LABEL, type AnswerKey, type ChoiceOption, type QuestionType } from "@/lib/question-types";
+import { TYPE_LABEL, type AnswerKey, type ChoiceOption, type QuestionType, repeatsBoard } from "@/lib/question-types";
 import { TypeEditor } from "@/features/questions/components/type-editor";
 import { EMPTY_QUESTION, typeFieldsFromData, typeFieldsToPayload, type QuestionFormValues } from "@/features/questions/form-values";
 import { archiveBankQuestionAction, publishToBankAction, saveBankQuestionAction, searchMyQuestionsAction } from "../actions";
@@ -210,7 +210,7 @@ function QuestionRow({ bankId, q, canEdit }: { bankId: string; q: Q; canEdit: bo
         <div className="mt-3 space-y-3 pl-6 animate-reveal">
           {q.type !== "essay" && <AnswerKeyView type={q.type} options={q.options} answerKey={q.answerKey} bankRef={bankId} />}
           {q.keyPointsMd.trim() && <Markdown bankRef={bankId}>{q.keyPointsMd}</Markdown>}
-          <Markdown bankRef={bankId}>{q.answerMd}</Markdown>
+          {!repeatsBoard(q) && <Markdown bankRef={bankId}>{q.answerMd}</Markdown>}
           <p className="text-xs text-ink-3">
             {q.updatedByName && `${q.updatedByName} · `}更新于 {new Date(q.updatedAt).toLocaleString("zh-CN")}
           </p>

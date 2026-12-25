@@ -77,7 +77,7 @@ Page({
     this.pending = { response, stamp: Date.now(), itemId: current.id, stored: false };
     const patch = {};
     // Typed answers stay in the input itself; re-rendering on every keystroke lags on phones.
-    if (!["text", "code", "blank"].includes(response.kind)) patch.response = response;
+    if (!["text", "code", "blank", "design"].includes(response.kind)) patch.response = response;
     if (!scheduled) patch.scheduled = true;
     if (!tiles[position].answered) patch["tiles[" + position + "].answered"] = true;
     if (Object.keys(patch).length) this.setData(patch);

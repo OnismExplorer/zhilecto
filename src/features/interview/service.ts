@@ -73,7 +73,7 @@ export async function startInterview(tx: Tx, ownerId: string, input: z.output<ty
   const starred = input.starred ? tx`AND q.starred_at IS NOT NULL` : tx``;
   // A random draw from the matching open questions (answered aloud), like an interviewer would.
   const picks = await tx<{ id: string }[]>`
-    SELECT q.id FROM questions q WHERE ${tx.owner("q")} AND q.archived_at IS NULL AND q.type IN ('essay', 'coding') ${topic} ${starred}
+    SELECT q.id FROM questions q WHERE ${tx.owner("q")} AND q.archived_at IS NULL AND q.type IN ('essay', 'coding', 'design') ${topic} ${starred}
     ORDER BY random() LIMIT ${input.count}`;
   if (!picks.length) throw new ActionFailure("NOT_FOUND", "没有符合条件的问答题或编程题（模拟面试不抽选择、判断与填空题）。");
   const title = input.title || `模拟面试 · ${new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Shanghai" }).format(tx.now)}`;

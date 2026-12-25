@@ -53,7 +53,24 @@ export const gradeOutput = z.object({
   missing: z.array(z.string().max(200)).max(6),
   suggestion: z.enum(["again", "hard", "good"]),
 });
-export type AiFeedback = z.output<typeof gradeOutput> & { model: string; at: string };
+export type PointStatus = "covered" | "partial" | "missed";
+export type AiFeedback = z.output<typeof gradeOutput> & {
+  model: string;
+  at: string;
+  /** 系统设计题: each key point with how well the design covers it (the score is their average)… */
+  points?: { text: string; status: PointStatus; comment: string }[];
+  /** …and what an interviewer would ask next. */
+  followups?: string[];
+};
+
+/** 系统设计题: the design judged one key point at a time, by the point's number. */
+export const designGradeOutput = z.object({
+  points: z.array(z.object({ n: z.number().int(), status: z.enum(["covered", "partial", "missed"]), comment: z.string().max(300) })).max(30),
+  summary: z.string().max(400),
+  strengths: z.array(z.string().max(200)).max(5),
+  risks: z.array(z.string().max(200)).max(5),
+  followups: z.array(z.string().max(300)).max(3),
+});
 
 /** Why an answer went wrong (practice): advice for the learner, never a grade. */
 export const reviewOutput = z.object({

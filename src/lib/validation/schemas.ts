@@ -2,6 +2,7 @@ import { z } from "zod";
 import { LIMITS } from "./limits";
 import { casesBytes, CODING_LIMITS, codingCasesSchema, type CodingCase } from "@/lib/coding-task";
 import type { CodingKey } from "@/lib/question-types";
+import { keyPoints } from "@/lib/recall";
 import { defaultExplanation, functionCaseProblem, QUESTION_TYPES, validateTypeData } from "@/lib/question-types";
 
 export const DIFFICULTIES = ["easy", "medium", "hard"] as const;
@@ -103,6 +104,9 @@ const questionFields = z.object({
   knowledgeIds: idList.default([]),
 });
 
+/** 系统设计题 are assessed point by point. */
+export const NO_POINTS = "系统设计题至少写一条核心要点，作答后按要点逐条对照";
+
 /**
  * A question of any type. Objective types are checked against their options and answer key;
  * an empty explanation is filled from the key so every question has readable answer text.
@@ -113,6 +117,9 @@ export const questionInput = questionFields
     if (!r.ok) for (const [path, message] of Object.entries(r.errors)) ctx.addIssue({ code: "custom", path: [path], message });
     if (q.type === "essay" && !q.answerMd.trim()) {
       ctx.addIssue({ code: "custom", path: ["answerMd"], message: "参考答案不能为空" });
+    }
+    if (q.type === "design" && !keyPoints(q.keyPointsMd).length) {
+      ctx.addIssue({ code: "custom", path: ["keyPointsMd"], message: NO_POINTS });
     }
     if (q.type === "coding" && r.ok) {
       const cases: CodingCase[] = [...((r.answerKey as CodingKey).samples ?? []), ...(q.judgeCases ?? [])];

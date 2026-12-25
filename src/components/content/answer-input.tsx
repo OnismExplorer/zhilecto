@@ -12,6 +12,8 @@ import { starterFor } from "@/lib/coding-languages";
 import { useFlip } from "@/lib/motion/flip";
 import { CodingWorkbench, type JudgeSetup } from "@/components/code/coding-workbench";
 import { LIMITS } from "@/lib/validation/limits";
+import { EMPTY_BOARD } from "@/lib/design-board";
+import { DesignAnswer, DesignInput } from "./design-answer";
 
 export type AnswerQuestion = {
   type: QuestionType;
@@ -55,6 +57,8 @@ export function emptyResponse(q: AnswerQuestion): Response {
       return { kind: "code", code: q.coding ? starterFor(q.coding.language, q.coding) : "", language: q.coding?.language };
     case "ordering":
       return { kind: "order", order: (q.options ?? []).map((o) => o.id) };
+    case "design":
+      return { kind: "design", board: EMPTY_BOARD, text: "" };
     default:
       return { kind: "text", text: "" };
   }
@@ -102,6 +106,11 @@ export function AnswerInput({
 
   if ((q.type === "single" || q.type === "multiple") && q.options) {
     return <ChoiceOptions q={q} options={q.options} value={v} onChange={onChange} disabled={disabled} reveal={reveal} />;
+  }
+
+  if (q.type === "design") {
+    const answer = v.kind === "design" ? v : { kind: "design" as const, board: EMPTY_BOARD, text: "" };
+    return disabled ? <DesignAnswer value={answer} /> : <DesignInput value={answer} onChange={onChange} idPrefix={idPrefix} />;
   }
 
   if (q.type === "judge") {

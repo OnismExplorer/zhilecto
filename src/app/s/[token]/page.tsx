@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Markdown } from "@/components/markdown";
 import { AnswerKeyView } from "@/components/content/answer-key-view";
-import { TYPE_LABEL } from "@/lib/question-types";
+import { TYPE_LABEL, repeatsBoard } from "@/lib/question-types";
 import { Badge } from "@/components/ui/badge";
 import { getSessionUser } from "@/lib/auth/session";
 import { getSharedBank } from "@/features/banks/service";
@@ -65,7 +65,7 @@ export default async function SharedBankPage({ params }: PageProps<"/s/[token]">
                 <div className="mt-3 space-y-3">
                   {q.type !== "essay" && <AnswerKeyView type={q.type} options={q.options} answerKey={q.answerKey} bankRef={token} />}
                   {q.keyPointsMd.trim() && <Markdown bankRef={token}>{q.keyPointsMd}</Markdown>}
-                  <Markdown bankRef={token}>{q.answerMd}</Markdown>
+                  {!repeatsBoard(q) && <Markdown bankRef={token}>{q.answerMd}</Markdown>}
                 </div>
               </Disclosure>
             </li>

@@ -26,7 +26,7 @@ function initial(kind, item = {}) {
     fixedOrder: !!key?.fixedOrder, judge: key?.correct === true,
     blanksText: (key?.blanks || []).map((blank) => blank.join("|")).join("\n"),
     ordered: key?.ordered !== false, caseSensitive: !!key?.caseSensitive,
-    codingKey: key?.language ? key : null,
+    codingKey: key?.language ? key : null, designBoard: key?.board || null,
     codeLanguage: key?.language || "javascript", starter: key?.starter || "",
     samplesText: key?.samples?.length ? JSON.stringify(key.samples, null, 2) : "",
     judgeCasesText: item.judgeCases?.length ? JSON.stringify(item.judgeCases, null, 2) : "",
@@ -58,6 +58,8 @@ function toInput(form, kind, originalOptions) {
     blanks: form.blanksText.split(/\r?\n/).filter((line) => line.trim()).map((line) => line.split("|")),
     ordered: form.ordered, caseSensitive: form.caseSensitive,
   };
+  // The reference board is drawn on the website and kept as it is.
+  else if (type === "design") question.answerKey = { board: form.designBoard };
   else if (type === "coding") {
     try {
       if (!form.caseCount) question.judgeCases = form.judgeCasesText ? JSON.parse(form.judgeCasesText) : [];

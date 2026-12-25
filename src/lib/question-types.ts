@@ -10,17 +10,21 @@
  *   ordering  排序题  options are the items in their correct order; arranged by the learner
  *   output    代码输出题 a snippet (JavaScript / TypeScript / Python) and what it really printed when
  *                     the author ran it; the learner predicts the output
+ *   design    系统设计题 answered on a board (components and connections, src/lib/design-board.ts)
+ *                     with a written explanation; self-assessed point by point against the key
+ *                     points (optionally by AI). The key holds the reference board, if there is one
  *
  * Options and blank answers are Markdown/plain text; option ids are stable so the display order
  * can be shuffled per attempt without changing what is stored.
  */
 import { z } from "zod";
 import { codingSettings } from "./coding-task";
+import { boardSchema, boardText, designText, isEmptyBoard, type Board } from "./design-board";
 import { canonicalJson, functionLanguagesNote, supportsFunctionStyle } from "./coding-function";
 import { caseProblem } from "./coding-signature";
 import type { Rating } from "@/lib/review/scheduler";
 
-export const QUESTION_TYPES = ["essay", "single", "multiple", "judge", "blank", "coding", "ordering", "output"] as const;
+export const QUESTION_TYPES = ["essay", "single", "multiple", "judge", "blank", "coding", "ordering", "output", "design"] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
 export const TYPE_LABEL: Record<QuestionType, string> = {
@@ -32,11 +36,14 @@ export const TYPE_LABEL: Record<QuestionType, string> = {
   coding: "编程题",
   ordering: "排序题",
   output: "代码输出题",
+  design: "系统设计题",
 };
 
 /** Types graded automatically. */
 export const OBJECTIVE_TYPES: readonly QuestionType[] = ["single", "multiple", "judge", "blank", "ordering", "output"];
 export const isObjective = (t: QuestionType) => OBJECTIVE_TYPES.includes(t);
+/** Answered in the learner's own words (or drawing), then compared with the key points by themselves. */
+export const isWritten = (t: QuestionType) => t === "essay" || t === "design";
 
 /** Languages a 代码输出题 snippet can be written in (the author runs it in the browser to get its output). */
 export const OUTPUT_LANGUAGES = ["javascript", "typescript", "python"] as const;
@@ -74,9 +81,12 @@ export const answerKeySchemas = {
     code: z.string().trim().min(1, "请填写代码").max(20000, "代码最多 20000 字符"),
     expected: z.string().max(20000, "输出最多 20000 字符").refine((s) => !!s.trim(), "请运行代码得出输出，或手动填写"),
   }),
+  // The reference board; what an answer is checked against are the question's key points.
+  design: z.object({ board: boardSchema.nullable().default(null) }),
 } as const;
 
 export type AnswerKey =
+  | z.output<(typeof answerKeySchemas)["design"]>
   | z.output<(typeof answerKeySchemas)["single"]>
   | z.output<(typeof answerKeySchemas)["multiple"]>
   | z.output<(typeof answerKeySchemas)["judge"]>
@@ -86,6 +96,7 @@ export type AnswerKey =
   | z.output<(typeof answerKeySchemas)["output"]>;
 export type OrderingKey = z.output<(typeof answerKeySchemas)["ordering"]>;
 export type OutputKey = z.output<(typeof answerKeySchemas)["output"]>;
+export type DesignKey = z.output<(typeof answerKeySchemas)["design"]>;
 export type BlankKey = z.output<(typeof answerKeySchemas)["blank"]>;
 export type CodingKey = z.output<(typeof answerKeySchemas)["coding"]>;
 
@@ -129,7 +140,7 @@ export function validateTypeData(
     const normalized = type === "multiple" ? { correct: [...new Set(correct)] } : key.data;
     return { ok: true, options: opts.data, answerKey: normalized };
   }
-  const key = answerKeySchemas[type].safeParse(answerKey);
+  const key = answerKeySchemas[type].safeParse(type === "design" ? (answerKey ?? {}) : answerKey);
   if (!key.success) return { ok: false, errors: { answerKey: key.error.issues[0]?.message ?? "答案无效" } };
   if (type === "coding") {
     const coding = key.data as CodingKey;
@@ -154,6 +165,10 @@ export function validateTypeData(
       },
     };
   }
+  if (type === "design") {
+    const { board } = key.data as DesignKey;
+    return { ok: true, options: null, answerKey: { board: isEmptyBoard(board) ? null : board } };
+  }
   return { ok: true, options: null, answerKey: key.data };
 }
 
@@ -168,7 +183,9 @@ export type Response =
   | { kind: "blank"; blanks: string[] }
   | { kind: "text"; text: string }
   | { kind: "code"; code: string; language?: string }
-  | { kind: "order"; order: string[] };
+  | { kind: "order"; order: string[] }
+  | { kind: "design"; board: Board; text: string };
+export type DesignResponse = Extract<Response, { kind: "design" }>;
 
 export const responseSchema: z.ZodType<Response> = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("single"), choice: z.string().max(16).nullable() }),
@@ -178,6 +195,7 @@ export const responseSchema: z.ZodType<Response> = z.discriminatedUnion("kind", 
   z.object({ kind: z.literal("text"), text: z.string().max(20000) }),
   z.object({ kind: z.literal("code"), code: z.string().max(100000), language: z.string().max(20).optional() }),
   z.object({ kind: z.literal("order"), order: z.array(z.string().max(16)).max(MAX_OPTIONS) }),
+  z.object({ kind: z.literal("design"), board: boardSchema, text: z.string().max(20000) }),
 ]);
 
 export type Grade = { correct: boolean | null; score: number | null };
@@ -200,7 +218,16 @@ export function isAnswered(r: Response | null | undefined): boolean {
       return !!r.code.trim();
     case "order":
       return r.order.length > 0;
+    case "design":
+      return !isEmptyBoard(r.board) || !!r.text.trim();
   }
+}
+
+/** An open answer in words (written, code, or a design with its board), for comparing with the key points and for AI scoring. */
+export function openAnswerText(r: Response | null | undefined): string {
+  if (r?.kind === "text") return r.text;
+  if (r?.kind === "code") return r.code.trim() ? "```" + (r.language ?? "") + "\n" + r.code + "\n```" : "";
+  return r?.kind === "design" ? designText(r) : "";
 }
 
 /** Lenient comparison for blanks: trimmed, full-width folded, inner whitespace collapsed. */
@@ -358,6 +385,11 @@ export function shuffled<T>(items: readonly T[], seed: string): T[] {
 
 export const optionLetter = (index: number) => String.fromCharCode(65 + index);
 
+/** Whether the explanation is only the reference board in words, which a page that shows the board leaves out. */
+export function repeatsBoard(q: { type: QuestionType; answerKey: AnswerKey | null; answerMd: string }): boolean {
+  return q.type === "design" && (!q.answerMd.trim() || q.answerMd === defaultExplanation("design", null, q.answerKey));
+}
+
 /** The explanation stored for objective questions when the author leaves it empty. */
 export function defaultExplanation(type: QuestionType, options: ChoiceOption[] | null, key: AnswerKey | null): string {
   if (!key) return "";
@@ -379,6 +411,10 @@ export function defaultExplanation(type: QuestionType, options: ChoiceOption[] |
     case "ordering": {
       const text = (id: string) => options?.find((o) => o.id === id)?.md ?? id;
       return `正确顺序：\n\n${(key as OrderingKey).order.map((id, i) => `${i + 1}. ${text(id)}`).join("\n")}`;
+    }
+    case "design": {
+      const { board } = key as DesignKey;
+      return board ? `参考架构图：\n\n${boardText(board)}` : "对照核心要点逐条检查。";
     }
     case "output":
       return "运行结果：\n\n```text\n" + (key as OutputKey).expected.replace(/\n$/, "") + "\n```";

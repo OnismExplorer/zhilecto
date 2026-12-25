@@ -1,15 +1,16 @@
 /**
  * Spreadsheet representation of question types (CSV / Excel template columns):
- *   type          essay | single | multiple | judge | blank | coding | ordering | output
- *                 (or 问答/单选/多选/判断/填空/编程/排序/代码输出)
+ *   type          essay | single | multiple | judge | blank | coding | ordering | output | design
+ *                 (or 问答/单选/多选/判断/填空/编程/排序/代码输出/系统设计)
  *   option_a…j    choice options (Markdown, code allowed); ordering: the items in their correct order
  *   answer        single: B · multiple: AC (or A,C / A|C) · judge: 对/错, true/false, √/×
  *                 blank: alternatives with "|", blanks with "||" (e.g. "三次|3 次||四次")
  *   blank_ordered 否 / false / 0 = any order counts
  *                 output: what the snippet prints
+ *                 design: empty, or the reference board as exported
  *   language, starter_code   coding questions; output: the snippet's language and code
  */
-import { CODING_LANGUAGES, optionLetter, OUTPUT_LANGUAGES, QUESTION_TYPES, type AnswerKey, type BlankKey, type ChoiceOption, type CodingKey, type OrderingKey, type OutputKey, type QuestionType } from "@/lib/question-types";
+import { CODING_LANGUAGES, optionLetter, OUTPUT_LANGUAGES, QUESTION_TYPES, type AnswerKey, type BlankKey, type ChoiceOption, type CodingKey, type DesignKey, type OrderingKey, type OutputKey, type QuestionType } from "@/lib/question-types";
 
 export const OPTION_COLUMNS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].map((l) => `option_${l}`);
 export const TYPE_COLUMNS = ["type", ...OPTION_COLUMNS, "answer", "blank_ordered", "language", "starter_code"] as const;
@@ -33,6 +34,8 @@ const TYPE_ALIASES: Record<string, QuestionType> = {
   代码输出: "output",
   代码输出题: "output",
   输出: "output",
+  系统设计: "design",
+  系统设计题: "design",
 };
 
 export function typeFromCell(raw: string): QuestionType | null {
@@ -52,6 +55,14 @@ export function typeDataFromCells(type: QuestionType, cell: (c: string) => strin
   switch (type) {
     case "essay":
       return { options: null, answerKey: null };
+    case "design":
+      // The reference board travels as JSON, as exported; writing one by hand is not expected.
+      if (!answer) return { options: null, answerKey: { board: null } };
+      try {
+        return { options: null, answerKey: { board: JSON.parse(answer) } };
+      } catch {
+        return { error: "系统设计题的 answer 列留空，或填导出文件里的画板数据", column: "answer" };
+      }
     case "single":
     case "multiple": {
       const options: ChoiceOption[] = [];
@@ -126,6 +137,6 @@ export function typeDataToCells(type: QuestionType, options: ChoiceOption[] | nu
     out.language = (key as OutputKey).language;
     out.starter_code = (key as OutputKey).code;
     out.answer = (key as OutputKey).expected;
-  }
+  } else if (type === "design" && (key as DesignKey | null)?.board) out.answer = JSON.stringify((key as DesignKey).board);
   return out;
 }

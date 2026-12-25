@@ -117,7 +117,7 @@ export function questionSpeech(q: Question, seed?: string): Utterance[] {
 
 /** The answer: the right choice first, then the key points, or (`full`, or without key points) the whole explanation. */
 export function answerSpeech(q: Question & { answerKey: AnswerKey | null; keyPointsMd: string; answerMd: string }, full = false): Utterance[] {
-  const right = q.type === "essay" || q.type === "coding" ? "" : defaultExplanation(q.type, q.options, q.answerKey);
+  const right = q.type === "essay" || q.type === "coding" || q.type === "design" ? "" : defaultExplanation(q.type, q.options, q.answerKey);
   const points = q.keyPointsMd.trim();
   const body = [points, full || !points ? q.answerMd.trim() : ""].filter((t) => t && t !== right).join("\n\n");
   return [right, body].filter(Boolean).flatMap(utterances);

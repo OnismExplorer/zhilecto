@@ -159,6 +159,21 @@ function aiResponse(request) {
         },
       ],
     };
+  } else if (system.includes("按要点点评")) {
+    // 系统设计题: a point is covered when its first two characters appear in the design, else missed.
+    const said = user.replaceAll("\\n", "\n");
+    const points = [...(/<key_points>\n([\s\S]*?)\n<\/key_points>/.exec(said)?.[1] ?? "").matchAll(/^(\d+)\. (.+)$/gm)];
+    const answer = /<candidate_answer>\n([\s\S]*)\n<\/candidate_answer>/.exec(said)?.[1] ?? "";
+    value = {
+      points: points.map(([, n, text]) => {
+        const met = answer.includes(text.slice(0, 2));
+        return { n: Number(n), status: met ? "covered" : "missed", comment: met ? `图中画出了${text.slice(0, 2)}。` : `方案里没有${text.slice(0, 2)}，可以补上。` };
+      }),
+      summary: "主流程完整，高并发下的保护还不够。",
+      strengths: ["读写路径分开"],
+      risks: ["数据库是单点"],
+      followups: ["缓存失效的瞬间，大量请求打到数据库怎么办？"],
+    };
   } else if (system.includes("评估候选人的回答")) {
     value = {
       score: 72,

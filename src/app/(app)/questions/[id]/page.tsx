@@ -18,7 +18,7 @@ import { aiEnabled } from "@/features/ai/client";
 import { FollowupButton, SimilarButton } from "@/features/ai/components/followup-button";
 import { describeDue, formatDateTime } from "@/lib/time";
 import { DIFFICULTY_LABEL } from "@/lib/validation/schemas";
-import { TYPE_LABEL } from "@/lib/question-types";
+import { TYPE_LABEL, repeatsBoard } from "@/lib/question-types";
 import type { CodingKey } from "@/lib/question-types";
 import { CodingStatement } from "@/components/content/coding-statement";
 import { AnswerKeyView } from "@/components/content/answer-key-view";
@@ -147,9 +147,11 @@ export default async function QuestionDetailPage({ params, searchParams }: PageP
                     <Markdown>{q.keyPointsMd}</Markdown>
                   </Section>
                 )}
-                <Section title={q.type === "essay" ? "完整答案" : q.type === "coding" ? "参考实现与解析" : "解析"}>
-                  <Markdown>{q.answerMd}</Markdown>
-                </Section>
+                {!repeatsBoard(q) && (
+                  <Section title={q.type === "essay" ? "完整答案" : q.type === "coding" ? "参考实现与解析" : "解析"}>
+                    <Markdown>{q.answerMd}</Markdown>
+                  </Section>
+                )}
                 {q.pitfallsMd.trim() && (
                   <Section title="易错提醒" tone="hard">
                     <Markdown>{q.pitfallsMd}</Markdown>
