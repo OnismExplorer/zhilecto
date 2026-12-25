@@ -524,6 +524,33 @@ body {
   max-width: 100%;
   border-radius: 10px;
 }
+/* Formulas: a long one scrolls inside its own line instead of widening the page. */
+.prose-zl .katex {
+  font-size: 1.08em;
+}
+.prose-zl .katex-display {
+  margin: 0.4em 0;
+  padding: 0.3em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.prose-zl .zl-diagram {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 1em;
+}
+.zl-diagram svg {
+  display: block;
+  margin-inline: auto;
+  height: auto;
+}
+.zl-diagram-full svg {
+  display: block;
+  margin-inline: auto;
+  min-width: 100%;
+  height: auto;
+}
 .prose-zl input[type="checkbox"] {
   margin-right: 0.4em;
   accent-color: var(--pine);

@@ -45,7 +45,8 @@ test("import problems of Hydro and Polygon packages, and again without doubling 
 
   await page.getByRole("list", { name: "导入结果" }).getByRole("link", { name: "求和" }).click();
   await expect(page.getByRole("heading", { name: "求和", exact: true })).toBeVisible();
-  await expect(page.getByText("给定 n（1 ≤ n ≤ 10⁵）。")).toBeVisible();
+  await expect(page.locator(".prose-question p").first()).toContainText("给定");
+  await expect(page.locator(".prose-question .katex annotation").nth(1)).toHaveText("1 \\le n \\le 10^5");
   const image = page.getByRole("img", { name: "图", exact: true });
   await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
   await expect(page.getByText("时间：1000 ms / 用例", { exact: true })).toBeVisible();

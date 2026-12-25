@@ -3,7 +3,8 @@
 import { clsx } from "clsx";
 import { CharCount } from "@/components/ui/field";
 import { LIMITS } from "@/lib/validation/limits";
-import { ImagePlus } from "lucide-react";
+import { ImagePlus, Sigma, Workflow } from "lucide-react";
+import { Menu } from "@/components/ui/menu";
 import { useEffect, useRef, useState } from "react";
 import { usePresence } from "@/lib/motion/presence";
 import { Portal, useAnchoredPosition } from "@/components/ui/overlay";
@@ -24,6 +25,14 @@ async function uploadImage(file: File): Promise<string> {
   if (!res.ok || !data.markdown) throw new Error(data.message ?? "图片上传失败。");
   return data.markdown;
 }
+
+/** What the 插入 menu writes: around the selected text, or an example whose first part is selected to type over. */
+const INSERTS = {
+  inline: { before: "$", sample: "O(n \\log n)", after: "$" },
+  block: { before: "$$\n", sample: "\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}", after: "\n$$" },
+  flow: { before: "```mermaid\n", sample: "flowchart LR\n  A[客户端] --> B{有缓存？}\n  B -- 有 --> C[直接返回]\n  B -- 没有 --> D[查数据库]", after: "\n```" },
+  sequence: { before: "```mermaid\n", sample: "sequenceDiagram\n  客户端->>服务端: SYN\n  服务端-->>客户端: SYN + ACK\n  客户端->>服务端: ACK", after: "\n```" },
+} as const;
 
 /** Markdown textarea with a write / preview toggle (side by side on wide screens when `split`). */
 export function MarkdownEditor({
@@ -96,6 +105,26 @@ export function MarkdownEditor({
     });
   };
 
+  const insertSnippet = (kind: keyof typeof INSERTS) => {
+    const el = area.current;
+    const { before, sample, after } = INSERTS[kind];
+    const [from, to] = el ? [el.selectionStart, el.selectionEnd] : [value.length, value.length];
+    const text = value.slice(from, to).trim() || sample;
+    // A block stands on its own lines.
+    const alone = kind !== "inline";
+    const lead = alone && from > 0 && !value.slice(0, from).endsWith("\n\n") ? (value[from - 1] === "\n" ? "\n" : "\n\n") : "";
+    const tail = alone && to < value.length ? (value.slice(to).startsWith("\n\n") ? "" : value[to] === "\n" ? "\n" : "\n\n") : "";
+    const next = value.slice(0, from) + lead + before + text + after + tail + value.slice(to);
+    if (next.length > maxLength) return;
+    onChange(next);
+    setTab("write");
+    const at = from + lead.length + before.length;
+    // After the menu has closed and given the focus back.
+    setTimeout(() => {
+      area.current?.focus();
+      area.current?.setSelectionRange(at, at + text.length);
+    }, 60);
+  };
   const insertImages = async (files: File[]) => {
     const list = files.filter((f) => f.type.startsWith("image/"));
     if (!list.length) return;
@@ -121,8 +150,8 @@ export function MarkdownEditor({
   };
   return (
     <div className="zl-field overflow-hidden rounded-xl" aria-invalid={invalid || undefined}>
-      <div className={clsx("flex items-center justify-between border-b border-line bg-surface-2 px-2", split && "lg:hidden")}>
-        <div className="flex" role="tablist">
+      <div className={clsx("flex items-center justify-between border-b border-line bg-surface-2 px-2", split && "lg:justify-end")}>
+        <div className={clsx("flex", split && "lg:hidden")} role="tablist">
           {(["write", "preview"] as const).map((t) => (
             <button
               key={t}
@@ -140,6 +169,21 @@ export function MarkdownEditor({
           ))}
         </div>
         <div className="flex items-center gap-1 pr-1">
+          <Menu
+            label="插入公式或图"
+            trigger={
+              <span className="flex items-center gap-1.5 text-xs text-ink-3">
+                <Sigma className="size-4" aria-hidden="true" />
+                <span className="hidden sm:inline">公式 / 图</span>
+              </span>
+            }
+            items={[
+              { label: "行内公式", icon: <Sigma />, hint: "$…$", onSelect: () => insertSnippet("inline") },
+              { label: "独立一行的公式", icon: <Sigma />, hint: "$$…$$", onSelect: () => insertSnippet("block") },
+              { label: "流程图", icon: <Workflow />, onSelect: () => insertSnippet("flow") },
+              { label: "时序图", icon: <Workflow />, onSelect: () => insertSnippet("sequence") },
+            ]}
+          />
           {images && (
             <>
               <button
@@ -166,7 +210,7 @@ export function MarkdownEditor({
               />
             </>
           )}
-          <span className="pr-1 text-2xs text-ink-3">支持 Markdown</span>
+          <span className="hidden pr-1 text-2xs text-ink-3 sm:inline">支持 Markdown</span>
         </div>
       </div>
       <div className={clsx(split && "lg:grid lg:grid-cols-2 lg:divide-x lg:divide-line")}>

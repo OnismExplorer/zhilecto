@@ -1,13 +1,21 @@
 /* global Component */
 const { download } = require("../../utils/api");
+const { mathToText } = require("../../utils/math-text");
+
+/** rich-text draws no formulas: they become plain text (1 ≤ n ≤ 10⁵), or their source when there is no plain form. */
+function formula(tex) {
+  const text = mathToText(tex.trim());
+  return text === null ? { name: "code", children: [{ type: "text", text: tex.trim() }] } : { name: "span", children: [{ type: "text", text }] };
+}
 
 function inline(value) {
   const nodes = [];
-  const inlinePattern = /!\[([^\]]*)\]\((https:\/\/[^\s)]+|\/api\/attachments\/[0-9a-f-]{36})\)|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*/gi;
+  const inlinePattern = /!\[([^\]]*)\]\((https:\/\/[^\s)]+|\/api\/attachments\/[0-9a-f-]{36})\)|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\$\$([^$]+)\$\$|\\\((.+?)\\\)|\$([^\s$\u3400-\u9fff](?:[^$\u3400-\u9fff]*[^\s$\u3400-\u9fff])?)\$(?![0-9A-Za-z])/gi;
   let start = 0;
   for (const match of value.matchAll(inlinePattern)) {
     if (match.index > start) nodes.push({ type: "text", text: value.slice(start, match.index) });
     if (match[2]) nodes.push({ name: "img", attrs: { alt: match[1], src: match[2], style: "max-width:100%;height:auto" } });
+    else if (match[7] || match[8] || match[9]) nodes.push(formula(match[7] || match[8] || match[9]));
     else if (match[4]) nodes.push({ type: "text", text: match[3] + "（" + match[4] + "）" });
     else nodes.push({ name: match[5] ? "code" : "strong", children: [{ type: "text", text: match[5] || match[6] }] });
     start = match.index + match[0].length;
@@ -19,19 +27,34 @@ function inline(value) {
 function markdown(value) {
   const nodes = [];
   let code = null;
+  let diagram = false;
+  let math = null;
   let list = null;
   const lines = value.replace(/\r\n?/g, "\n").split("\n");
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     if (/^\s*```/.test(line)) {
       if (code) {
+        if (diagram) nodes.push({ name: "p", attrs: { style: "color:var(--muted, #667064);font-size:0.85em" }, children: [{ type: "text", text: "流程图（图形请在网页版查看）" }] });
         nodes.push({ name: "pre", attrs: { style: "white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft, #e5ede2);padding:10px" }, children: [{ name: "code", children: [{ type: "text", text: code.join("\n") }] }] });
         code = null;
-      } else code = [];
+      } else {
+        code = [];
+        diagram = /^\s*```\s*mermaid\b/.test(line);
+      }
       list = null;
       continue;
     }
     if (code) { code.push(line); continue; }
+    // A formula on lines of its own.
+    const edge = /^\s*(?:\$\$|\\\[|\\\])\s*$/.test(line);
+    if (edge && !math) { math = []; list = null; continue; }
+    if (edge) {
+      nodes.push({ name: "p", attrs: { style: "text-align:center" }, children: [formula(math.join("\n"))] });
+      math = null;
+      continue;
+    }
+    if (math) { math.push(line); continue; }
     if (line.includes("|") && /^\s*\|?\s*:?-{3,}/.test(lines[index + 1] || "") && lines[index + 1].includes("|")) {
       const header = tableRow(line, "th");
       const rows = [];
@@ -62,6 +85,7 @@ function markdown(value) {
     else if (/^>\s?/.test(line)) nodes.push({ name: "blockquote", children: inline(line.replace(/^>\s?/, "")) });
     else nodes.push({ name: "p", children: inline(line) });
   }
+  if (math?.length) nodes.push({ name: "p", children: [{ type: "text", text: "$$ " + math.join("\n") }] });
   if (code?.length) nodes.push({ name: "pre", children: [{ type: "text", text: code.join("\n") }] });
   return nodes;
 }

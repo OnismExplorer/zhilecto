@@ -3,7 +3,8 @@ import { strToU8, zipSync, type Zippable } from "fflate";
 import { describe, expect, it } from "vitest";
 import { CODING_LIMITS } from "@/lib/coding-task";
 import { parseMemory, parseTime, parseXml, readProblemFiles, readProblemPackages, takeSamples, unzipPackage, type PackageProblem } from "@/lib/problem-package";
-import { mathToText, plainMath, texToMarkdown } from "@/lib/tex-markdown";
+import { mathToText } from "@/lib/math-text";
+import { plainMath, texToMarkdown } from "@/lib/tex-markdown";
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const zip = (files: Record<string, string | Uint8Array>) => zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, typeof v === "string" ? strToU8(v) : v])) as Zippable);
@@ -58,10 +59,10 @@ describe("Polygon packages", () => {
     const { problems: [p], fatal } = read(polygon);
     expect(fatal).toBeUndefined();
     expect(p).toMatchObject({ source: "polygon", externalId: "polygon:max-sum", title: "Max & Sum", sourceUrl: "https://polygon.codeforces.com/p1/author/max-sum", timeLimitMs: 1500, memoryLimitMb: 256, comparison: "tokens", language: "cpp", difficulty: "easy", tags: ["dp"] });
-    expect(p.prompt).toBe("You are given n integers a₁, a₂, …, aₙ (1 ≤ n ≤ 10⁵).\n\nFind the **largest** sum of a segment.\n\n![](pic.png)\n\n## 输入\n\nThe first line contains n.\n\n## 输出\n\nPrint one integer.\n\n## 提示\n\nIn the first example, take `2 3`.");
+    expect(p.prompt).toBe("You are given $n$ integers $a_1, a_2, \\ldots, a_n$ ($1 \\le n \\le 10^5$).\n\nFind the **largest** sum of a segment.\n\n![](pic.png)\n\n## 输入\n\nThe first line contains $n$.\n\n## 输出\n\nPrint one integer.\n\n## 提示\n\nIn the first example, take `2 3`.");
     expect(p.samples).toEqual([{ stdin: "2\n2 3\n", expected: "5\n" }]);
     expect(p.hidden).toEqual([{ stdin: "1\n-4\n", expected: "-4\n" }, { stdin: "3\n1 -2 3\n", expected: "" }]);
-    expect(p.answerMd).toBe("```cpp\n#include <iostream>\nint main() {}\n```\n\nKadane, O(n).");
+    expect(p.answerMd).toBe("```cpp\n#include <iostream>\nint main() {}\n```\n\nKadane, $O(n)$.");
     expect(p.images).toEqual([{ target: "pic.png", name: "pic.png", bytes: PNG }]);
     // Test 3 has no answer file, test 4 is generated and not in the package.
     expect(p.notes).toEqual([expect.stringContaining("1 个用例没有期望输出"), expect.stringContaining("1 个测试点要运行生成器才有")]);
@@ -70,7 +71,7 @@ describe("Polygon packages", () => {
   it("reads the statement from its sections or the whole TeX file when there is no JSON", () => {
     const { "statements/english/problem-properties.json": _, ...rest } = polygon;
     const sections = read({ ...rest, "statement-sections/english/name.tex": "Named", "statement-sections/english/legend.tex": "Legend $x_1$.", "statement-sections/english/input.tex": "In.", "statement-sections/english/output.tex": "Out." }).problems[0];
-    expect(sections).toMatchObject({ title: "Named", prompt: "Legend x₁.\n\n## 输入\n\nIn.\n\n## 输出\n\nOut." });
+    expect(sections).toMatchObject({ title: "Named", prompt: "Legend $x_1$.\n\n## 输入\n\nIn.\n\n## 输出\n\nOut." });
     const tex = read({ ...rest, "statements/english/problem.tex": "\\begin{problem}{Max \\& Sum}{standard input}{standard output}{1.5 seconds}{256 megabytes}\n\nLegend.\n\n\\InputFile\nIn.\n\n\\OutputFile\nOut.\n\n\\Example\n\n\\begin{example}\n\\exmpfile{example.01}{example.01.a}%\n\\end{example}\n\n\\Note\nWhy.\n\n\\end{problem}\n" }).problems[0];
     expect(tex).toMatchObject({ title: "Max & Sum", prompt: "Legend.\n\n## 输入\n\nIn.\n\n## 输出\n\nOut.\n\n## 提示\n\nWhy." });
   });
@@ -162,11 +163,11 @@ describe("Hydro and ICPC packages", () => {
     expect(problems.map((p) => [p.externalId, p.error])).toEqual([["hydro:P1000", undefined], ["hydro:P1001", "交互题不支持"]]);
     const [p] = problems;
     expect(p).toMatchObject({ source: "hydro", title: "A+B 问题", tags: ["入门", "数学"], difficulty: "easy", timeLimitMs: 1000, memoryLimitMb: 256, comparison: "exact", language: "python", notes: [] });
-    expect(p.prompt).toBe("# 题目背景\n\n给定 n 个数，费用 `$n`。![图](file://pic.png)\n\n## 输入格式\n\n一行 n。\n\n## 提示\n\n1 ≤ n ≤ 10⁵");
+    expect(p.prompt).toBe("# 题目背景\n\n给定 $n$ 个数，费用 `$n`。![图](file://pic.png)\n\n## 输入格式\n\n一行 $n$。\n\n## 提示\n\n$1 \\leq n \\leq 10^5$");
     // The examples of the statement; the test that is one of them is not there twice.
     expect(p.samples).toEqual([{ stdin: "1 2\n", expected: "3\n" }, { stdin: "5 5\n", expected: "10\n" }]);
     expect(p.hidden).toEqual([{ stdin: "3 4\n", expected: "7\n" }, { stdin: "1 1\n", expected: "2\n" }]);
-    expect(p.answerMd).toBe("```python\nprint(sum(map(int, input().split())))\n```\n\n---\n\n直接相加 a+b。");
+    expect(p.answerMd).toBe("```python\nprint(sum(map(int, input().split())))\n```\n\n---\n\n直接相加 $a+b$。");
     expect(p.images).toEqual([{ target: "file://pic.png", name: "pic.png", bytes: PNG }]);
   });
 
@@ -187,7 +188,7 @@ describe("Hydro and ICPC packages", () => {
       "hello/data/sample/1.in": "2\n", "hello/data/sample/1.ans": "4\n", "hello/data/secret/a/3.in": "3\n", "hello/data/secret/a/3.ans": "9\n",
       "hello/submissions/accepted/sol.java": "class Main {}\n", "hello/submissions/wrong_answer/bad.py": "x",
     }).problems;
-    expect(p).toMatchObject({ source: "icpc", externalId: "icpc:hello", title: "Hello", prompt: "Say x².\n\n## 输入\n\nNone.\n\n## 输出\n\nOne number.", timeLimitMs: 3000, memoryLimitMb: 128, comparison: "checker", language: "java", samples: [{ stdin: "2\n", expected: "4\n" }], hidden: [{ stdin: "3\n", expected: "9\n" }], notes: [] });
+    expect(p).toMatchObject({ source: "icpc", externalId: "icpc:hello", title: "Hello", prompt: "Say $x^2$.\n\n## 输入\n\nNone.\n\n## 输出\n\nOne number.", timeLimitMs: 3000, memoryLimitMb: 128, comparison: "checker", language: "java", samples: [{ stdin: "2\n", expected: "4\n" }], hidden: [{ stdin: "3\n", expected: "9\n" }], notes: [] });
     expect(p.checker!.code).toContain("0.001");
   });
 
@@ -226,13 +227,13 @@ describe("details", () => {
     expect(mathToText("\\frac{n(n+1)}{2} \\bmod 998\\,244\\,353")).toBe("(n(n+1))/2 mod 998 244 353");
     expect(mathToText("\\lfloor \\frac{a}{b} \\rfloor \\le \\sqrt{x+1}")).toBe("⌊a/b⌋ ≤ √(x+1)");
     expect(mathToText("\\overline{x}")).toBeNull();
-    expect(plainMath("费用 \\$5，$\\overline{x}$，$a*b_i$\n\n```\n$x$\n```")).toBe("费用 \\$5，`\\overline{x}`，a\\*bᵢ\n\n```\n$x$\n```");
+    expect(plainMath("费用 \\$5，$\\overline{x}$，$a*b_i$\n\n```\n$x$\n```")).toBe("费用 \\$5，$\\overline{x}$，$a*b_i$\n\n```\n$x$\n```");
   });
   it("lists, tables and code of a TeX statement", () => {
-    expect(texToMarkdown("\\begin{itemize}\n\\item one $a<b$;\n\\item \\it{two}\n\\end{itemize}")).toBe("- one a\\<b;\n- *two*");
+    expect(texToMarkdown("\\begin{itemize}\n\\item one $a<b$;\n\\item \\it{two}\n\\end{itemize}")).toBe("- one $a<b$;\n- *two*");
     expect(texToMarkdown("\\begin{tabular}{|c|c|}\\hline\na & b \\\\ \\hline\n1 & 2 \\\\ \\hline\n\\end{tabular}")).toBe("| a | b |\n| --- | --- |\n| 1 | 2 |");
     expect(texToMarkdown("\\begin{lstlisting}\nif (a < b) { x_1; }\n\\end{lstlisting}")).toBe("```\nif (a < b) { x_1; }\n```");
-    expect(texToMarkdown("\\section*{Scoring}\nAll of $a*b$ * 2.")).toBe("### Scoring\n\nAll of a\\*b \\* 2.");
+    expect(texToMarkdown("\\section*{Scoring}\nAll of $a*b$ * 2.")).toBe("### Scoring\n\nAll of $a*b$ \\* 2.");
     expect(texToMarkdown("``quoted'' --- 50\\% % comment\nof snake\\_case")).toBe("“quoted” — 50% \nof snake\\_case".replace(" \n", "\n"));
   });
 });

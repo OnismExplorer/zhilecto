@@ -11,6 +11,7 @@ import { MultiSelect } from "@/components/ui/multi-select";
 import { Select } from "@/components/ui/field";
 import { useOnline } from "@/components/shell/connectivity";
 import { useServiceWorker } from "@/components/shell/pwa";
+import { prepareMath } from "@/lib/math";
 import { mdToPlain } from "@/lib/plain-text";
 import { RATING_LABEL } from "@/lib/review/scheduler";
 import {
@@ -106,6 +107,8 @@ export function OfflineApp() {
     const json = (await res?.json().catch(() => null)) as { ok: boolean; data?: OfflinePack; message?: string } | null;
     if (!res?.ok || !json?.data) return setMsg({ tone: "error", text: json?.message ?? "下载失败，请检查网络后重试。" });
     if (!json.data.questions.length) return setMsg({ tone: "info", text: "符合条件的题目为 0 道，换个条件试试。" });
+    // The service worker keeps what is loaded now: formulas are drawn without a connection too.
+    if (json.data.questions.some((q) => prepareMath(`${q.prompt}\n${JSON.stringify(q)}`).math)) await import("@/components/markdown-math").catch(() => null);
     await savePack({ ...json.data, userId: user.id, downloadedAt: new Date().toISOString() });
     await reload(user.id);
     setMsg({ tone: "success", text: `已下载「${json.data.name}」，共 ${json.data.questions.length} 道，断网后也可以练习。` });

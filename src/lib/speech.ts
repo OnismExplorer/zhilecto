@@ -1,3 +1,5 @@
+import { mathAsText } from "@/lib/math";
+import { mathToText } from "@/lib/math-text";
 import { defaultExplanation, optionLetter, shuffled, type AnswerKey, type ChoiceOption, type QuestionType } from "@/lib/question-types";
 
 /** Text for the browser's speech synthesis: one short sentence with the language to read it in. */
@@ -16,10 +18,31 @@ const SIGNS: [RegExp, string][] = [
   [/\s*(?:→|⇒|=>|->)\s*/g, "，"],
 ];
 
+/** A formula as it is said; one that needs to be seen is only announced. */
+function spokenMath(tex: string, display: boolean): string {
+  const text = mathToText(tex);
+  const seen = display ? "\n这里有一个公式，请看屏幕。\n" : "（公式见屏幕）";
+  if (!text || text.length > 40 || text.includes("\n")) return seen;
+  const said = text
+    .replace(/([\p{L}\p{N})])([²³])/gu, (_, a: string, p: string) => `${a}的${p === "²" ? "平方" : "立方"}`)
+    .replace(/([\p{L}\p{N})])([⁰¹⁴-⁹⁻ⁿⁱ⁺⁰-⁹]+)/gu, (_, a: string, p: string) => `${a}的${p.normalize("NFKC").replace(/[−-]/g, "负")}次方`)
+    .replace(/[₀-₎ₐ-ₜᵢᵣᵤᵥⱼ]+/g, (sub) => ` ${sub.normalize("NFKC")} `)
+    .replace(/√/g, "根号")
+    .replace(/×|·/g, "乘")
+    .replace(/=/g, "等于")
+    .replace(/(?<=[\p{L}\p{N})]) ?- ?/gu, "减")
+    .replace(/∑/g, "求和 ")
+    .replace(/∞/g, "无穷大")
+    .replace(/∈/g, "属于");
+  return display ? `\n${said}\n` : said;
+}
+
 /** Markdown as it is read aloud: code and pictures are announced, tables read row by row. */
 function plainLines(md: string): string[] {
-  const text = md
-    .replace(/\r\n?/g, "\n")
+  const text = mathAsText(
+    md.replace(/\r\n?/g, "\n").replace(/^([ \t]*)(`{3,}|~{3,})mermaid\b[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[^\n]*|$(?![\s\S]))/gm, "\n这里有一张图，请看屏幕。\n"),
+    spokenMath,
+  )
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/^([ \t]*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[^\n]*|$(?![\s\S]))/gm, "\n这里有一段代码，请看屏幕。\n")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt: string) => (alt.trim() ? `图片：${alt.trim()}。` : "这里有一张图片。"))

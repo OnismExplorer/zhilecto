@@ -8,6 +8,7 @@ import { JSON_SCHEMA, load } from "js-yaml";
 import { caseFileRole, naturalCompare, parseCaseFiles, type CaseFile } from "./coding-case-files";
 import { casesBytes, CODING_LIMITS, type Checker, type CodingCase, type Comparison } from "./coding-task";
 import type { CodingLanguage } from "./question-types";
+import { mathAsText } from "./math";
 import { plainMath, texToMarkdown } from "./tex-markdown";
 import { LIMITS } from "./validation/limits";
 
@@ -341,7 +342,7 @@ function readPolygon(files: Files, path: string): PackageProblem {
   const languages = byPreference([...new Set([...all(xml, "statements/statement").map((s) => s.attrs.language), ...Object.keys(names)].filter(Boolean))]);
   let statement: Sections | null = null;
   for (const l of languages) if ((statement = polygonStatement(files, l))) {
-    p.title = statement.name?.trim() ? texToMarkdown(statement.name).replace(/\\/g, "") : (names[l] ?? short);
+    p.title = statement.name?.trim() ? mathAsText(texToMarkdown(statement.name)).replace(/\\/g, "") : (names[l] ?? short);
     p.prompt = statementMarkdown(statement);
     collect(l);
     break;

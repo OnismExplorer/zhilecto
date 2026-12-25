@@ -374,3 +374,19 @@ describe("mini program trash", () => {
     await until(() => !(page.data.item as { deletedAt: string | null }).deletedAt);
   });
 });
+
+describe("formulas", () => {
+  it("are plain text here, by the same converter as the website's", async () => {
+    const { transform } = await import("sucrase");
+    const { readFileSync } = await import("node:fs");
+    const { code } = transform(readFileSync("src/lib/math-text.ts", "utf8"), { transforms: ["typescript", "imports"] });
+    expect(readFileSync("miniprogram/utils/math-text.js", "utf8"), "run: node scripts/miniprogram-math.mjs").toContain(code);
+    expect(code).not.toMatch(/\(\?<[=!]/);
+    const view = miniProgram().instance<{ render: (s: string) => Promise<void> }>("components/md-view/index.js");
+    await view.render("当 $1 \\le n$，价格 $5 和 $6\n\n$$\nx^2\n$$\n\n```mermaid\nA-->B\n```");
+    const texts: string[] = [];
+    const walk = (n: { text?: string; children?: unknown[] }) => { if (n.text) texts.push(n.text); n.children?.forEach((c) => walk(c as typeof n)); };
+    (view as unknown as { data: { nodes: unknown[] } }).data.nodes.forEach((n) => walk(n as never));
+    expect(texts).toEqual(["当 ", "1 ≤ n", "，价格 $5 和 $6", "x²", "流程图（图形请在网页版查看）", "A-->B"]);
+  });
+});

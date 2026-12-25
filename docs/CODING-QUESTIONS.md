@@ -96,7 +96,7 @@ npm run dev
 | Hydro | 题库里选中题目后导出 | `problem.yaml`、`problem_zh.md` / `problem.md`、`testdata/`（含 `config.yaml`）、`std.*` |
 | ICPC / Kattis / DOMjudge | 题目包目录打包成 ZIP | `problem.yaml`、`problem_statement/`、`data/sample`、`data/secret`、`submissions/accepted` |
 
-- 公式转成普通文字（`$1 \le n \le 10^5$` → 1 ≤ n ≤ 10⁵），转不了的保留原文。中文题面优先。
+- 公式原样保留（`$…$`、`$$…$$`），在页面上排版显示；列表、朗读和小程序里显示成普通文字（1 ≤ n ≤ 10⁵）。中文题面优先。
 - testlib 的标准判题程序会转换：逐项比较类用「逐项比较」，按行比较用「忽略末尾空白」，浮点误差、yes / no、不计顺序的转成自定义判题程序。题目自己的 C++ 判题程序不能转换，预览里会标出来，先按逐项比较导入。
 - 交互题、通信题、提交答案题不支持；从文件读写数据的题目会提醒改成标准输入输出。
 - 时间限制收在 100–10000 毫秒、内存收在 16–500 MB；每题最多 1000 个用例、共 4 MB，单个数据不超过 65536 字符，放不下的不导入并说明数量。
