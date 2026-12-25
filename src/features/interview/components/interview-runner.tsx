@@ -12,6 +12,7 @@ import { callAction } from "@/lib/result";
 import { finishInterviewAction, interviewerStepAction, skipAnswerAction } from "../actions";
 import type { Followup, FollowupFeedback, InterviewAnswer } from "../service";
 import { RATING_LABEL } from "@/lib/review/scheduler";
+import { DictateControls, Exchange, InterviewerThinking, PointLists } from "./conversation";
 import { recordingSupported, useRecorder } from "./use-recorder";
 import { LIMITS } from "@/lib/validation/limits";
 
@@ -124,58 +125,14 @@ export function InterviewRunner({ interview }: { interview: Interview }) {
         </div>
         <ol className="mt-6 space-y-5" aria-live="polite">
           {conv.followups.map((f, i) => (
-            <li key={i} className="space-y-3">
-              {f.remark && <p className="text-sm text-ink-3">{f.remark}</p>}
-              <div className="max-w-[46rem] rounded-2xl rounded-tl-md border border-pine/20 bg-pine-soft/60 px-4 py-3 text-body leading-relaxed text-ink shadow-soft">
-                <span className="mb-1 block text-2xs font-medium tracking-wide text-pine">面试官 · 追问 {i + 1}</span>
-                {f.status === "pending" ? <Typed text={f.prompt} /> : f.prompt}
-              </div>
-              {f.status !== "pending" && (
-                <div className="ml-auto max-w-[40rem] rounded-2xl rounded-tr-md border border-line bg-surface px-4 py-3 text-body leading-relaxed whitespace-pre-wrap text-ink-2">
-                  {f.status === "skipped" ? <span className="text-ink-3">（跳过）</span> : f.answer}
-                </div>
-              )}
-            </li>
+            <Exchange key={i} label={`追问 ${i + 1}`} remark={f.remark} question={f.prompt} live={f.status === "pending"} reply={f.status === "pending" ? undefined : { text: f.answer, skipped: f.status === "skipped" }} />
           ))}
-          {thinking && (
-            <li className="flex items-center gap-2 text-sm text-ink-3" role="status">
-              <span className="zl-typing flex gap-1" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-              面试官正在思考…
-            </li>
-          )}
+          {thinking && <InterviewerThinking />}
         </ol>
         {conv.feedback && <FeedbackCard feedback={conv.feedback} />}
         {open && !thinking && (
           <div className="mt-6">
-            {voice && (
-              <div className="mb-3 flex flex-wrap items-center gap-3">
-                {rec.state === "requesting" ? (
-                  <>
-                    <Button variant="secondary" loading disabled>
-                      正在请求麦克风
-                    </Button>
-                    <Button variant="ghost" onClick={rec.cancel}>
-                      取消
-                    </Button>
-                  </>
-                ) : rec.state !== "recording" ? (
-                  <Button variant="secondary" onClick={() => void rec.start()}>
-                    <Mic className="size-4" aria-hidden="true" />
-                    口述回答
-                  </Button>
-                ) : (
-                  <Button variant="danger" onClick={rec.stop}>
-                    <Square className="size-4 fill-current" aria-hidden="true" />
-                    停止
-                  </Button>
-                )}
-                <span className="text-xs text-ink-3">追问只保存识别出的文字</span>
-              </div>
-            )}
+            {voice && <DictateControls rec={rec} note="追问只保存识别出的文字" />}
             <label className="sr-only" htmlFor="iv-follow">
               回答追问
             </label>
@@ -349,25 +306,6 @@ export function InterviewRunner({ interview }: { interview: Interview }) {
   );
 }
 
-/** The interviewer's words appear as if typed (all at once with reduced motion). */
-function Typed({ text }: { text: string }) {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const t = setTimeout(() => setN(text.length), 0);
-      return () => clearTimeout(t);
-    }
-    const id = setInterval(() => setN((v) => (v >= text.length ? (clearInterval(id), v) : v + 1)), 28);
-    return () => clearInterval(id);
-  }, [text]);
-  return (
-    <span>
-      <span aria-hidden="true">{text.slice(0, n)}</span>
-      <span className="sr-only">{text}</span>
-    </span>
-  );
-}
-
 /** How the question went (AI), with the self-rating it suggests for later. */
 export function FeedbackCard({ feedback }: { feedback: FollowupFeedback }) {
   return (
@@ -377,28 +315,12 @@ export function FeedbackCard({ feedback }: { feedback: FollowupFeedback }) {
         <span className="text-xs text-ink-3">建议自评：{RATING_LABEL[feedback.suggested]}</span>
       </div>
       <p className="mt-2 text-body leading-relaxed">{feedback.summary}</p>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        {feedback.strengths.length > 0 && (
-          <div>
-            <h3 className="mb-1.5 text-xs font-semibold text-good">做得好</h3>
-            <ul className="space-y-1 text-sm leading-relaxed text-ink-2">
-              {feedback.strengths.map((x, i) => (
-                <li key={i}>· {x}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {feedback.gaps.length > 0 && (
-          <div>
-            <h3 className="mb-1.5 text-xs font-semibold text-hard">可以补上</h3>
-            <ul className="space-y-1 text-sm leading-relaxed text-ink-2">
-              {feedback.gaps.map((x, i) => (
-                <li key={i}>· {x}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
+      <PointLists
+        lists={[
+          { title: "做得好", tone: "text-good", items: feedback.strengths },
+          { title: "可以补上", tone: "text-hard", items: feedback.gaps },
+        ]}
+      />
       <p className="mt-4 text-2xs text-ink-3">由 AI 根据你的回答生成，结束面试后对照参考答案自评。</p>
     </section>
   );

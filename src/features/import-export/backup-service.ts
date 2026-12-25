@@ -15,6 +15,7 @@ import { ActionFailure } from "@/lib/action";
 import { labelColorSchema, TAXONOMY_DESCRIPTION_MAX } from "@/lib/taxonomy";
 import { MAX_JOBS, MAX_ROUNDS } from "@/features/jobs/service";
 import { MODES, ROUND_OUTCOMES, STAGES } from "@/features/jobs/stages";
+import { MAX_PROJECTS, MAX_RESUMES, MAX_TALKS, projectSchema, reportSchema, RESUME_MAX, MATERIAL_MAX, turnSchema } from "@/features/resume/shared";
 import { MAX_RETRO_QUESTIONS } from "@/features/plans/retro";
 import { LIMITS } from "@/lib/validation/limits";
 import { attachmentQuota, storageUsed } from "@/features/attachments/service";
@@ -88,6 +89,10 @@ const TABLE_QUERIES = {
   job_rounds: (tx: Tx) => tx`
     SELECT id, job_id, name, starts_at, minutes, mode, place, note, outcome, reviewed_at, review_note, question_ids, created_at, updated_at
     FROM job_rounds WHERE ${tx.owner()} ORDER BY created_at, id`,
+  resumes: (tx: Tx) => tx`SELECT id, name, content, projects, created_at, updated_at FROM resumes WHERE ${tx.owner()} ORDER BY created_at, id`,
+  resume_talks: (tx: Tx) => tx`
+    SELECT id, resume_id, job_id, title, material, depth, turns, report, status, created_at, ended_at
+    FROM resume_talks WHERE ${tx.owner()} AND status <> 'active' ORDER BY created_at, id`,
   attachments: (tx: Tx) => tx`
     SELECT id, kind, mime, byte_size, sha256, file_name, created_at FROM attachments WHERE ${tx.owner()} ORDER BY created_at, id`,
   interview_sessions: (tx: Tx) => tx`
@@ -454,6 +459,30 @@ const backupSchema = z.object({
     .max(MAX_JOBS * MAX_ROUNDS)
     .optional()
     .default([]),
+  resumes: z
+    .array(z.object({ id, name: z.string().trim().min(1).max(80), content: z.string().min(1).max(RESUME_MAX), projects: z.array(projectSchema).max(MAX_PROJECTS), created_at: ts, updated_at: ts }))
+    .max(MAX_RESUMES)
+    .optional()
+    .default([]),
+  resume_talks: z
+    .array(
+      z.object({
+        id,
+        resume_id: id.nullable(),
+        job_id: id.nullable(),
+        title: z.string().min(1).max(120),
+        material: z.string().max(MATERIAL_MAX),
+        depth: z.number().int().min(1).max(20),
+        turns: z.array(turnSchema).max(20),
+        report: reportSchema.nullable(),
+        status: z.literal("completed"),
+        created_at: ts,
+        ended_at: tsNull,
+      }),
+    )
+    .max(MAX_TALKS)
+    .optional()
+    .default([]),
   attachments: z
     .array(
       z.object({
@@ -586,6 +615,8 @@ const COUNTED = [
   "study_plans",
   "job_applications",
   "job_rounds",
+  "resumes",
+  "resume_talks",
   "attachments",
   "interview_sessions",
   "exams",
@@ -703,6 +734,8 @@ export function validateBackup(raw: string | BackupInput): { backup: BackupFile 
   uniq("学习计划 ID ", b.study_plans.map((p) => p.id));
   uniq("投递 ID ", b.job_applications.map((j) => j.id));
   uniq("面试安排 ID ", b.job_rounds.map((r) => r.id));
+  uniq("简历 ID ", b.resumes.map((r) => r.id));
+  uniq("简历深挖 ID ", b.resume_talks.map((t) => t.id));
   uniq("面试 ID ", b.interview_sessions.map((s) => s.id));
   uniq("考试 ID ", b.exams.map((e) => e.id));
   uniq("考试题目 ", b.exam_items.map((i) => `${i.exam_id}/${i.question_id}`));
@@ -750,6 +783,11 @@ export function validateBackup(raw: string | BackupInput): { backup: BackupFile 
   const jobs = new Set(b.job_applications.map((j) => j.id));
   for (const j of b.job_applications) if (j.plan_id) dangling("投递的学习计划", plans.has(j.plan_id), j.plan_id);
   for (const r of b.job_rounds) dangling("面试安排", jobs.has(r.job_id), r.job_id);
+  const resumes = new Set(b.resumes.map((r) => r.id));
+  for (const t of b.resume_talks) {
+    if (t.resume_id) dangling("简历深挖", resumes.has(t.resume_id), t.resume_id);
+    if (t.job_id) dangling("简历深挖", jobs.has(t.job_id), t.job_id);
+  }
   for (const a of b.interview_answers) {
     dangling("面试回答", sessions.has(a.session_id), a.session_id);
     dangling("面试回答", questions.has(a.question_id), a.question_id);
@@ -1247,6 +1285,26 @@ export async function commitRestore(
       updatedAt: r.updated_at,
     })),
   );
+  await insertChunks(tx, "resumes", backup.resumes.map((r) => ({ id: newId(r.id), ownerId, name: r.name, content: r.content, projects: tx.json(r.projects), createdAt: r.created_at, updatedAt: r.updated_at })));
+  await insertChunks(
+    tx,
+    "resume_talks",
+    backup.resume_talks.map((t) => ({
+      id: newId(t.id),
+      ownerId,
+      resumeId: ref(t.resume_id),
+      jobId: ref(t.job_id),
+      title: t.title,
+      material: t.material,
+      depth: t.depth,
+      turns: tx.json(t.turns),
+      // Drafts are not in a backup.
+      report: t.report && tx.json({ ...t.report, draft: null }),
+      status: t.status,
+      createdAt: t.created_at,
+      endedAt: t.ended_at,
+    })),
+  );
   await insertChunks(
     tx,
     "interview_sessions",
@@ -1360,6 +1418,8 @@ export async function commitRestore(
           ["study_plans", backup.study_plans.length],
           ["job_applications", backup.job_applications.length],
           ["job_rounds", backup.job_rounds.length],
+          ["resumes", backup.resumes.length],
+          ["resume_talks", backup.resume_talks.length],
           ["attachments", newAttachments.length],
           ["interview_sessions", backup.interview_sessions.length],
           ["exams", backup.exams.length],

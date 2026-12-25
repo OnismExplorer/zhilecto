@@ -28,6 +28,8 @@ const LABELS: Record<keyof RestoreCounts, string> = {
   study_plans: "学习计划",
   job_applications: "求职投递",
   job_rounds: "面试安排",
+  resumes: "简历",
+  resume_talks: "简历深挖",
   attachments: "附件",
   interview_sessions: "模拟面试",
   exams: "考试",

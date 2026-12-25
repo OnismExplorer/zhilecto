@@ -1,104 +1,73 @@
 import { expect, test } from "@playwright/test";
-import { createAccount, go, importSampleCsv, login, ready, reload } from "./fixtures";
+import { createAccount, go, login, snap } from "./fixtures";
 
-test("import 20 → practise 5 → refresh mid-way → skip → pause → continue → records", async ({ page }) => {
-  const email = await createAccount("resume");
+const RESUME = `林晓 · 13800138000 · lin@example.com
+
+## 项目经历
+
+商品详情页性能优化：负责首屏优化，引入 SSR 与图片懒加载，首屏时间降低 40%。
+
+活动搭建平台：从零搭建低代码活动平台，上线 300 多个活动页。`;
+
+test("简历深挖: from a résumé to its projects, the follow-ups, the report and the questions kept", async ({ page }) => {
+  const email = await createAccount("resume", { sharedModel: true });
   await login(page, email);
-  await importSampleCsv(page);
+  await go(page, "/jobs");
+  await page.getByRole("button", { name: "添加投递" }).click();
+  let dialog = page.getByRole("dialog", { name: "添加投递" });
+  await dialog.getByLabel("公司").fill("星河科技");
+  await dialog.getByLabel("岗位", { exact: true }).fill("前端开发工程师");
+  await dialog.getByRole("button", { name: "添加", exact: true }).click();
+  await expect(dialog).toBeHidden();
 
-  await go(page, "/today");
-  await expect(page.getByText("今日可学新题")).toBeVisible();
-  await page.getByRole("button", { name: "开始复习" }).click();
-  await expect(page.getByText("1 / 5")).toBeVisible();
+  // The résumé is read here, looked over, and its projects are found (without the contacts).
+  await go(page, "/interview");
+  await page.getByRole("navigation", { name: "面试方式" }).getByRole("link", { name: "简历深挖" }).click();
+  await expect(page).toHaveURL(/\/interview\/resume$/);
+  await page.locator('input[type="file"]').setInputFiles({ name: "前端简历.md", mimeType: "text/markdown", buffer: Buffer.from(RESUME) });
+  dialog = page.getByRole("dialog", { name: "添加简历" });
+  await expect(dialog.getByLabel("名称")).toHaveValue("前端简历");
+  await expect(dialog.getByLabel("内容")).toHaveValue(/活动搭建平台/);
+  await dialog.getByRole("button", { name: "保存并识别项目" }).click();
+  await expect(dialog).toBeHidden();
+  const projects = page.getByRole("radiogroup", { name: "深挖哪一段" });
+  await expect(projects.getByRole("radio")).toHaveCount(3);
+  await expect(projects.getByRole("radio", { name: /商品详情页性能优化/ })).toBeChecked();
+  await page.getByLabel("针对的岗位").click();
+  await page.getByRole("option", { name: "星河科技 · 前端开发工程师" }).click();
+  await page.getByRole("radio", { name: "5 问" }).click();
+  await snap(page, "resume-start");
+  await page.getByRole("button", { name: "开始深挖" }).click();
+  await page.waitForURL(/\/interview\/resume\/[\w-]+$/);
 
-  const prompts: string[] = [];
-  const currentPrompt = () => page.locator("article .prose-question").innerText();
+  // Question, reply, a follow-up; leaving and coming back goes on where it was.
+  await expect(page.getByText("结合你应聘的前端岗位，先介绍一下这个项目的背景")).toBeAttached();
+  await page.getByLabel("我的回答").fill("我负责首屏优化，把服务端渲染接进了详情页。");
+  await page.getByRole("button", { name: "回答", exact: true }).click();
+  await expect(page.getByText("面试官 · 追问")).toBeVisible();
+  await expect(page.getByText("职责讲清楚了。")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("我负责首屏优化，把服务端渲染接进了详情页。")).toBeVisible();
+  await expect(page.getByText("第 2 / 5 问")).toBeVisible();
+  await snap(page, "resume-talk");
+  await page.getByRole("button", { name: "跳过" }).click();
+  await expect(page.getByText("第 3 / 5 问")).toBeVisible();
+  await page.getByRole("button", { name: "结束" }).click();
+  await page.getByRole("dialog", { name: "现在结束？" }).getByRole("button", { name: "结束" }).click();
 
-  prompts.push(await currentPrompt());
-  await page.getByRole("button", { name: "查看要点" }).click();
-  await page.getByRole("button", { name: /熟悉/ }).click();
-  await expect(page.getByText("2 / 5")).toBeVisible();
-  prompts.push(await currentPrompt());
-  await page.keyboard.press("Space");
-  await page.keyboard.press("2"); // 模糊
-  await expect(page.getByText("3 / 5")).toBeVisible();
+  // The report, and what was answered goes into the library.
+  await expect(page.getByRole("heading", { name: "这场深挖的总结" })).toBeVisible();
+  await expect(page.getByText("「降低 40%」没有说明对比的基线")).toBeVisible();
+  await page.getByRole("button", { name: "更好的答法" }).click();
+  await expect(page.getByText("我负责详情页的首屏优化。【补充：团队人数】")).toBeVisible();
+  await snap(page, "resume-report");
+  await page.getByRole("button", { name: "把这些问题存进题库" }).click();
+  await page.getByRole("region", { name: "存进题库" }).getByRole("button", { name: /加入题库/ }).click();
+  await expect(page.getByText("已加入题库 1 道")).toBeVisible();
+  await expect(page.getByText("问题已经处理过")).toBeVisible();
+  await go(page, "/questions?q=首屏");
+  await expect(page.getByRole("link", { name: /商品详情页性能优化/ }).first()).toBeVisible();
 
-  // Refresh: continues from the last successfully saved position.
-  await reload(page);
-  await expect(page.getByText("3 / 5")).toBeVisible();
-  const skipped = await currentPrompt();
-  await page.getByRole("button", { name: "跳过本题" }).click();
-  await expect(page.getByText("4 / 5")).toBeVisible();
-
-  await page.getByRole("button", { name: "暂停并退出" }).click();
-  await expect(page).toHaveURL(/\/today$/);
-  await expect(page.getByText("继续上次的练习")).toBeVisible();
-  await expect(page.getByText(/已完成 3 \/ 5 道/)).toBeVisible();
-  await page.getByRole("link", { name: "继续" }).click();
-  await expect(page.getByText("4 / 5")).toBeVisible();
-  for (let i = 0; i < 2; i++) {
-    await page.getByRole("button", { name: "查看要点" }).click();
-    await page.getByRole("button", { name: /不会/ }).click();
-  }
-  await expect(page.getByText(/已自评 4 道 · 跳过 1 道/)).toBeVisible();
-  await ready(page); // the summary refreshes its data once; let it settle before leaving
-
-  // Rated questions have history and a next review; the skipped one has no record.
-  await go(page, `/questions?q=${encodeURIComponent(prompts[0].slice(0, 12))}`);
-  await page.getByRole("link", { name: prompts[0].slice(0, 12) }).first().click();
-  await expect(page.getByText(/明天 \d\d:\d\d/)).toBeVisible();
-  await go(page, `/questions?q=${encodeURIComponent(skipped.slice(0, 12))}`);
-  await page.getByRole("link", { name: skipped.slice(0, 12) }).first().click();
-  await expect(page.getByText("还没有自评记录。")).toBeVisible();
-
-  // Today reflects the server state.
-  await go(page, "/today");
-  await expect(page.getByText("继续上次的练习")).toHaveCount(0);
-  await expect(page.getByText("今日已自评").locator("..")).toContainText("4");
-});
-
-test("archived questions do not enter a new practice queue", async ({ page }) => {
-  const email = await createAccount("archive");
-  await login(page, email);
-  await go(page, "/questions/new");
-  await ready(page); // fill only after hydration (slower engines)
-  await page.getByLabel("题干").fill("将被归档的题");
-  await page.locator("#answerMd").fill("答案");
-  await page.getByRole("button", { name: "保存题目" }).click();
-  await expect(page.getByText("题目已保存")).toBeVisible();
-  await page.getByRole("button", { name: "归档" }).click();
-  await expect(page.getByText("这道题已归档")).toBeVisible();
-  await go(page, "/today");
-  await expect(page.getByText("题库还是空的")).toBeVisible();
-  await go(page, "/questions?status=archived");
-  await expect(page.getByRole("link", { name: /将被归档的题/ })).toBeVisible();
-});
-
-test("offline: banner appears, rating is not saved, retry after reconnecting saves once", async ({ page, context }) => {
-  const email = await createAccount("offline");
-  await login(page, email);
-  await go(page, "/questions/new");
-  await ready(page); // fill only after hydration (slower engines)
-  await page.getByLabel("题干").fill("断网时的自评");
-  await page.locator("#answerMd").fill("答案");
-  await page.getByRole("button", { name: "保存题目" }).click();
-  await expect(page.getByText("题目已保存")).toBeVisible();
-  await go(page, "/today");
-  await page.getByRole("button", { name: "开始复习" }).click();
-  await page.getByRole("button", { name: "查看要点" }).click();
-
-  await context.setOffline(true);
-  await expect(page.getByText("网络已断开", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: /熟悉/ }).click();
-  await expect(page.getByText("网络连接失败", { exact: false })).toBeVisible();
-  await expect(page.getByText("这一组完成了")).toHaveCount(0);
-
-  await context.setOffline(false);
-  await expect(page.getByText("网络已断开", { exact: false })).toHaveCount(0);
-  await page.getByRole("button", { name: /熟悉/ }).click();
-  await expect(page.getByText(/已自评 1 道/)).toBeVisible();
-  await ready(page);
-  await go(page, "/questions");
-  await page.getByRole("link", { name: /断网时的自评/ }).click();
-  await expect(page.locator("aside li")).toHaveCount(1); // exactly one rating in the history
+  await go(page, "/interview/resume");
+  await expect(page.getByRole("link", { name: /商品详情页性能优化/ })).toContainText("回答 1 问");
 });

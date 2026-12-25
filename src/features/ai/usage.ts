@@ -22,6 +22,7 @@ export const AI_FEATURES = {
   grade: "答案评测",
   wrong_review: "错因分析",
   interview: "模拟面试追问",
+  resume: "简历深挖",
   coding_cases: "生成测试用例",
   coding_hint: "编程提示",
   code_review: "代码点评",

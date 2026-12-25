@@ -13,11 +13,11 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { handMaterial, MATERIAL_MAX } from "@/lib/ai-material";
 import { LIMITS } from "@/lib/validation/limits";
+import { fileToMarkdown } from "../document/file";
 import type { Converted } from "../document/html";
 import { packParts, splitAt, splitLevels } from "../document/split";
 import { MarkdownBatchImporter } from "./markdown-batch-importer";
 
-const FILE_MAX = 50 * 1024 * 1024;
 /** Longer documents start out cut at their headings. */
 const WHOLE_MAX = 20_000;
 type Stage = { kind: "idle" } | { kind: "working"; text: string } | { kind: "edit"; doc: Converted; from: string } | { kind: "import"; doc: Converted; from: string; files: File[] };
@@ -29,25 +29,6 @@ async function fetchPage(url: string): Promise<{ html: string; url: string }> {
   const json = (await res?.json().catch(() => null)) as { ok: boolean; data?: { html: string; url: string }; message?: string } | null;
   if (!json?.data) throw new Error(json?.message ?? "网络连接失败，请检查网络后重试。");
   return json.data;
-}
-
-async function convertFile(f: File, progress: (text: string) => void): Promise<Converted> {
-  if (f.size > FILE_MAX) throw new Error("文件超过 50 MB，请先拆分。");
-  if (/\.doc$/i.test(f.name)) throw new Error("旧的 .doc 格式读不了，请在 Word 或 WPS 里另存为 .docx。");
-  if (/\.pdf$/i.test(f.name)) {
-    const { pdfFileToMarkdown } = await import("../document/pdf");
-    return pdfFileToMarkdown(new Uint8Array(await f.arrayBuffer()), f.name, (n, all) => progress(`正在读取第 ${n} / ${all} 页…`));
-  }
-  if (/\.docx$/i.test(f.name)) {
-    const { docxToMarkdown } = await import("../document/docx");
-    return docxToMarkdown(new Uint8Array(await f.arrayBuffer()), f.name);
-  }
-  if (/\.html?$/i.test(f.name)) {
-    const [{ clipboardToMarkdown }, { decodeHtml }] = await Promise.all([import("../document/web"), import("../document/charset")]);
-    return { ...clipboardToMarkdown(decodeHtml(new Uint8Array(await f.arrayBuffer()), "")), title: f.name.replace(/\.html?$/i, "") };
-  }
-  if (/\.(txt|md|markdown)$/i.test(f.name)) return { title: f.name.replace(/\.\w+$/, ""), markdown: (await f.text()).replace(/\r\n?/g, "\n").trim(), images: [], notes: [] };
-  throw new Error("支持 PDF、Word（.docx）、网页（.html）和文本文件。");
 }
 
 /** 导入 → 文档 / 网页: a document becomes Markdown here, is looked over, and goes on to the batch preview or to the AI. */
@@ -96,7 +77,7 @@ export function DocumentImporter({ topics, tags, ai }: { topics: string[]; tags:
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="space-y-6">
-        <FileDrop accept=".pdf,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.html,.htm,.txt" disabled={working} onFile={(f) => void run(f.name, "正在读取…", (p) => convertFile(f, p))} hint="PDF、Word（.docx）、网页（.html）或文本 · 上限 50 MB · 在你的浏览器里转换，不上传原文件" />
+        <FileDrop accept=".pdf,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.html,.htm,.txt" disabled={working} onFile={(f) => void run(f.name, "正在读取…", (p) => fileToMarkdown(f, p))} hint="PDF、Word（.docx）、网页（.html）或文本 · 上限 50 MB · 在你的浏览器里转换，不上传原文件" />
         <form
           className="space-y-3"
           onSubmit={(e) => {

@@ -49,6 +49,30 @@ function aiResponse(request) {
     const title = /<source n=\\"1\\" title=\\"([^"\\]*)/.exec(user)?.[1] ?? "?";
     const turns = (user.match(/<earlier_turn>/g) ?? []).length;
     value = { found: true, answer_md: `${turns ? `（接着第 ${turns} 轮）` : ""}你在「${title}」里记过：主动关闭的一方最后进入 **TIME_WAIT**[1][99]。\n\n\`arr[1]\` 不是引用。` };
+  } else if (system.includes("读懂这份简历")) {
+    value = {
+      projects: [
+        { name: "商品详情页性能优化", summary: "负责首屏优化，用 SSR 和懒加载把首屏时间降低 40%。", detail: "负责商品详情页首屏优化，引入 SSR 与图片懒加载，首屏时间降低 40%。" },
+        { name: "活动搭建平台", summary: "低代码搭建运营活动页，累计上线 300 多个页面。", detail: "从零搭建低代码活动平台，组件 60 多个，上线 300 多个活动页。" },
+      ],
+      // What the model was sent, for the test (contacts must be hidden).
+      ...(/13800138000|lin@example\.com/.test(user) ? { projects: [{ name: "LEAKED", summary: "", detail: "" }] } : {}),
+    };
+  } else if (system.includes("正在深挖候选人的简历")) {
+    const n = (user.match(/<turn n=/g) ?? []).length;
+    value = [
+      { remark: "", question: `${/target_job role=\\*"前端/.test(user) ? "结合你应聘的前端岗位，" : ""}先介绍一下这个项目的背景，你具体负责哪一部分？`, dig: false },
+      { remark: "职责讲清楚了。", question: "首屏时间降低 40% 是怎么测出来的？", dig: true },
+      { remark: "指标有了来历。", question: "为什么选 SSR，而不是静态化？", dig: false },
+    ][Math.min(n, 2)];
+  } else if (system.includes("给候选人这次深挖的总结")) {
+    value = {
+      summary: "项目背景讲得清楚，数据的来历需要准备得更扎实。",
+      strengths: ["先说结论，再讲过程"],
+      gaps: ["没有说明样本范围和统计口径"],
+      risks: ["「降低 40%」没有说明对比的基线"],
+      answers: [{ n: 1, points: "- 业务背景\n- 本人职责", answer: "我负责详情页的首屏优化。【补充：团队人数】" }],
+    };
   } else if (system.includes("识别图片里的题目")) {
     // As many questions as pictures arrived; the first needs its picture.
     const n = (user.match(/"type":"image"/g) ?? []).length;

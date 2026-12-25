@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, FileUser } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Meter } from "@/components/content/rating-bar";
 import { BackLink } from "@/components/ui/back-link";
+import { buttonClass } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireUser } from "@/lib/auth/session";
@@ -90,6 +91,16 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               <JobPlanPicker job={job} aiEnabled={ai} plans={data.plans.map((p) => ({ id: p.id, name: p.name }))} nextDate={next ? localDateKey(next.startsAt!, tz) : ""} />
             )}
           </section>
+          {ai && (
+            <section className="rounded-2xl border border-line bg-surface p-5">
+              <h2 className="mb-2 font-semibold">简历深挖</h2>
+              <p className="mb-4 text-sm text-ink-3">AI 面试官按这个岗位的要求，追问你简历里的项目。</p>
+              <Link href={`/interview/resume?job=${job.id}`} className={buttonClass("secondary")}>
+                <FileUser className="size-4" aria-hidden="true" />
+                模拟一场
+              </Link>
+            </section>
+          )}
           {(job.jd || job.link) && (
             <section className="rounded-2xl border border-line bg-surface p-5">
               <h2 className="mb-3 font-semibold">岗位描述</h2>

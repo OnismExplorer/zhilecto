@@ -10,6 +10,7 @@ import { listInterviews } from "@/features/interview/service";
 import { listTopics } from "@/features/taxonomy/service";
 import { listPlans } from "@/features/plans/service";
 import { nestedTopics, topicSubtreeIds } from "@/lib/taxonomy";
+import { InterviewTabs } from "@/features/interview/components/interview-tabs";
 import { InterviewStart } from "@/features/interview/components/interview-start";
 
 export const metadata: Metadata = { title: "模拟面试" };
@@ -25,6 +26,7 @@ export default async function InterviewsPage() {
         title="模拟面试"
         description="像真实面试一样：一次一题、可以限时，用语音或文字作答。结束后回放自己的回答，对照参考答案自评，自评会计入复习安排。"
       />
+      <InterviewTabs active="questions" />
       <InterviewStart
         ai={ai}
         topics={nestedTopics(topics).map((t) => ({ id: t.id, name: t.label, count: subtreeCount(t.id) }))}
