@@ -18,34 +18,37 @@ import { callAction } from "@/lib/result";
 
 const IMPORTANCE = { core: { label: "核心", cls: "bg-pine text-on-pine" }, important: { label: "重要", cls: "bg-pine-soft text-pine" }, bonus: { label: "加分", cls: "bg-paper-2 text-ink-2" } } as const;
 
+/** What an application (求职进度) already knows; `onCreated` instead of opening the new plan. */
+type JdStart = { jd?: string; date?: string; name?: string; onCreated?: (planId: string) => void };
+
 /**
  * 根据岗位描述生成计划: paste a job description; AI lists the skill areas it asks for, mapped onto
  * existing topics with how well the question bank covers them. Keep the areas you want, then the
  * plan is created (new topics as needed) and the suggested interview questions go to the drafts.
  */
-export function JdPlanButton({ aiEnabled }: { aiEnabled: boolean }) {
+export function JdPlanButton({ aiEnabled, label = "根据岗位描述生成", ...given }: { aiEnabled: boolean; label?: string } & JdStart) {
   const [open, setOpen] = useState(false);
   if (!aiEnabled) return null;
   return (
     <>
       <Button variant="secondary" onClick={() => setOpen(true)}>
         <FileSearch className="size-4" aria-hidden="true" />
-        根据岗位描述生成
+        {label}
       </Button>
-      {open && <JdPlanDialog onClose={() => setOpen(false)} />}
+      {open && <JdPlanDialog onClose={() => setOpen(false)} {...given} />}
     </>
   );
 }
 
-function JdPlanDialog({ onClose }: { onClose: () => void }) {
+function JdPlanDialog({ onClose, jd: given = "", date: day = "", name: called, onCreated }: { onClose: () => void } & JdStart) {
   const router = useRouter();
   const toast = useToast();
-  const [jd, setJd] = useState("");
+  const [jd, setJd] = useState(given);
   const [result, setResult] = useState<JdAnalysis | null>(null);
   const [keep, setKeep] = useState<Set<number>>(new Set());
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
-  const [date, setDate] = useState("");
+  const [date, setDate] = useState(day);
   const [goal, setGoal] = useState(10);
   const [drafts, setDrafts] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +61,7 @@ function JdPlanDialog({ onClose }: { onClose: () => void }) {
       if (!res.ok) return setError(res.fieldErrors ? Object.values(res.fieldErrors)[0] : res.message);
       setResult(res.data);
       setKeep(new Set(res.data.areas.map((_, i) => i).filter((i) => res.data.areas[i].importance !== "bonus")));
-      setName(res.data.name);
+      setName(called ?? res.data.name);
       setRole(res.data.role);
     });
   }
@@ -89,7 +92,8 @@ function JdPlanDialog({ onClose }: { onClose: () => void }) {
         duration: 8000,
       });
       onClose();
-      router.push(`/plans/${res.data.planId}`);
+      if (onCreated) onCreated(res.data.planId);
+      else router.push(`/plans/${res.data.planId}`);
     });
   }
 

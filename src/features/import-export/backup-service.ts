@@ -13,6 +13,9 @@ import { lockAccount } from "@/lib/db/account-lock";
 import { toSnake } from "@/lib/db/sql";
 import { ActionFailure } from "@/lib/action";
 import { labelColorSchema, TAXONOMY_DESCRIPTION_MAX } from "@/lib/taxonomy";
+import { MAX_JOBS, MAX_ROUNDS } from "@/features/jobs/service";
+import { MODES, ROUND_OUTCOMES, STAGES } from "@/features/jobs/stages";
+import { MAX_RETRO_QUESTIONS } from "@/features/plans/retro";
 import { LIMITS } from "@/lib/validation/limits";
 import { attachmentQuota, storageUsed } from "@/features/attachments/service";
 import { sniffMedia } from "@/features/attachments/media";
@@ -79,6 +82,12 @@ const TABLE_QUERIES = {
     SELECT id, name, target_role, CAST(target_date AS TEXT) AS target_date, daily_goal, notes, status, created_at, updated_at
     FROM study_plans WHERE ${tx.owner()} ORDER BY created_at, id`,
   study_plan_topics: (tx: Tx) => tx`SELECT plan_id, topic_id FROM study_plan_topics WHERE ${tx.owner()} ORDER BY plan_id, topic_id`,
+  job_applications: (tx: Tx) => tx`
+    SELECT id, company, role, stage, CAST(applied_on AS TEXT) AS applied_on, link, place, salary, jd, notes, plan_id, created_at, updated_at
+    FROM job_applications WHERE ${tx.owner()} ORDER BY created_at, id`,
+  job_rounds: (tx: Tx) => tx`
+    SELECT id, job_id, name, starts_at, minutes, mode, place, note, outcome, reviewed_at, review_note, question_ids, created_at, updated_at
+    FROM job_rounds WHERE ${tx.owner()} ORDER BY created_at, id`,
   attachments: (tx: Tx) => tx`
     SELECT id, kind, mime, byte_size, sha256, file_name, created_at FROM attachments WHERE ${tx.owner()} ORDER BY created_at, id`,
   interview_sessions: (tx: Tx) => tx`
@@ -401,6 +410,50 @@ const backupSchema = z.object({
     .optional()
     .default([]),
   study_plan_topics: z.array(z.object({ plan_id: id, topic_id: id })).optional().default([]),
+  job_applications: z
+    .array(
+      z.object({
+        id,
+        company: z.string().trim().min(1).max(80),
+        role: z.string().max(80),
+        stage: z.enum(STAGES),
+        applied_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+        // Shown as a link: nothing but web addresses.
+        link: z.string().max(1000).regex(/^(https?:\/\/\S+)?$/i),
+        place: z.string().max(60),
+        salary: z.string().max(60),
+        jd: z.string().max(8000),
+        notes: z.string().max(2000),
+        plan_id: id.nullable(),
+        created_at: ts,
+        updated_at: ts,
+      }),
+    )
+    .max(MAX_JOBS)
+    .optional()
+    .default([]),
+  job_rounds: z
+    .array(
+      z.object({
+        id,
+        job_id: id,
+        name: z.string().trim().min(1).max(40),
+        starts_at: tsNull,
+        minutes: z.number().int().min(5).max(600),
+        mode: z.enum(MODES),
+        place: z.string().max(500),
+        note: z.string().max(2000),
+        outcome: z.enum(ROUND_OUTCOMES),
+        reviewed_at: tsNull,
+        review_note: z.string().max(1000),
+        question_ids: z.array(id).max(MAX_RETRO_QUESTIONS),
+        created_at: ts,
+        updated_at: ts,
+      }),
+    )
+    .max(MAX_JOBS * MAX_ROUNDS)
+    .optional()
+    .default([]),
   attachments: z
     .array(
       z.object({
@@ -531,6 +584,8 @@ const COUNTED = [
   "knowledge_review_states",
   "knowledge_review_logs",
   "study_plans",
+  "job_applications",
+  "job_rounds",
   "attachments",
   "interview_sessions",
   "exams",
@@ -646,6 +701,8 @@ export function validateBackup(raw: string | BackupInput): { backup: BackupFile 
   uniq("知识复习状态 ", b.knowledge_review_states.map((s) => s.knowledge_id));
   uniq("附件 ID ", b.attachments.map((a) => a.id));
   uniq("学习计划 ID ", b.study_plans.map((p) => p.id));
+  uniq("投递 ID ", b.job_applications.map((j) => j.id));
+  uniq("面试安排 ID ", b.job_rounds.map((r) => r.id));
   uniq("面试 ID ", b.interview_sessions.map((s) => s.id));
   uniq("考试 ID ", b.exams.map((e) => e.id));
   uniq("考试题目 ", b.exam_items.map((i) => `${i.exam_id}/${i.question_id}`));
@@ -690,6 +747,9 @@ export function validateBackup(raw: string | BackupInput): { backup: BackupFile 
     dangling("学习计划专题", plans.has(t.plan_id), t.plan_id);
     dangling("学习计划专题", topics.has(t.topic_id), t.topic_id);
   }
+  const jobs = new Set(b.job_applications.map((j) => j.id));
+  for (const j of b.job_applications) if (j.plan_id) dangling("投递的学习计划", plans.has(j.plan_id), j.plan_id);
+  for (const r of b.job_rounds) dangling("面试安排", jobs.has(r.job_id), r.job_id);
   for (const a of b.interview_answers) {
     dangling("面试回答", sessions.has(a.session_id), a.session_id);
     dangling("面试回答", questions.has(a.question_id), a.question_id);
@@ -1146,6 +1206,49 @@ export async function commitRestore(
   await insertChunks(tx, "study_plan_topics", backup.study_plan_topics.map((t) => ({ ownerId, planId: ref(t.plan_id), topicId: ref(t.topic_id) })));
   await insertChunks(
     tx,
+    "job_applications",
+    backup.job_applications.map((j) => ({
+      id: newId(j.id),
+      ownerId,
+      company: j.company,
+      role: j.role,
+      stage: j.stage,
+      appliedOn: j.applied_on,
+      link: j.link,
+      place: j.place,
+      salary: j.salary,
+      jd: j.jd,
+      notes: j.notes,
+      planId: ref(j.plan_id),
+      createdAt: j.created_at,
+      updatedAt: j.updated_at,
+    })),
+  );
+  const asked = new Set(backup.questions.map((q) => q.id));
+  await insertChunks(
+    tx,
+    "job_rounds",
+    backup.job_rounds.map((r) => ({
+      id: newId(r.id),
+      ownerId,
+      jobId: ref(r.job_id),
+      name: r.name,
+      startsAt: r.starts_at,
+      minutes: r.minutes,
+      mode: r.mode,
+      place: r.place,
+      note: r.note,
+      outcome: r.outcome,
+      reviewedAt: r.reviewed_at,
+      reviewNote: r.review_note,
+      // Questions deleted since are left out.
+      questionIds: tx.json(r.question_ids.filter((q) => asked.has(q)).map((q) => ref(q))),
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    })),
+  );
+  await insertChunks(
+    tx,
     "interview_sessions",
     backup.interview_sessions.map((s) => ({
       id: newId(s.id),
@@ -1255,6 +1358,8 @@ export async function commitRestore(
           ["review_states", backup.review_states.filter((s) => freshQuestions.has(s.question_id)).length],
           ["review_logs", backup.review_logs.filter((l) => freshQuestions.has(l.question_id)).length],
           ["study_plans", backup.study_plans.length],
+          ["job_applications", backup.job_applications.length],
+          ["job_rounds", backup.job_rounds.length],
           ["attachments", newAttachments.length],
           ["interview_sessions", backup.interview_sessions.length],
           ["exams", backup.exams.length],

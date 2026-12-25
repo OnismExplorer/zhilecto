@@ -3,21 +3,21 @@ import { mergeAdds } from "@/features/import-export/merge-preview";
 import { defaultRecapMonth, shiftMonth } from "@/features/share/recap-text";
 
 describe("mergeAdds", () => {
-  const counts = { questions: 10, knowledge_items: 4, study_plans: 1, interview_sessions: 2, exams: 3 };
+  const counts = { questions: 10, knowledge_items: 4, study_plans: 1, job_applications: 5, interview_sessions: 2, exams: 3 };
   const matches = { questions: 10, knowledge: 4 };
   const byKey = (d: Parameters<typeof mergeAdds>[2]) => Object.fromEntries(mergeAdds(counts, matches, d).map((a) => [a.key, a.n]));
 
   it("skipping duplicates still adds plans, interviews and exams", () => {
-    expect(byKey("skip")).toEqual({ questions: 0, knowledge_items: 0, study_plans: 1, interview_sessions: 2, exams: 3 });
+    expect(byKey("skip")).toEqual({ questions: 0, knowledge_items: 0, study_plans: 1, job_applications: 5, interview_sessions: 2, exams: 3 });
     expect(byKey("overwrite")).toEqual(byKey("skip"));
   });
 
   it("keeping both adds every question and knowledge item", () => {
-    expect(byKey("keep_both")).toEqual({ questions: 10, knowledge_items: 4, study_plans: 1, interview_sessions: 2, exams: 3 });
+    expect(byKey("keep_both")).toEqual({ questions: 10, knowledge_items: 4, study_plans: 1, job_applications: 5, interview_sessions: 2, exams: 3 });
   });
 
   it("marks which kinds the duplicate choice never touches", () => {
-    expect(mergeAdds(counts, matches, "skip").filter((a) => a.always).map((a) => a.key)).toEqual(["study_plans", "interview_sessions", "exams"]);
+    expect(mergeAdds(counts, matches, "skip").filter((a) => a.always).map((a) => a.key)).toEqual(["study_plans", "job_applications", "interview_sessions", "exams"]);
   });
 });
 

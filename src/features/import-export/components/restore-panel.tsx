@@ -26,6 +26,8 @@ const LABELS: Record<keyof RestoreCounts, string> = {
   knowledge_review_states: "知识卡片状态",
   knowledge_review_logs: "知识卡片记录",
   study_plans: "学习计划",
+  job_applications: "求职投递",
+  job_rounds: "面试安排",
   attachments: "附件",
   interview_sessions: "模拟面试",
   exams: "考试",

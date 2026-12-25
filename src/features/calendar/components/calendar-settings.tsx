@@ -68,7 +68,7 @@ export function CalendarSettings({ initial, hasChallenge }: { initial: Settings;
         </span>
         <div>
           <h2 id="calendar-heading" className="font-semibold">日历订阅</h2>
-          <p className="mt-0.5 text-sm text-ink-3">在手机或电脑自带的日历里，看到未来 30 天每天要复习多少、计划的目标日（面试、考试）和每周挑战的截止日，自动更新。</p>
+          <p className="mt-0.5 text-sm text-ink-3">在手机或电脑自带的日历里，看到未来 30 天每天要复习多少、面试安排、计划的目标日和每周挑战的截止日，自动更新。</p>
         </div>
       </div>
 
@@ -116,8 +116,9 @@ export function CalendarSettings({ initial, hasChallenge }: { initial: Settings;
               </Field>
             )}
             <Switch checked={options.plans} onChange={(plans) => save({ plans })} label="学习计划的目标日" description="计划的名称和目标岗位会显示在日历里。" />
+            <Switch checked={options.interviews} onChange={(interviews) => save({ interviews })} label="面试安排" description="求职进度里定好时间的面试：公司、轮次、地点或会议链接。" />
             {hasChallenge && <Switch checked={options.challenge} onChange={(challenge) => save({ challenge })} label="每周挑战截止日" description="做完之后自动消失。" />}
-            <Switch checked={options.alarm} onChange={(alarm) => save({ alarm })} label="让日历提醒我" description="复习在所选时间提醒（全天时不提醒），目标日和挑战在前一天晚上 8 点。Google 日历会忽略订阅日历里的提醒。" />
+            <Switch checked={options.alarm} onChange={(alarm) => save({ alarm })} label="让日历提醒我" description="复习在所选时间提醒（全天时不提醒），面试提前一小时，目标日和挑战在前一天晚上 8 点。Google 日历会忽略订阅日历里的提醒。" />
           </div>
 
           <div className="space-y-3 border-t border-line pt-5">

@@ -4,6 +4,7 @@ import { currentMaintenance } from "@/lib/maintenance";
 import { runReminders } from "@/features/engagement/reminders";
 import { runWinback } from "@/features/engagement/winback";
 import { runWeeklyNotices } from "@/features/engagement/weekly";
+import { runInterviewReminders } from "@/features/jobs/reminders";
 import { checkErrorBurst } from "@/features/admin/error-alerts";
 import { pruneAudit } from "@/features/admin/audit";
 import { checkBackup } from "@/features/system/backup-monitor";
@@ -14,7 +15,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 
 /**
  * One pass of the scheduler (called by the server itself, or an external cron): study reminders,
- * 唤回提醒 for those away for days, 小组周报 and 每周挑战提醒,
+ * 唤回提醒 for those away for days, 小组周报 and 每周挑战提醒, 面试提醒,
  * the checks that email administrators when server errors pile up or backups stop, and dropping audit log entries
  * past the site's retention and items past their time in the trash. Under maintenance only the checks run.
  */
@@ -32,9 +33,10 @@ export async function POST(request: Request) {
   const sent = await runJob("reminders", runReminders);
   const winback = await runJob("winback", runWinback);
   const weekly = await runJob("weekly", runWeeklyNotices);
+  const interviews = await runJob("interviews", runInterviewReminders);
   const alert = await runJob("errors", checkErrorBurst);
   const backup = await runJob("backup_check", checkBackup);
   const pruned = await runJob("audit", pruneAudit);
   const trash = await runJob("trash", purgeExpiredTrash);
-  return Response.json({ ok: true, sent, winback, weekly, alert, backup, pruned, trash });
+  return Response.json({ ok: true, sent, winback, weekly, interviews, alert, backup, pruned, trash });
 }

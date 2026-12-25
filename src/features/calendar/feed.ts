@@ -5,13 +5,15 @@ import { localTime } from "@/lib/time";
 export type CalendarOptions = {
   reviews: boolean;
   plans: boolean;
+  /** 求职进度: the interviews with a time. */
+  interviews: boolean;
   challenge: boolean;
   /** When the review stands in the day ("20:00"), or "" for a whole-day entry. */
   time: string;
   /** Ask the calendar app for a reminder. */
   alarm: boolean;
 };
-export const CALENDAR_DEFAULTS: CalendarOptions = { reviews: true, plans: true, challenge: true, time: "", alarm: false };
+export const CALENDAR_DEFAULTS: CalendarOptions = { reviews: true, plans: true, interviews: true, challenge: true, time: "", alarm: false };
 /** How many days ahead the feed goes, and how often it asks to be read again. */
 export const FEED_DAYS = 30;
 export const REFRESH_HOURS = 4;
@@ -23,11 +25,12 @@ export type FeedData = {
   days: { date: string; questions: number; cards: number }[];
   overdue: number;
   plans: { id: string; name: string; targetRole: string; targetDate: string }[];
+  rounds: { id: string; jobId: string; company: string; role: string; name: string; startsAt: Date; minutes: number; mode: string; place: string }[];
   /** The last day of this week's challenge, while it is still to be done. */
   challengeEnds: string | null;
 };
 
-/** The events of the feed: how much falls due each day, the plans' target dates, the weekly challenge. */
+/** The events of the feed: how much falls due each day, the plans' target dates, the interviews, the weekly challenge. */
 export function feedEvents(data: FeedData, o: CalendarOptions, { tz, site, id }: { tz: string; site: string; id: string }): IcsEvent[] {
   const events: IcsEvent[] = [];
   const uid = (name: string) => `${name}-${id}@zhilecto`;
@@ -58,6 +61,18 @@ export function feedEvents(data: FeedData, o: CalendarOptions, { tz, site, id }:
         url: `${site}/plans/${p.id}`,
         at: { day: p.targetDate },
         alarm: eve,
+      });
+    }
+  }
+  if (o.interviews) {
+    for (const r of data.rounds) {
+      events.push({
+        uid: uid(`round-${r.id}`),
+        title: `${r.company} ${r.name}`,
+        description: [r.role, [r.mode, r.place].filter(Boolean).join("："), `${site}/jobs/${r.jobId}`].filter(Boolean).join("\n"),
+        url: `${site}/jobs/${r.jobId}`,
+        at: { start: r.startsAt, minutes: r.minutes },
+        alarm: o.alarm ? 60 : null,
       });
     }
   }

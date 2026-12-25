@@ -2,7 +2,7 @@
 
 import { clsx } from "clsx";
 import { ArrowRight, CalendarClock, CalendarDays, CalendarRange, CornerDownLeft, X } from "lucide-react";
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   addDays,
   addMonths,
@@ -381,6 +381,19 @@ function Wheel({ values, value, onChange, label, format }: { values: number[]; v
   const settle = useRef(0);
   const index = Math.max(0, values.indexOf(value));
   const first = useRef(true);
+  // Only a turn by hand chooses a value. While the wheel is on its way to a value set elsewhere
+  // (typed, a preset), where it happens to stand says nothing; a hand on it ends that.
+  const heading = useRef(false);
+  const byHand = () => {
+    heading.current = false;
+  };
+  // Where it stands is read a moment after it stops: by then the value may be another, or the
+  // panel gone (a detached wheel reads as its first value).
+  const latest = useRef({ value, onChange });
+  useLayoutEffect(() => {
+    latest.current = { value, onChange };
+  });
+  useEffect(() => () => clearTimeout(settle.current), []);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -389,6 +402,7 @@ function Wheel({ values, value, onChange, label, format }: { values: number[]; v
       fromScroll.current = false;
       return;
     }
+    heading.current = Math.round(el.scrollTop / ITEM) !== index;
     el.scrollTo({ top: index * ITEM, behavior: first.current ? "instant" : "smooth" });
     first.current = false;
   }, [index]);
@@ -407,12 +421,16 @@ function Wheel({ values, value, onChange, label, format }: { values: number[]; v
           clearTimeout(settle.current);
           settle.current = window.setTimeout(() => {
             const i = Math.min(values.length - 1, Math.max(0, Math.round(el.scrollTop / ITEM)));
-            if (values[i] !== value) {
+            if (values[i] === latest.current.value) heading.current = false;
+            else if (!heading.current) {
               fromScroll.current = true;
-              onChange(values[i]);
+              latest.current.onChange(values[i]);
             }
           }, 90);
         }}
+        onWheel={byHand}
+        onPointerDown={byHand}
+        onTouchStart={byHand}
         onKeyDown={(e) => {
           const d = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
           if (!d) return;

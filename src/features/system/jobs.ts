@@ -9,6 +9,7 @@ export const JOBS = {
   reminders: { label: "学习提醒", description: "到点的复习提醒（推送与邮件）" },
   winback: { label: "唤回提醒", description: "几天没来的用户" },
   weekly: { label: "周报与挑战通知", description: "小组周报、每周挑战开始" },
+  interviews: { label: "面试提醒", description: "求职进度里的面试，提前一天和一小时" },
   errors: { label: "错误激增检查", description: "错误集中出现时发邮件" },
   backup_check: { label: "备份检查", description: "备份超时或失败时发邮件" },
   audit: { label: "清理操作日志", description: "删除超过保留时间的日志" },

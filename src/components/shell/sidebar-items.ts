@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, ClipboardCheck, Coins, LayoutGrid, Library, MessageCircleQuestion, Mic, Network, NotebookPen, Settings, Sparkles, SunMedium, Target, Users, UsersRound, Zap } from "lucide-react";
+import { BarChart3, BookOpen, BriefcaseBusiness, ClipboardCheck, Coins, LayoutGrid, Library, MessageCircleQuestion, Mic, Network, NotebookPen, Settings, Sparkles, SunMedium, Target, Users, UsersRound, Zap } from "lucide-react";
 
 export type SidebarItem = { href: string; label: string; icon: typeof SunMedium; /** Cannot be hidden. */ fixed?: boolean };
 export type SidebarGroup = { id: string; label?: string; items: SidebarItem[] };
@@ -22,6 +22,7 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
     items: [
       { href: "/ask", label: "问资料", icon: MessageCircleQuestion },
       { href: "/plans", label: "学习计划", icon: Target },
+      { href: "/jobs", label: "求职进度", icon: BriefcaseBusiness },
       { href: "/insights", label: "学习概览", icon: BarChart3 },
       { href: "/interview", label: "模拟面试", icon: Mic },
       { href: "/challenge", label: "每周挑战", icon: Zap },

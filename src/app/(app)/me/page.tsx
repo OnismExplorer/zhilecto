@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BarChart3, Bell, Camera, ChevronRight, ClipboardCheck, Coins, Database, FileUp, Headphones, Images, MessageCircleQuestion, Mic, Network, NotebookPen, Send, ServerCog, Settings, Sparkles, Tags, Target, Trophy, Users, UsersRound, WifiOff, Zap } from "lucide-react";
+import { BriefcaseBusiness, BarChart3, Bell, Camera, ChevronRight, ClipboardCheck, Coins, Database, FileUp, Headphones, Images, MessageCircleQuestion, Mic, Network, NotebookPen, Send, ServerCog, Settings, Sparkles, Tags, Target, Trophy, Users, UsersRound, WifiOff, Zap } from "lucide-react";
 import Link from "next/link";
 import { LogoutButton } from "@/components/shell/logout-button";
 import { InstallCard } from "@/components/shell/install-card";
@@ -61,6 +61,7 @@ export default async function MePage() {
       title: "协作与智能",
       items: [
         { href: "/banks", label: "共享题库", desc: "分享、协作与订阅", icon: Users },
+        { href: "/jobs", label: "求职进度", desc: "投递、面试安排与复盘", icon: BriefcaseBusiness },
         { href: "/groups", label: "学习小组", desc: "和朋友一起连续学习", icon: UsersRound },
         { href: "/challenge", label: "每周挑战", desc: "同一套题，看看超过了多少人", icon: Zap },
         { href: "/questions/scan", label: "拍照录题", desc: "拍下试卷或截图，识别成题目", icon: Camera },

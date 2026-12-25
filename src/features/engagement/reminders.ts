@@ -96,6 +96,9 @@ export async function reminderSummary(tx: Tx, ownerId: string): Promise<Reminder
     SELECT count(*) AS n FROM questions q JOIN review_states rs ON rs.question_id = q.id
     WHERE ${tx.owner("q")} AND q.archived_at IS NULL AND rs.due_at <= ${tx.now}`;
   const e = await getEngagement(tx, ownerId, 1);
+  // Right after the reminder of an interview (jobs/reminders).
+  const interview = await recentUnread(tx, "interview");
+  if (interview) return { title: interview.title, body: interview.body, url: interview.href ?? "/jobs" };
   // Right after a teammate's 拍一拍 (the push it sent asks for this summary).
   const nudge = e.today === 0 ? await recentNudge(tx) : null;
   if (nudge) return { title: `${nudge.from} 拍了拍你`, body: `「${nudge.groupName}」的队友在等你今天的一次学习，做几道题就好。`, url: `/groups/${nudge.groupId}` };

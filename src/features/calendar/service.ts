@@ -7,6 +7,9 @@ import { signLink, verifyLink } from "@/lib/secret-box";
 import { localDateKey } from "@/lib/time";
 import { weekEnd } from "@/features/challenges/rules";
 import { challengeTracks, currentWeek } from "@/features/challenges/service";
+import { upcomingRounds } from "@/features/jobs/service";
+import { MODE_LABEL } from "@/features/jobs/stages";
+import { withRounds } from "@/features/plans/retro";
 import { reviewForecast } from "@/features/insights/service";
 import { CALENDAR_DEFAULTS, FEED_DAYS, feedEvents, REFRESH_HOURS, type CalendarOptions } from "./feed";
 
@@ -21,6 +24,7 @@ const PURPOSE = "calendar";
 export const calendarOptions = z.object({
   reviews: z.boolean(),
   plans: z.boolean(),
+  interviews: z.boolean().default(true),
   challenge: z.boolean(),
   time: z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/, "时间格式无效"),
   alarm: z.boolean(),
@@ -78,8 +82,10 @@ export async function calendarFeed(token: string, site: string, now = new Date()
     const plans = s.plans
       ? await tx<{ id: string; name: string; targetRole: string; targetDate: string }[]>`
           SELECT id, name, target_role, CAST(target_date AS TEXT) AS target_date FROM study_plans
-          WHERE ${tx.owner()} AND status = 'active' AND target_date IS NOT NULL AND CAST(target_date AS TEXT) >= ${localDateKey(now, tz)} ORDER BY target_date, id`
+          WHERE ${tx.owner()} AND status = 'active' AND target_date IS NOT NULL AND CAST(target_date AS TEXT) >= ${localDateKey(now, tz)} ${s.interviews ? tx`AND NOT ${withRounds(tx)}` : tx``} ORDER BY target_date, id`
       : [];
+    // A plan that follows an application's rounds is not shown again on the day of the round.
+    const rounds = s.interviews ? await upcomingRounds(tx, 180) : [];
     let challengeEnds: string | null = null;
     if (s.challenge && (await challengeTracks(tx)).length) {
       const [done] = await tx`SELECT 1 FROM challenge_entries WHERE user_id = ${who.userId} AND week = ${week} AND submitted_at IS NOT NULL`;
@@ -87,6 +93,6 @@ export async function calendarFeed(token: string, site: string, now = new Date()
     }
     // The address is a secret; what calendar apps show of an event is not.
     const id = signLink("calendar-uid", who.userId).slice(0, 12);
-    return calendarFile({ name: "知拾", events: feedEvents({ ...forecast, plans, challengeEnds }, s, { tz, site, id }), now, refreshHours: REFRESH_HOURS });
+    return calendarFile({ name: "知拾", events: feedEvents({ ...forecast, plans, rounds: rounds.map((r) => ({ ...r, startsAt: r.startsAt!, mode: MODE_LABEL[r.mode] })), challengeEnds }, s, { tz, site, id }), now, refreshHours: REFRESH_HOURS });
   });
 }

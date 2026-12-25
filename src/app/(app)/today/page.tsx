@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowRight, ClipboardCheck, FileUp, Layers, Mic, NotebookPen, Play, Plus, Sparkles, Star, Timer, WifiOff, Zap } from "lucide-react";
+import { BriefcaseBusiness, ArrowRight, ClipboardCheck, FileUp, Layers, Mic, NotebookPen, Play, Plus, Sparkles, Star, Timer, WifiOff, Zap } from "lucide-react";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -37,6 +37,9 @@ import { currentSprint } from "@/features/plans/sprint";
 import { SprintCard } from "@/features/plans/components/sprint-card";
 import { RetroCards } from "@/features/plans/components/retro-card";
 import { pendingRetros } from "@/features/plans/retro";
+import { RoundRetroCards } from "@/features/jobs/components/round-retro";
+import { roundsToReview, upcomingRounds } from "@/features/jobs/service";
+import { roundWhen } from "@/features/jobs/stages";
 import { comeback } from "@/features/engagement/absence";
 import { PracticeTheseButton } from "@/features/practice/components/practice-these";
 import { CALENDAR_TOUR, TODAY_TOUR } from "@/features/onboarding/tours";
@@ -49,7 +52,7 @@ export const metadata: Metadata = { title: "今日" };
 export default async function TodayPage({ searchParams }: PageProps<"/today">) {
   const user = await requireUser();
   const { welcome } = await searchParams;
-  const { o, cards, starred, plans, wrong, e, calendar, openExams, topics, tags, presets, typeCounts, official, weekly, recap, announcements, sprint, away, challenge, retros } = await withUser(user.id, async (tx) => {
+  const { o, cards, starred, plans, wrong, e, calendar, openExams, topics, tags, presets, typeCounts, official, weekly, recap, announcements, sprint, away, challenge, retros, rounds, roundReviews } = await withUser(user.id, async (tx) => {
     // Official banks the user joined bring their changes in before today's work is counted.
     await autoSyncOfficial(tx, user.id);
     const o = await getTodayOverview(tx, user.id);
@@ -80,7 +83,10 @@ export default async function TodayPage({ searchParams }: PageProps<"/today">) {
     const away = o.activeTotal > 0 && e.today === 0 ? await comeback(tx, o.timezone) : null;
     const challenge = await challengeWaiting(tx, user.id);
     const retros = await pendingRetros(tx, o.timezone);
-    return { o, cards, starred, plans, wrong, e, calendar, openExams, topics, tags, presets, typeCounts, official, weekly, recap, announcements, sprint, away, challenge, retros };
+    // 求职进度: this week's interviews, and those that are over and wait for their 复盘.
+    const rounds = await upcomingRounds(tx, 7);
+    const roundReviews = await roundsToReview(tx, o.timezone);
+    return { o, cards, starred, plans, wrong, e, calendar, openExams, topics, tags, presets, typeCounts, official, weekly, recap, announcements, sprint, away, challenge, retros, rounds, roundReviews };
   });
   // 学习小组 (the first two): read outside the transaction above, each member in their own.
   const groups = (await Promise.all((await listGroups(user.id)).slice(0, 2).map((g) => groupBoard(user.id, g.id)))).filter((g) => g !== null);
@@ -94,6 +100,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/today">) {
   ];
 
   const attention = [
+    ...rounds.slice(0, 2).map((r) => ({ href: `/jobs/${r.jobId}`, icon: BriefcaseBusiness, title: `${roundWhen(r.startsAt!, o.now, o.timezone)} ${r.name}`, desc: r.company, tone: "pine" as const })),
     ...openExams.map((x) => ({ href: `/exams/${x.id}`, icon: ClipboardCheck, title: "继续考试", desc: x.title, tone: "pine" as const })),
     ...(wrong ? [{ href: "/wrong", icon: NotebookPen, title: "错题待巩固", desc: `${wrong} 道`, tone: "again" as const }] : []),
     ...(cards.due ? [{ href: "/knowledge/review", icon: Layers, title: "知识卡片到期", desc: `${cards.due} 张`, tone: "hard" as const }] : []),
@@ -173,6 +180,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/today">) {
             </Alert>
           )}
           {o.openSession && <ContinueCard session={o.openSession} />}
+          <RoundRetroCards rounds={roundReviews} />
           <RetroCards plans={retros} />
           {sprint && (
             <div className="mb-6">
