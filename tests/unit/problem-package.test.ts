@@ -2,8 +2,9 @@ import { spawnSync } from "node:child_process";
 import { strToU8, zipSync, type Zippable } from "fflate";
 import { describe, expect, it } from "vitest";
 import { CODING_LIMITS } from "@/lib/coding-task";
-import { parseMemory, parseTime, parseXml, readProblemFiles, readProblemPackages, takeSamples, unzipPackage, type PackageProblem } from "@/lib/problem-package";
+import { parseMemory, parseTime, readProblemFiles, readProblemPackages, takeSamples, unzipPackage, type PackageProblem } from "@/lib/problem-package";
 import { mathToText } from "@/lib/math-text";
+import { parseXml } from "@/lib/xml";
 import { plainMath, texToMarkdown } from "@/lib/tex-markdown";
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);

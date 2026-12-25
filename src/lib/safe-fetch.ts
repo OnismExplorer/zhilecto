@@ -68,7 +68,7 @@ export class SafeFetchError extends Error {}
 
 export async function safeFetchBytes(
   url: string,
-  { maxBytes, timeoutMs = 10_000, accept = "image/*" }: { maxBytes: number; timeoutMs?: number; accept?: string },
+  { maxBytes, timeoutMs = 10_000, accept = "image/*", agent = "zhilecto-image-archiver/1.0" }: { maxBytes: number; timeoutMs?: number; accept?: string; agent?: string },
   redirects = 3,
 ): Promise<{ bytes: Uint8Array; contentType: string | null; finalUrl: string }> {
   let u: URL;
@@ -77,7 +77,7 @@ export async function safeFetchBytes(
   } catch {
     throw new SafeFetchError("链接无效");
   }
-  if (u.protocol !== "https:") throw new SafeFetchError("只转存 HTTPS 链接");
+  if (u.protocol !== "https:") throw new SafeFetchError("只支持 https:// 开头的链接");
   if (u.username || u.password) throw new SafeFetchError("链接包含凭据");
   if (isIP(u.hostname.replace(/^\[|\]$/g, "")) && isPrivateAddress(u.hostname.replace(/^\[|\]$/g, ""))) {
     throw new SafeFetchError("不允许访问内网地址");
@@ -88,7 +88,7 @@ export async function safeFetchBytes(
       {
         method: "GET",
         lookup: guardedLookup as never,
-        headers: { Accept: accept, "User-Agent": "zhilecto-image-archiver/1.0" },
+        headers: { Accept: accept, "User-Agent": agent },
         timeout: timeoutMs,
       },
       (res) => {
@@ -97,7 +97,7 @@ export async function safeFetchBytes(
           res.resume();
           if (redirects <= 0) return reject(new SafeFetchError("重定向次数过多"));
           const next = new URL(res.headers.location, u).toString();
-          return safeFetchBytes(next, { maxBytes, timeoutMs, accept }, redirects - 1).then(resolve, reject);
+          return safeFetchBytes(next, { maxBytes, timeoutMs, accept, agent }, redirects - 1).then(resolve, reject);
         }
         if (status !== 200) {
           res.resume();

@@ -2,7 +2,7 @@
 // in the learner's browser without a third-party CDN: Python (Pyodide) and SQLite (sql.js, for SQL
 // questions — an in-memory database in a worker, never the site's own database).
 // Runs after `npm install` and before `npm run dev` / `npm run build`; the files are not committed.
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 
@@ -22,3 +22,7 @@ function copy(pkg, name, from, files) {
 
 copy("pyodide", "pyodide", "", ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"]);
 copy("sql.js", "sqljs", "dist", ["sql-wasm.js", "sql-wasm.wasm"]);
+// Reading PDFs (导入 → 文档): the worker, and the tables that turn the codes of Chinese, Japanese and Korean fonts into text.
+const cmaps = readdirSync(join(dirname(require.resolve("pdfjs-dist/package.json")), "cmaps")).filter((f) => f.endsWith(".bcmap"));
+copy("pdfjs-dist", "pdfjs", "cmaps", cmaps);
+copy("pdfjs-dist", "pdfjs", "legacy/build", ["pdf.worker.min.mjs"]);

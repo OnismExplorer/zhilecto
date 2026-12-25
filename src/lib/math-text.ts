@@ -3,7 +3,7 @@
  * miniprogram/utils/math-text.js is this file as CommonJS (`node scripts/miniprogram-math.mjs`), so
  * it uses no lookbehind, which older iPhones cannot parse.
  */
-const SYMBOLS: Record<string, string> = {
+export const SYMBOLS: Record<string, string> = {
   le: "≤", leq: "≤", leqslant: "≤", ge: "≥", geq: "≥", geqslant: "≥", ne: "≠", neq: "≠", lt: "<", gt: ">", ll: "≪", gg: "≫", approx: "≈", equiv: "≡", sim: "∼", pm: "±", mp: "∓",
   times: "×", cdot: "·", div: "÷", ast: "∗", star: "⋆", circ: "∘", bullet: "•", oplus: "⊕", otimes: "⊗",
   dots: "…", ldots: "…", cdots: "…", dotsc: "…", dotsb: "…", vdots: "⋮", ddots: "⋱", infty: "∞", partial: "∂", nabla: "∇",

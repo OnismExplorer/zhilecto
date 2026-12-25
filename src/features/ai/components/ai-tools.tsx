@@ -4,16 +4,22 @@ import { Scissors, Tags } from "lucide-react";
 import { Checkbox } from "@/components/ui/choice";
 import { SuggestInput } from "@/components/ui/combobox";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
+import { takeMaterial } from "@/lib/ai-material";
 import { callAction } from "@/lib/result";
 import { aiClassifyAction, aiSplitAction } from "../actions";
 
 export function AiTools({ unclassified, topics }: { unclassified: number; topics: string[] }) {
   const router = useRouter();
   const [text, setText] = useState("");
+  // Text sent here from an imported document.
+  useEffect(() => {
+    const handed = takeMaterial();
+    if (handed) queueMicrotask(() => setText(handed));
+  }, []);
   const [topic, setTopic] = useState("");
   const [types, setTypes] = useState<string[]>(["essay"]);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);

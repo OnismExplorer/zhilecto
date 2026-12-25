@@ -1,10 +1,10 @@
 import { load, JSON_SCHEMA } from "js-yaml";
-import { normalizeNewlines, topicName, tagList } from "@/lib/validation/schemas";
+import { isSafeHttpUrl, normalizeNewlines, topicName, tagList } from "@/lib/validation/schemas";
 import { LIMITS } from "@/lib/validation/limits";
 
 export type MarkdownTaxonomy = { topic: string; tags: string[] };
 export type ParsedMarkdownKnowledge = MarkdownTaxonomy & {
-  title: string; summary: string; bodyMd: string; titleFromFile: boolean; error?: string;
+  title: string; summary: string; bodyMd: string; titleFromFile: boolean; /** `source` (or `url`) of the metadata, when it is a web address. */ sourceUrl: string | null; error?: string;
 };
 
 /** Explicit batch topic overrides file topics; common tags are appended, never silently truncated. */
@@ -17,7 +17,7 @@ export function resolveMarkdownTaxonomy(file: MarkdownTaxonomy, common: Markdown
 }
 
 /** Read only a leading YAML block; code fences and later thematic breaks remain Markdown. */
-function frontMatter(text: string): MarkdownTaxonomy & { text: string; error?: string } {
+function frontMatter(text: string): MarkdownTaxonomy & { text: string; source?: string; error?: string } {
   const empty = { topic: "", tags: [] as string[] };
   const lines = text.split("\n");
   if (!/^---\s*$/.test(lines[0])) return { ...empty, text };
@@ -39,7 +39,8 @@ function frontMatter(text: string): MarkdownTaxonomy & { text: string; error?: s
     const tags = tagList.safeParse(data.tags === undefined ? [] : typeof data.tags === "string" ? [data.tags] : data.tags);
     if (!topic.success) return { ...empty, text: body, error: `Markdown 元数据 topic：${topic.error.issues[0].message}` };
     if (!tags.success) return { ...empty, text: body, error: `Markdown 元数据 tags：${tags.error.issues[0].message}` };
-    return { text: body, topic: topic.data, tags: tags.data };
+    const source = [data.source, data.url].find((v): v is string => typeof v === "string" && v.length <= LIMITS.sourceUrlMax && isSafeHttpUrl(v));
+    return { text: body, topic: topic.data, tags: tags.data, ...(source ? { source } : {}) };
   } catch {
     return { ...empty, text: body, error: "Markdown 元数据 YAML 格式无效，请检查缩进、引号及重复字段。" };
   }
@@ -80,7 +81,7 @@ export function parseMarkdownKnowledge(fileName: string, raw: string): ParsedMar
     summary = firstPara.trim().replace(/\n/g, " ");
     bodyMd = remaining;
   }
-  return { title, summary, bodyMd, titleFromFile: titleIdx < 0, topic: meta.topic, tags: meta.tags,
+  return { title, summary, bodyMd, titleFromFile: titleIdx < 0, topic: meta.topic, tags: meta.tags, sourceUrl: meta.source ?? null,
     ...(meta.error ? { error: meta.error } : {}) };
 }
 

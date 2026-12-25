@@ -4,7 +4,7 @@
  * miniprogram/utils/math-text.js is this file as CommonJS (`node scripts/miniprogram-math.mjs`), so
  * it uses no lookbehind, which older iPhones cannot parse.
  */
-const SYMBOLS = {
+ const SYMBOLS = {
   le: "≤", leq: "≤", leqslant: "≤", ge: "≥", geq: "≥", geqslant: "≥", ne: "≠", neq: "≠", lt: "<", gt: ">", ll: "≪", gg: "≫", approx: "≈", equiv: "≡", sim: "∼", pm: "±", mp: "∓",
   times: "×", cdot: "·", div: "÷", ast: "∗", star: "⋆", circ: "∘", bullet: "•", oplus: "⊕", otimes: "⊗",
   dots: "…", ldots: "…", cdots: "…", dotsc: "…", dotsb: "…", vdots: "⋮", ddots: "⋱", infty: "∞", partial: "∂", nabla: "∇",
@@ -16,7 +16,7 @@ const SYMBOLS = {
   Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
   bmod: " mod ", mod: " mod ", log: "log", ln: "ln", lg: "lg", min: "min", max: "max", gcd: "gcd", lcm: "lcm", sin: "sin", cos: "cos", tan: "tan", exp: "exp", deg: "deg", det: "det", lim: "lim", arg: "arg",
   quad: " ", qquad: " ", left: "", right: "", big: "", Big: "", bigl: "", bigr: "", Bigl: "", Bigr: "", displaystyle: "", limits: "", nolimits: "", textstyle: "",
-};
+}; exports.SYMBOLS = SYMBOLS;
 /** Commands that only change how their argument looks. */
 const PLAIN = new Set(["text", "textrm", "textit", "textbf", "texttt", "mathrm", "mathit", "mathbf", "mathbb", "mathcal", "mathtt", "mathsf", "operatorname", "mbox", "hbox", "boldsymbol", "t", "tt", "bf", "it", "rm", "emph"]);
 const SUP = Object.fromEntries([..."0123456789+-=()ni"].map((c, i) => [c, [..."⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ"][i]]));
@@ -67,8 +67,8 @@ const wrap = (s) => (/^([\p{L}\p{N}.]+|\(.*\)|\|[^|]*\|)$/u.test(s) ? s : `(${s}
       }
       i += name[0].length;
       const c = name[1];
-      if (c in SYMBOLS) {
-        out += SYMBOLS[c];
+      if (c in exports.SYMBOLS) {
+        out += exports.SYMBOLS[c];
         // A space only ended the command: `\alpha x` is αx, but `a \le b` keeps the space before it.
         continue;
       }

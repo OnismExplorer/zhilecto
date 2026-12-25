@@ -47,7 +47,7 @@ export function MarkdownImporter({ topics, tags }: { topics: string[]; tags: str
       titleFromFile: parsed.titleFromFile,
       dupes: dup.ok ? dup.data : [],
       key: crypto.randomUUID(),
-      values: { ...EMPTY_KNOWLEDGE, title: parsed.title, summary: parsed.summary, bodyMd: parsed.bodyMd, topic: parsed.topic, tags: parsed.tags },
+      values: { ...EMPTY_KNOWLEDGE, title: parsed.title, summary: parsed.summary, bodyMd: parsed.bodyMd, topic: parsed.topic, tags: parsed.tags, sourceUrl: parsed.sourceUrl ?? "" },
     });
   }
 
@@ -62,7 +62,7 @@ export function MarkdownImporter({ topics, tags }: { topics: string[]; tags: str
           <h2 className="font-semibold text-ink">规则</h2>
           <ul className="mt-2 list-disc space-y-1 pl-4">
             <li>首个一级标题作为知识点标题；没有时使用文件名。</li>
-            <li>文件开头的 YAML 元数据 topic、tags 会自动填入专题与标签，预览时可修改。</li>
+            <li>文件开头的 YAML 元数据 topic、tags 会自动填入专题与标签，source（网址）填入来源链接，预览时可修改。</li>
             <li>元数据不进入正文；没有元数据时仍按原规则导入。</li>
             <li>相同标题只提示疑似重复，不会覆盖。</li>
           </ul>

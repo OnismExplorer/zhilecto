@@ -376,7 +376,7 @@ export async function commitKnowledgeBatch(
       bodyMd: rewriteLocalImages(doc.bodyMd, urls),
       topic: taxonomy.topic,
       tags: taxonomy.tags,
-      sourceUrl: null,
+      sourceUrl: doc.sourceUrl ?? null,
       sourceNote: `导入自 ${doc.path}`.slice(0, LIMITS.sourceNoteMax),
       questionIds: [],
     });

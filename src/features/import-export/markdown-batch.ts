@@ -12,6 +12,7 @@ export type BatchFile = { path: string; bytes: Uint8Array };
 export type ImageRef = { raw: string; resolved: string | null };
 
 export type BatchDoc = {
+  sourceUrl?: string | null;
   path: string;
   title: string;
   summary: string;

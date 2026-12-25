@@ -3,13 +3,14 @@
 import { clsx } from "clsx";
 import { ImageOff, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { FileDrop } from "@/components/forms/file-drop";
 import { TagInput } from "@/components/forms/tag-input";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
 import { Checkbox } from "@/components/ui/choice";
 import { SuggestInput } from "@/components/ui/combobox";
 import { ActionBar } from "@/components/ui/feedback";
@@ -39,8 +40,8 @@ async function post<T>(mode: "preview" | "commit", files: File[], extra: Record<
   return { ok: true as const, data: json.data as T };
 }
 
-export function MarkdownBatchImporter({ topics, tags: tagSuggestions }: { topics: string[]; tags: string[] }) {
-  const [stage, setStage] = useState<Stage>({ kind: "idle" });
+export function MarkdownBatchImporter({ topics, tags: tagSuggestions, start, onLeave }: { topics: string[]; tags: string[]; /** Files that are already chosen (a converted document): goes straight to the preview. */ start?: File[]; onLeave?: () => void }) {
+  const [stage, setStage] = useState<Stage>({ kind: start ? "reading" : "idle" });
   const [error, setError] = useState<string | null>(null);
   const [skip, setSkip] = useState<Set<string>>(new Set());
   const [topic, setTopic] = useState("");
@@ -63,6 +64,15 @@ export function MarkdownBatchImporter({ topics, tags: tagSuggestions }: { topics
     setSkip(new Set(res.data.docs.filter((d) => d.duplicateOf || d.error).map((d) => d.path)));
     setStage({ kind: "preview", files, preview: res.data, requestId: crypto.randomUUID() });
   }
+
+  const started = useRef(false);
+  const begin = useEffectEvent(() => void onFiles(start!));
+  useEffect(() => {
+    if (!start || started.current) return;
+    started.current = true;
+    begin();
+  }, [start]);
+  const reset = () => (onLeave ? onLeave() : setStage({ kind: "idle" }));
 
   async function commit() {
     if (stage.kind !== "preview") return;
@@ -93,7 +103,7 @@ export function MarkdownBatchImporter({ topics, tags: tagSuggestions }: { topics
           <Link href="/knowledge" className={buttonClass("primary")}>
             查看知识库
           </Link>
-          <Button variant="secondary" onClick={() => setStage({ kind: "idle" })}>
+          <Button variant="secondary" onClick={reset}>
             继续导入
           </Button>
         </div>
@@ -101,6 +111,13 @@ export function MarkdownBatchImporter({ topics, tags: tagSuggestions }: { topics
     );
   }
 
+  if (start && stage.kind !== "preview") {
+    return (
+      <div className="space-y-4">
+        {error ? <Alert tone="error" actions={<Button size="sm" onClick={reset}>返回修改</Button>}>{error}</Alert> : <p className="flex items-center gap-2 text-sm text-ink-3"><Spinner className="size-4" />正在准备预览…</p>}
+      </div>
+    );
+  }
   if (stage.kind !== "preview") {
     return (
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -130,7 +147,7 @@ export function MarkdownBatchImporter({ topics, tags: tagSuggestions }: { topics
     );
   }
 
-  return <BatchPreviewView stage={stage} skip={skip} setSkip={setSkip} topic={topic} setTopic={setTopic} tags={tags} setTags={setTags} topics={topics} tagSuggestions={tagSuggestions} error={error} committing={committing} onCommit={commit} onReset={() => setStage({ kind: "idle" })} />;
+  return <BatchPreviewView stage={stage} skip={skip} setSkip={setSkip} topic={topic} setTopic={setTopic} tags={tags} setTags={setTags} topics={topics} tagSuggestions={tagSuggestions} error={error} committing={committing} onCommit={commit} onReset={reset} />;
 }
 
 type Doc = BatchPreview["docs"][number];
