@@ -40,8 +40,10 @@ test("求职进度: from an application to its interview, the reminder on Today,
   await expect(dialog.getByRole("combobox", { name: "时间" })).toHaveValue(/15:00$/);
   // Turned by hand, a wheel does set the time.
   await dialog.getByRole("combobox", { name: "时间" }).click();
+  // Once the panel has sprung in: a pointer put there during the animation and then kept
+  // perfectly still leaves Chromium scrolling what was under it before.
+  await page.waitForTimeout(600);
   await page.getByRole("listbox", { name: "时" }).hover();
-  await page.waitForTimeout(400); // the panel springs in
   await page.mouse.wheel(0, -36);
   await expect(dialog.getByRole("combobox", { name: "时间" })).toHaveValue(/14:00$/);
   await page.getByRole("listbox", { name: "时" }).getByRole("option", { name: "15" }).click();
